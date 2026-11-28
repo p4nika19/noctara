@@ -100,11 +100,12 @@
     </message>
     <message>
         <location line="+21"/>
+        <location line="+97"/>
         <source>Your session is saved, but the desktop keyring is locked. Unlock it to sign in.</source>
         <translation>Сессия сохранена, но связка ключей рабочего стола заблокирована. Разблокируйте её, чтобы войти.</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-96"/>
         <source>Session saved in the desktop keyring.</source>
         <translation>Сессия сохранена в системной связке ключей.</translation>
     </message>
@@ -120,11 +121,12 @@
     </message>
     <message>
         <location line="+11"/>
+        <location line="+92"/>
         <source>Unlock the keyring</source>
         <translation>Разблокировать связку ключей</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="-85"/>
         <source>View profile on SoundCloud</source>
         <translation>Открыть профиль в SoundCloud</translation>
     </message>
@@ -139,7 +141,7 @@
         <translation>Срок сессии истёк. Войдите снова ниже, чтобы слушать свою медиатеку и лайки.</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+71"/>
         <source>Sign in to SoundCloud</source>
         <translation>Вход в SoundCloud</translation>
     </message>
@@ -359,9 +361,9 @@
         <translation>Вашей учётной записи доступен только 30-секундный фрагмент.</translation>
     </message>
     <message>
-        <location line="+29"/>
-        <source>Add to queue</source>
-        <translation>Добавить в очередь</translation>
+        <location line="+31"/>
+        <source>Play next</source>
+        <translation>Играть следующим</translation>
     </message>
 </context>
 <context>
@@ -449,7 +451,7 @@
         <translation>OK</translation>
     </message>
     <message>
-        <location line="+85"/>
+        <location line="+73"/>
         <source>Cancel</source>
         <translation>Отмена</translation>
     </message>
@@ -477,7 +479,7 @@
         <translation>Новинки по вашему вкусу. Обновляется каждый день</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+21"/>
         <source>Search in discoveries</source>
         <translation>Поиск в рекомендациях</translation>
     </message>
@@ -510,7 +512,7 @@
 <context>
     <name>DiscoveryPlaylistDialog</name>
     <message>
-        <location filename="../src/qml/components/DiscoveryPlaylistDialog.qml" line="+76"/>
+        <location filename="../src/qml/components/DiscoveryPlaylistDialog.qml" line="+90"/>
         <source>Create playlist from Weekly Wave</source>
         <translation>Создать плейлист из Weekly Wave</translation>
     </message>
@@ -671,13 +673,13 @@
         <translation>Защищённый плеер установлен: защищённые треки теперь воспроизводятся.</translation>
     </message>
     <message>
-        <location line="+67"/>
+        <location line="+76"/>
         <source>Protected tracks do not follow: %1.</source>
         <extracomment>%1 = list of network settings, e.g. &quot;custom DNS servers (…); the bandwidth limit&quot;</extracomment>
         <translation>Защищённые треки не учитывают: %1.</translation>
     </message>
     <message>
-        <location line="+97"/>
+        <location line="+105"/>
         <source>Setting up the protected player: downloading, %1 % of %2 MB…</source>
         <extracomment>%1 = percent done, %2 = total size in MB</extracomment>
         <translation>Установка защищённого плеера: загрузка, %1 % из %2 МБ…</translation>
@@ -703,7 +705,7 @@
         <translation>Защищённый плеер не установлен, поэтому защищённые треки пропускаются.</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Running: castlabs Electron %1 with Widevine.</source>
         <extracomment>%1 = Electron version</extracomment>
         <translation>Работает: castlabs Electron %1 с Widevine.</translation>
@@ -1524,7 +1526,7 @@
         <translation>Подключите аккаунт SoundCloud, чтобы видеть ленту, лайки и плейлисты.</translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+45"/>
         <location line="+2"/>
         <source>Daily Drops</source>
         <translation>Daily Drops</translation>
@@ -1535,7 +1537,7 @@
         <translation>Новинки по вашему вкусу. Обновляется каждый день</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <location line="+2"/>
         <source>Weekly Wave</source>
         <translation>Weekly Wave</translation>
@@ -1546,7 +1548,7 @@
         <translation>Лучшее на SoundCloud специально для вас. Обновляется каждый понедельник</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Recently played</source>
         <translation>Недавно прослушанное</translation>
     </message>
@@ -1586,7 +1588,7 @@
         <translation>Чарты</translation>
     </message>
     <message>
-        <location line="+385"/>
+        <location line="+398"/>
         <source>Play</source>
         <translation>Воспроизвести</translation>
     </message>
@@ -1596,7 +1598,7 @@
         <translation>Перемешать</translation>
     </message>
     <message>
-        <location line="-487"/>
+        <location line="-508"/>
         <source>Now playing</source>
         <translation>Сейчас играет</translation>
     </message>
@@ -2206,7 +2208,7 @@
 <context>
     <name>NowPlayingBar</name>
     <message>
-        <location filename="../src/qml/components/NowPlayingBar.qml" line="+31"/>
+        <location filename="../src/qml/components/NowPlayingBar.qml" line="+78"/>
         <source>Now playing</source>
         <translation>Сейчас играет</translation>
     </message>
@@ -2261,7 +2263,7 @@
         <translation>Повтор: выкл.</translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+64"/>
         <source>Unmute</source>
         <translation>Включить звук</translation>
     </message>
@@ -2271,12 +2273,13 @@
         <translation>Выключить звук</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+16"/>
+        <location line="+58"/>
         <source>Volume</source>
         <translation>Громкость</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+33"/>
         <source>Queue</source>
         <translation>Очередь</translation>
     </message>
@@ -5122,12 +5125,12 @@
         <translation>Поиск настроек</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+22"/>
         <source>Settings categories</source>
         <translation>Разделы настроек</translation>
     </message>
     <message>
-        <location line="+83"/>
+        <location line="+92"/>
         <location line="+8"/>
         <source>Show advanced settings</source>
         <translation>Показывать расширенные настройки</translation>
@@ -5689,7 +5692,7 @@
 <context>
     <name>noctara::auth::SecretServiceStore</name>
     <message>
-        <location filename="../src/auth/SecretStore.cpp" line="+347"/>
+        <location filename="../src/auth/SecretStore.cpp" line="+379"/>
         <source>Noctara saved secret</source>
         <translation>Сохранённый секрет Noctara</translation>
     </message>
@@ -5697,7 +5700,7 @@
 <context>
     <name>noctara::ui::AccountController</name>
     <message>
-        <location filename="../src/ui/AccountController.cpp" line="+197"/>
+        <location filename="../src/ui/AccountController.cpp" line="+207"/>
         <source>Paste your SoundCloud OAuth token to sign in.</source>
         <translation>Вставьте OAuth-токен SoundCloud, чтобы войти.</translation>
     </message>
@@ -5707,7 +5710,7 @@
         <translation>Сессия SoundCloud в Noctara</translation>
     </message>
     <message>
-        <location line="-135"/>
+        <location line="-138"/>
         <source>Could not inspect the installed browser profiles.</source>
         <translation>Не удалось просмотреть установленные профили браузеров.</translation>
     </message>
@@ -5765,7 +5768,7 @@
         <translation>Выбранный профиль браузера больше недоступен. Выполните сканирование снова.</translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+71"/>
         <source>That does not look like an OAuth token. Copy only the oauth_token value, without spaces.</source>
         <translation>Это не похоже на OAuth-токен. Скопируйте только значение oauth_token, без пробелов.</translation>
     </message>
@@ -5883,7 +5886,7 @@
 <context>
     <name>noctara::ui::CatalogController</name>
     <message>
-        <location filename="../src/ui/CatalogController.cpp" line="+228"/>
+        <location filename="../src/ui/CatalogController.cpp" line="+230"/>
         <source>Sign in to like tracks.</source>
         <translation>Войдите, чтобы ставить лайки.</translation>
     </message>
@@ -5893,42 +5896,42 @@
         <translation>Не удалось изменить лайк: %1</translation>
     </message>
     <message>
-        <location line="+87"/>
+        <location line="+92"/>
         <source>Sign in to add tracks to playlists.</source>
         <translation>Войдите, чтобы добавлять треки в плейлисты.</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+26"/>
         <source>Could not add the track: %1</source>
         <translation>Не удалось добавить трек: %1</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+20"/>
         <source>Already in “%1”.</source>
         <translation>Трек уже есть в «%1».</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+30"/>
         <source>Added to “%1”.</source>
         <translation>Добавлено в «%1».</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+16"/>
         <source>Sign in to edit playlists.</source>
         <translation>Войдите в аккаунт, чтобы изменять плейлисты.</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="-66"/>
         <source>Could not remove the track: %1</source>
         <translation>Не удалось удалить трек: %1</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+54"/>
         <source>Removed from “%1”.</source>
         <translation>Удалено из «%1».</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+42"/>
         <source>Sign in to create playlists.</source>
         <translation>Войдите в аккаунт, чтобы создавать плейлисты.</translation>
     </message>
@@ -6000,7 +6003,7 @@
         <translation>%1 мс</translation>
     </message>
     <message>
-        <location line="+79"/>
+        <location line="+85"/>
         <source>System resolver</source>
         <translation>Системный DNS</translation>
     </message>
@@ -6040,13 +6043,13 @@
     </message>
     <message>
         <location line="+0"/>
-        <location line="+244"/>
+        <location line="+246"/>
         <location line="+28"/>
         <source>direct</source>
         <translation>напрямую</translation>
     </message>
     <message>
-        <location line="-256"/>
+        <location line="-258"/>
         <source>With SOCKS4 and SOCKS5 Noctara looks up server names itself, using the DNS settings above, and sends only addresses to the proxy. Choose SOCKS5 with remote DNS to let the proxy look them up.</source>
         <translation>С SOCKS4 и SOCKS5 Noctara сама определяет адреса серверов по настройкам DNS выше и передаёт прокси только адреса. Выберите «SOCKS5 с удалённым DNS», чтобы это делал прокси.</translation>
     </message>
@@ -6101,7 +6104,7 @@
         <translation>Этот файл не существует, поэтому защищённые соединения не будут работать.</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+39"/>
         <source>Noctara proxy credentials</source>
         <translation>Учётные данные прокси Noctara</translation>
     </message>
@@ -6131,8 +6134,8 @@
         <translation>IP-адрес</translation>
     </message>
     <message>
-        <location line="-334"/>
-        <location line="+335"/>
+        <location line="-342"/>
+        <location line="+343"/>
         <source>host override</source>
         <translation>свой адрес хоста</translation>
     </message>
@@ -6142,13 +6145,13 @@
         <translation>кэш</translation>
     </message>
     <message>
-        <location line="-334"/>
-        <location line="+335"/>
+        <location line="-342"/>
+        <location line="+343"/>
         <source>system resolver</source>
         <translation>системный DNS</translation>
     </message>
     <message>
-        <location line="-339"/>
+        <location line="-347"/>
         <source>resolved by the proxy</source>
         <translation>разрешил прокси</translation>
     </message>
@@ -6164,12 +6167,12 @@
     </message>
     <message>
         <location line="+2"/>
-        <location line="+335"/>
+        <location line="+343"/>
         <source>system resolver (fallback)</source>
         <translation>системный DNS (резервный)</translation>
     </message>
     <message>
-        <location line="-334"/>
+        <location line="-342"/>
         <source>DNS servers</source>
         <translation>DNS-серверы</translation>
     </message>
@@ -6179,7 +6182,7 @@
         <translation>DNS over HTTPS</translation>
     </message>
     <message>
-        <location line="+337"/>
+        <location line="+345"/>
         <source>DNS over HTTPS (%1)</source>
         <extracomment>%1 = DoH server host name</extracomment>
         <translation>DNS over HTTPS (%1)</translation>

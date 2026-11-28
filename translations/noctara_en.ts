@@ -100,11 +100,12 @@
     </message>
     <message>
         <location line="+21"/>
+        <location line="+97"/>
         <source>Your session is saved, but the desktop keyring is locked. Unlock it to sign in.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-96"/>
         <source>Session saved in the desktop keyring.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -120,11 +121,12 @@
     </message>
     <message>
         <location line="+11"/>
+        <location line="+92"/>
         <source>Unlock the keyring</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="-85"/>
         <source>View profile on SoundCloud</source>
         <translation type="unfinished"></translation>
     </message>
@@ -139,7 +141,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+71"/>
         <source>Sign in to SoundCloud</source>
         <translation type="unfinished"></translation>
     </message>
@@ -358,8 +360,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+29"/>
-        <source>Add to queue</source>
+        <location line="+31"/>
+        <source>Play next</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -448,7 +450,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+85"/>
+        <location line="+73"/>
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
@@ -476,7 +478,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+21"/>
         <source>Search in discoveries</source>
         <translation type="unfinished"></translation>
     </message>
@@ -509,7 +511,7 @@
 <context>
     <name>DiscoveryPlaylistDialog</name>
     <message>
-        <location filename="../src/qml/components/DiscoveryPlaylistDialog.qml" line="+76"/>
+        <location filename="../src/qml/components/DiscoveryPlaylistDialog.qml" line="+90"/>
         <source>Create playlist from Weekly Wave</source>
         <translation type="unfinished"></translation>
     </message>
@@ -668,13 +670,13 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+67"/>
+        <location line="+76"/>
         <source>Protected tracks do not follow: %1.</source>
         <extracomment>%1 = list of network settings, e.g. &quot;custom DNS servers (…); the bandwidth limit&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+97"/>
+        <location line="+105"/>
         <source>Setting up the protected player: downloading, %1 % of %2 MB…</source>
         <extracomment>%1 = percent done, %2 = total size in MB</extracomment>
         <translation type="unfinished"></translation>
@@ -700,7 +702,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Running: castlabs Electron %1 with Widevine.</source>
         <extracomment>%1 = Electron version</extracomment>
         <translation type="unfinished"></translation>
@@ -1515,7 +1517,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+45"/>
         <location line="+2"/>
         <source>Daily Drops</source>
         <translation type="unfinished"></translation>
@@ -1526,7 +1528,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <location line="+2"/>
         <source>Weekly Wave</source>
         <translation type="unfinished"></translation>
@@ -1537,7 +1539,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Recently played</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1577,7 +1579,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+385"/>
+        <location line="+398"/>
         <source>Play</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1587,7 +1589,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-487"/>
+        <location line="-508"/>
         <source>Now playing</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2194,7 +2196,7 @@
 <context>
     <name>NowPlayingBar</name>
     <message>
-        <location filename="../src/qml/components/NowPlayingBar.qml" line="+31"/>
+        <location filename="../src/qml/components/NowPlayingBar.qml" line="+78"/>
         <source>Now playing</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2249,7 +2251,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+64"/>
         <source>Unmute</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2259,12 +2261,13 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+16"/>
+        <location line="+58"/>
         <source>Volume</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+33"/>
         <source>Queue</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5108,12 +5111,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+22"/>
         <source>Settings categories</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+83"/>
+        <location line="+92"/>
         <location line="+8"/>
         <source>Show advanced settings</source>
         <translation type="unfinished"></translation>
@@ -5669,7 +5672,7 @@
 <context>
     <name>noctara::auth::SecretServiceStore</name>
     <message>
-        <location filename="../src/auth/SecretStore.cpp" line="+347"/>
+        <location filename="../src/auth/SecretStore.cpp" line="+379"/>
         <source>Noctara saved secret</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5677,7 +5680,7 @@
 <context>
     <name>noctara::ui::AccountController</name>
     <message>
-        <location filename="../src/ui/AccountController.cpp" line="+197"/>
+        <location filename="../src/ui/AccountController.cpp" line="+207"/>
         <source>Paste your SoundCloud OAuth token to sign in.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5687,7 +5690,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-135"/>
+        <location line="-138"/>
         <source>Could not inspect the installed browser profiles.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5745,7 +5748,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+71"/>
         <source>That does not look like an OAuth token. Copy only the oauth_token value, without spaces.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5863,7 +5866,7 @@
 <context>
     <name>noctara::ui::CatalogController</name>
     <message>
-        <location filename="../src/ui/CatalogController.cpp" line="+228"/>
+        <location filename="../src/ui/CatalogController.cpp" line="+230"/>
         <source>Sign in to like tracks.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5873,42 +5876,42 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+87"/>
+        <location line="+92"/>
         <source>Sign in to add tracks to playlists.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+26"/>
         <source>Could not add the track: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+20"/>
         <source>Already in “%1”.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+30"/>
         <source>Added to “%1”.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+16"/>
         <source>Sign in to edit playlists.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="-66"/>
         <source>Could not remove the track: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+54"/>
         <source>Removed from “%1”.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+42"/>
         <source>Sign in to create playlists.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5980,7 +5983,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+79"/>
+        <location line="+85"/>
         <source>System resolver</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6020,13 +6023,13 @@
     </message>
     <message>
         <location line="+0"/>
-        <location line="+244"/>
+        <location line="+246"/>
         <location line="+28"/>
         <source>direct</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-256"/>
+        <location line="-258"/>
         <source>With SOCKS4 and SOCKS5 Noctara looks up server names itself, using the DNS settings above, and sends only addresses to the proxy. Choose SOCKS5 with remote DNS to let the proxy look them up.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6081,7 +6084,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+39"/>
         <source>Noctara proxy credentials</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6111,8 +6114,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-334"/>
-        <location line="+335"/>
+        <location line="-342"/>
+        <location line="+343"/>
         <source>host override</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6122,13 +6125,13 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-334"/>
-        <location line="+335"/>
+        <location line="-342"/>
+        <location line="+343"/>
         <source>system resolver</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-339"/>
+        <location line="-347"/>
         <source>resolved by the proxy</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6144,12 +6147,12 @@
     </message>
     <message>
         <location line="+2"/>
-        <location line="+335"/>
+        <location line="+343"/>
         <source>system resolver (fallback)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-334"/>
+        <location line="-342"/>
         <source>DNS servers</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6159,7 +6162,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+337"/>
+        <location line="+345"/>
         <source>DNS over HTTPS (%1)</source>
         <extracomment>%1 = DoH server host name</extracomment>
         <translation type="unfinished"></translation>

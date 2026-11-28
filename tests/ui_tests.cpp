@@ -2320,4 +2320,43 @@ TEST_SUITE("ui.settings-panes")
         REQUIRE(
             test::waitUntil([&] { return inlineSlider->isVisible() && !volumePopup->property("visible").toBool(); }));
     }
+
+    TEST_CASE("protected and regular track rows both offer a single Play next button")
+    {
+        stub::singleton("Layout",
+                        QStringLiteral("({rowPlays: true, rowLikes: false, rowReposts: false, rowDuration: true,"
+                                       " rowCover: true, density: 'comfortable'})"));
+        stub::singleton("Format", QStringLiteral("({revision: 0, duration: ms => '1:43', error: code => '',"
+                                                 " count: n => String(n)})"));
+        const WindowHarness harness(R"(Window {
+            id: root
+            width: 720; height: 160; visible: true
+            property alias row: row
+            property int playNextCalls: 0
+            CatalogRow {
+                id: row
+                width: root.width
+                index: 0; kind: "track"; itemId: 1; ownerId: 2; permalink: ""; title: "Protected"; subtitle: "Artist"
+                thumbnail: ""; duration: 103000; plays: 3800; likes: 0; reposts: 0; followers: undefined
+                trackCount: undefined; repostedBy: ""; protectedMedia: true; preview: false; verified: false
+                album: false; pending: false
+                onPlayNextRequested: root.playNextCalls++
+            }
+        })");
+        QQuickWindow* window = harness.window.get();
+        QQuickItem* row = harness.item("row");
+        REQUIRE(row != nullptr);
+        auto* playNext = row->findChild<QQuickItem*>(QStringLiteral("rowPlayNextButton"));
+        REQUIRE(playNext != nullptr);
+        CHECK(row->findChild<QQuickItem*>(QStringLiteral("rowEnqueueButton")) == nullptr);
+        // The button reserves space on protected ("Not cacheable") rows just like regular tracks.
+        CHECK(playNext->isVisible());
+
+        // Hovering the row reveals the Play next button and clicking it fires playNextRequested.
+        const QPoint center = playNext->mapToScene(QPointF(playNext->width() / 2, playNext->height() / 2)).toPoint();
+        QTest::mouseMove(window, center);
+        REQUIRE(test::waitUntil([&] { return playNext->isEnabled(); }));
+        QTest::mouseClick(window, Qt::LeftButton, {}, center);
+        CHECK(window->property("playNextCalls").toInt() == 1);
+    }
 }

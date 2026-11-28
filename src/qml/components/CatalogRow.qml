@@ -4,7 +4,7 @@ import Noctara
 // One row of a CollectionModel: a track, playlist or user. Rows are plain items over the list's surface, never
 // glass panels. Protected (DRM) tracks are marked "Not cacheable"; previews are marked as such. A track that is
 // still being fetched (a playlist's later tracks) shows skeleton text. Plays, likes, reposts and duration follow
-// the Layout → Track rows settings; hovering a track offers "Add to queue"; right-click asks for the menu.
+// the Layout → Track rows settings; hovering a track offers "Play next"; right-click asks for the menu.
 Item {
     id: root
 
@@ -32,7 +32,7 @@ Item {
     signal activated()
     // Right-click (or the menu key): `point` in this row's coordinates.
     signal menuRequested(point point)
-    signal enqueueRequested()
+    signal playNextRequested()
 
     implicitHeight: Theme.space.rowHeight
     Accessible.role: Accessible.ListItem
@@ -91,7 +91,7 @@ Item {
     StateLayer {
         // Concentric with the cover, which sits Theme.space.sm inside the row.
         radius: Math.min(height / 2, Theme.radius.sm + Theme.space.sm)
-        hovered: area.containsMouse
+        hovered: area.containsMouse || playNextButton.hovered
         pressed: area.pressed
     }
 
@@ -194,19 +194,21 @@ Item {
             shown: Layout.rowReposts && root.kind !== "user"
         }
         IconButton {
+            id: playNextButton
+            objectName: "rowPlayNextButton"
             anchors.verticalCenter: parent.verticalCenter
             width: Theme.space.controlHeightSmall
             height: width
-            // Keeps its place when hidden, so the columns do not move under the pointer.
+            // Keeps its place for every track (including protected ones) when hidden, so columns stay aligned.
             readonly property bool shown: area.containsMouse || hovered || activeFocus
-            visible: root.kind === "track" && !root.protectedMedia
+            visible: root.kind === "track"
             opacity: shown ? 1 : 0
             enabled: shown
             material: "flat"
-            iconName: "list-plus"
+            iconName: "list-start"
             iconSize: Theme.space.iconSizeSmall
-            text: qsTr("Add to queue")
-            onClicked: root.enqueueRequested()
+            text: qsTr("Play next")
+            onClicked: root.playNextRequested()
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter

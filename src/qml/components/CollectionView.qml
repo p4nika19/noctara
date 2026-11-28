@@ -62,7 +62,7 @@ Item {
         delegate: CatalogRow {
             width: ListView.view.width
             onActivated: root.activate(index, kind, itemId)
-            onEnqueueRequested: Player.enqueueCollection(root.model, index, false)
+            onPlayNextRequested: Player.enqueueCollection(root.model, index, true)
             onMenuRequested: point => root.menu(index, this, point)
         }
         footer: Column {
