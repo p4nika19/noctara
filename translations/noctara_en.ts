@@ -284,7 +284,7 @@
 <context>
     <name>Card</name>
     <message>
-        <location filename="../src/qml/components/Card.qml" line="+29"/>
+        <location filename="../src/qml/components/Card.qml" line="+32"/>
         <source>Loading</source>
         <translation type="unfinished"></translation>
     </message>
@@ -307,7 +307,7 @@
 <context>
     <name>CatalogRow</name>
     <message>
-        <location filename="../src/qml/components/CatalogRow.qml" line="+39"/>
+        <location filename="../src/qml/components/CatalogRow.qml" line="+42"/>
         <source>Loading</source>
         <translation type="unfinished"></translation>
     </message>
@@ -341,6 +341,26 @@
     </message>
     <message>
         <location line="+85"/>
+        <source>Local</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Stored locally on this computer.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Custom source</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Plays from your saved audio source instead of SoundCloud&apos;s restricted preview.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>Not cacheable</source>
         <translation type="unfinished"></translation>
     </message>
@@ -411,7 +431,7 @@
 <context>
     <name>CollectionView</name>
     <message>
-        <location filename="../src/qml/components/CollectionView.qml" line="+185"/>
+        <location filename="../src/qml/components/CollectionView.qml" line="+244"/>
         <source>Try again</source>
         <translation type="unfinished"></translation>
     </message>
@@ -578,28 +598,55 @@
     <name>DownloadsPage</name>
     <message>
         <location filename="../src/qml/pages/DownloadsPage.qml" line="+22"/>
-        <location line="+18"/>
-        <location line="+7"/>
-        <location line="+10"/>
+        <location line="+39"/>
+        <location line="+322"/>
         <source>Downloaded</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-34"/>
+        <location line="-301"/>
         <source>Played tracks stored for listening offline</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location line="+1"/>
+        <location line="-13"/>
+        <location line="+8"/>
+        <location line="+7"/>
         <source>%1 · %n match(es)</source>
         <translation>
             <numerusform>%1 · %n match</numerusform>
             <numerusform>%1 · %n matches</numerusform>
         </translation>
     </message>
+    <message>
+        <location line="-64"/>
+        <source>Downloaded · Likes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+45"/>
+        <source>Sign in to filter downloaded tracks by your likes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Liked tracks stored for listening offline</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message numerus="yes">
+        <location line="+3"/>
         <location line="+1"/>
+        <source>%n liked track(s)</source>
+        <translation>
+            <numerusform>%n liked track</numerusform>
+            <numerusform>%n liked tracks</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+14"/>
         <location line="+1"/>
+        <location line="+304"/>
+        <location line="+272"/>
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n track</numerusform>
@@ -607,12 +654,41 @@
         </translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="-567"/>
         <source>Search in downloads</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="-2"/>
+        <source>Search in downloaded likes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-72"/>
+        <source>Downloaded · Custom</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+54"/>
+        <source>Your YouTube and local audio tracks, plus preview replacements</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <location line="+3"/>
+        <location line="+1"/>
+        <source>%n custom track(s)</source>
+        <translation>
+            <numerusform>%n custom track</numerusform>
+            <numerusform>%n custom tracks</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Search in custom tracks</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Play</source>
         <translation type="unfinished"></translation>
     </message>
@@ -622,13 +698,239 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
-        <source>No downloaded tracks match “%1”.</source>
+        <location line="+19"/>
+        <source>No downloaded liked tracks match “%1”.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No custom tracks match “%1”.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>
+        <source>No downloaded tracks match “%1”.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Sign in to your SoundCloud account (Settings → Accounts) to see which downloaded tracks you liked.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Loading your likes…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>None of your liked tracks are downloaded yet. Play a liked track to keep it available offline.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>No custom tracks yet. Add a track from YouTube or your computer, or right-click a preview track to attach a full version.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Nothing downloaded yet. Tracks you play are stored in full and show up here, ready to play offline.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>The disk space for tracks is used up by tracks that are playing, so new data is kept in memory only.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Keeping played tracks on disk is turned off in Settings → Storage.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+95"/>
+        <source>Audio cache</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Clears on exit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Cached tracks are removed when Noctara closes (Settings → Storage).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Cache full</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Memory only — tracks are not saved to disk</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>%1 of %2 used (%3%)</source>
+        <extracomment>%1 = audio cache size, %2 = disk limit, %3 = percent used</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Nothing cached yet</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Settings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Clear</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Audio cache uses %1 of %2</source>
+        <extracomment>%1 = audio cache size, %2 = disk limit</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Audio cache uses %1</source>
+        <extracomment>%1 = audio cache size</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+68"/>
+        <source>%1 liked</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Available offline</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>On disk</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Limit %1</source>
+        <extracomment>%1 = configured disk budget for tracks</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Disk cache off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>In memory</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>of %1 RAM</source>
+        <extracomment>%1 = memory budget</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Free space</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Memory only</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>All caches: %1</source>
+        <extracomment>%1 = total disk space used by all caches (tracks, images, metadata)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <location line="+28"/>
+        <source>Custom tracks · %1 (%n)</source>
+        <extracomment>%1 = size of custom tracks, %n = count of custom tracks</extracomment>
+        <translation>
+            <numerusform>Custom tracks · %1 (%n)</numerusform>
+            <numerusform>Custom tracks · %1 (%n)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Stored permanently on this computer — clearing the audio cache does not remove them.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Tracks · %1</source>
+        <extracomment>%1 = size of complete cached tracks</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <location line="+18"/>
+        <source>Partly downloaded · %1 (%n)</source>
+        <extracomment>%1 = size of partly downloaded tracks, %n = count of partial entries</extracomment>
+        <translation>
+            <numerusform>Partly downloaded · %1 (%n)</numerusform>
+            <numerusform>Partly downloaded · %1 (%n)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Covers · %1</source>
+        <extracomment>%1 = size of cached track covers</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+57"/>
+        <source>All</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Likes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Custom</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>%1 · %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Add track</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Remove cached tracks?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Tracks will be downloaded again the next time you play them. Tracks that are playing right now are removed when they stop.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Remove</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -1317,7 +1619,7 @@
 <context>
     <name>Genres</name>
     <message>
-        <location filename="../src/ui/CatalogController.cpp" line="+43"/>
+        <location filename="../src/ui/CatalogController.cpp" line="+44"/>
         <source>All genres</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1724,6 +2026,216 @@
     </message>
 </context>
 <context>
+    <name>LocalTrackDialog</name>
+    <message>
+        <location filename="../src/qml/components/LocalTrackDialog.qml" line="+195"/>
+        <source>Choose audio file</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Audio files (*.mp3 *.flac *.m4a *.opus *.ogg *.webm *.wav *.aac)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Choose cover image</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Images (*.jpg *.jpeg *.png *.webp)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Choose cookies.txt file</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Netscape cookies (*.txt)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>All files (*)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Edit track details</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Alternative audio source</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Replace audio file</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Add custom track</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+46"/>
+        <source>%1 · SoundCloud track</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>SoundCloud track</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>YouTube</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Audio file</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+34"/>
+        <source>yt-dlp is needed to fetch audio from YouTube. Noctara can download the official release automatically (verified by SHA-256).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>Downloading yt-dlp…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Install yt-dlp</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Download directly (no proxy)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>https://www.youtube.com/watch?v=…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Checking…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Check</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>YouTube cookies</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>None</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>cookies.txt file…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Change file…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Choose file…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Choose another file…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Choose audio file…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+46"/>
+        <source>Matched source</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <location line="+98"/>
+        <source>%1 kbps</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-58"/>
+        <source>Cover</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+24"/>
+        <source>Track title</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Artist</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Album (optional)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+71"/>
+        <source>Cancel</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Close</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <location line="+3"/>
+        <source>Save</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-1"/>
+        <source>Download &amp; attach</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Attach</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Download &amp; save</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>Main</name>
     <message>
         <location filename="../src/qml/Main.qml" line="+67"/>
@@ -1771,7 +2283,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+59"/>
         <source>Shuffle and play next</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1796,12 +2308,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+16"/>
         <source>Open track page</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+3"/>
         <source>Remove from likes</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1811,12 +2323,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+7"/>
         <source>Add to playlist…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+7"/>
         <source>Remove from playlist</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1841,7 +2353,37 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+480"/>
+        <location line="+27"/>
+        <source>Edit track details…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Replace audio…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Delete custom track</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Replace alternative source…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Remove alternative source</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Add alternative source…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+471"/>
         <source>Download protected player directly?</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1856,43 +2398,43 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-609"/>
-        <location line="+138"/>
-        <location line="+16"/>
+        <location line="-655"/>
+        <location line="+157"/>
+        <location line="+42"/>
         <location line="+19"/>
         <location line="+29"/>
         <source>Play</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-199"/>
-        <location line="+136"/>
-        <location line="+16"/>
+        <location line="-244"/>
+        <location line="+155"/>
+        <location line="+42"/>
         <location line="+19"/>
         <source>Play next</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-172"/>
-        <location line="+138"/>
-        <location line="+16"/>
+        <location line="-217"/>
+        <location line="+157"/>
+        <location line="+42"/>
         <source>Add to queue</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-12"/>
-        <location line="+37"/>
+        <location line="-13"/>
+        <location line="+38"/>
         <location line="+39"/>
         <source>Go to artist</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-71"/>
+        <location line="-72"/>
         <source>Remove the download</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Open</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1942,8 +2484,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-204"/>
-        <location line="+206"/>
+        <location line="-249"/>
+        <location line="+251"/>
         <source>Shuffle</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2722,7 +3264,7 @@
 <context>
     <name>Settings</name>
     <message>
-        <location filename="../src/app/main.cpp" line="+208"/>
+        <location filename="../src/app/main.cpp" line="+210"/>
         <source>The installed libcurl was built without HTTP/3.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5866,7 +6408,7 @@
 <context>
     <name>noctara::ui::CatalogController</name>
     <message>
-        <location filename="../src/ui/CatalogController.cpp" line="+230"/>
+        <location filename="../src/ui/CatalogController.cpp" line="+321"/>
         <source>Sign in to like tracks.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5876,17 +6418,18 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+92"/>
+        <location line="+114"/>
         <source>Sign in to add tracks to playlists.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+23"/>
         <source>Could not add the track: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="-28"/>
+        <location line="+48"/>
         <source>Already in “%1”.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5896,32 +6439,63 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+27"/>
         <source>Sign in to edit playlists.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-66"/>
+        <location line="-77"/>
         <source>Could not remove the track: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+54"/>
-        <source>Removed from “%1”.</source>
+        <location line="-161"/>
+        <source>Added to local likes.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+42"/>
-        <source>Sign in to create playlists.</source>
+        <location line="+0"/>
+        <source>Removed from local likes.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+24"/>
-        <source>Could not create the playlist: %1</source>
+        <location line="+130"/>
+        <source>Added to playlist locally.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Added to “%1” locally.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+3"/>
+        <source>Already in this playlist.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+82"/>
+        <location line="+18"/>
+        <source>Removed from “%1”.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Removed from playlist.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <source>Sign in to create playlists.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+27"/>
+        <source>Could not create the playlist: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Created “%1”.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5971,6 +6545,167 @@
     <message>
         <location line="+1"/>
         <source>Show Noctara</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>noctara::ui::LocalTracksController</name>
+    <message>
+        <location filename="../src/ui/LocalTracksController.cpp" line="+67"/>
+        <source>yt-dlp installed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+155"/>
+        <source>Enter a valid YouTube link (youtube.com, music.youtube.com or youtu.be).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>yt-dlp is required to inspect and download YouTube links.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Fetching video information…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <location line="+180"/>
+        <source>YouTube requires sign-in on this connection (common with VPN/proxy). Pick your browser&apos;s cookies or a cookies.txt file below and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-175"/>
+        <location line="+182"/>
+        <source>YouTube requires Node.js or Deno on this system so yt-dlp can load audio formats. Install Node.js or Deno and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-177"/>
+        <source>Could not inspect the YouTube link.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+37"/>
+        <location line="+186"/>
+        <source>The chosen audio file could not be opened.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-181"/>
+        <source>Reading audio file…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>This file does not contain supported audio.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+49"/>
+        <source>Could not read the chosen cover image.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>The chosen file is not a supported image.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Enter a valid YouTube link.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>yt-dlp is not installed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Downloading audio from YouTube…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>Could not download audio from YouTube.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Fetching cover art…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+37"/>
+        <source>Importing audio and computing waveform…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Analyzing audio and waveform…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+53"/>
+        <source>Could not create the local tracks folder.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Could not save the audio file.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+31"/>
+        <source>Could not save the local tracks index.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Alternative audio source saved.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Track added to Custom.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Could not update track metadata.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Track details updated.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Could not remove the local track.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Alternative audio source removed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Track removed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <source>Local file</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>%1 kbps</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -6381,6 +7116,64 @@
     <message>
         <location line="+5"/>
         <source>%1 — %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>noctara::ui::YtDlpTool</name>
+    <message>
+        <location filename="../src/ui/YtDlpTool.cpp" line="+433"/>
+        <source>Could not create the tools folder.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>GitHub returned HTTP %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Could not reach GitHub to download yt-dlp.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Could not find a checksum for %1 in the yt-dlp release.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Could not write the yt-dlp file.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+48"/>
+        <source>Could not write the yt-dlp binary to disk.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Download failed (HTTP %1).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Download failed while fetching yt-dlp.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Downloaded yt-dlp checksum did not match.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Could not move yt-dlp into place.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+249"/>
+        <source>Cancelled.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

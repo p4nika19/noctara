@@ -659,14 +659,17 @@ void installStubs(stub::Factory player)
     stub::singleton(
         "Graphics",
         QStringLiteral("({hardware: false, ndcYUp: true, api: '', deviceName: '', driver: '', safeMode: false})"));
-    stub::singleton("Format", QStringLiteral("({revision: 0, duration: ms => '0:00', error: code => ''})"));
+    stub::singleton("Format", QStringLiteral("({revision: 0, duration: ms => '0:00', bytes: b => String(b) + ' B',"
+                                             " number: n => String(n), count: n => String(n), error: code => ''})"));
     stub::singleton("Language", QStringLiteral("({localeName: 'en_US'})"));
     stub::singleton("Layout",
                     QStringLiteral("({fullPlayerQueue: false, fullPlayerArt: 'large', "
                                    "fullPlayerWaveform: false, playerSize: 'normal', playerTime: true, "
                                    "playerWaveform: true, playerVolume: true, playerQueueButton: true, "
                                    "navItems: [], navPosition: 'left', navMode: 'expanded', "
-                                   "playerPosition: 'bottom', customDecorations: false, closeToTray: false})"));
+                                   "playerPosition: 'bottom', customDecorations: false, closeToTray: false, "
+                                   "rowPlays: true, rowLikes: false, rowReposts: false, rowDuration: true, "
+                                   "rowCover: true, density: 'comfortable', views: {}, cardSize: 'medium'})"));
     stub::singleton("Artwork", QStringLiteral("({hasArtwork: false, revision: 0})"));
     stub::singleton("App", QStringLiteral("({copyArtwork: url => {}, saveArtwork: (url, file) => {}, "
                                           "graphicsNotice: ''})"));
@@ -2358,5 +2361,110 @@ TEST_SUITE("ui.settings-panes")
         REQUIRE(test::waitUntil([&] { return playNext->isEnabled(); }));
         QTest::mouseClick(window, Qt::LeftButton, {}, center);
         CHECK(window->property("playNextCalls").toInt() == 1);
+    }
+
+    TEST_CASE("DownloadsPage renders the cache info panel and switches between All, Likes and Custom tabs")
+    {
+        registerDetailTypes();
+        RecordingClient client;
+        models::CollectionModel allTracks(client);
+        models::CollectionModel likedTracks(client);
+        models::CollectionModel customTracks(client);
+        models::CollectionModel catalogLikes(client);
+        const auto makeTrack = [](qint64 id, const QString& title, qint64 durationMs) {
+            api::Track t;
+            t.id = id;
+            t.title = title;
+            t.user.username = QStringLiteral("artist");
+            t.durationMs = durationMs;
+            return api::Entry{.item = std::move(t), .at = {}, .repostedBy = std::nullopt};
+        };
+        allTracks.setEntries({makeTrack(1, QStringLiteral("Liked Song"), 180'000),
+                              makeTrack(2, QStringLiteral("Random Song"), 120'000),
+                              makeTrack(-1, QStringLiteral("My Local Song"), 200'000)});
+        likedTracks.setEntries({makeTrack(1, QStringLiteral("Liked Song"), 180'000)});
+        customTracks.setEntries({makeTrack(-1, QStringLiteral("My Local Song"), 200'000)});
+        for (models::CollectionModel* m : {&allTracks, &likedTracks, &customTracks, &catalogLikes}) {
+            QQmlEngine::setObjectOwnership(m, QQmlEngine::CppOwnership);
+        }
+        stub::singleton("Account", QStringLiteral("({signedIn: true})"));
+        stub::singleton("Catalog", [&](QJSEngine* js) {
+            QJSValue catalog =
+                js->evaluate(QStringLiteral("({ensure: list => {}, likedRevision: 0, isLiked: id => id === 1,"
+                                            " toggleLike: id => {}})"));
+            catalog.setProperty(QStringLiteral("likes"), js->newQObject(&catalogLikes));
+            return catalog;
+        });
+        stub::singleton("Downloads", [&](QJSEngine* js) {
+            QJSValue dl = js->evaluate(
+                QStringLiteral("({loaded: true, watching: false, totalDurationMs: 500000, likedDurationMs: 180000,"
+                               " customDurationMs: 200000, customBytes: 4200000, customCount: 1,"
+                               " refresh: () => {}, remove: id => {}})"));
+            dl.setProperty(QStringLiteral("tracks"), js->newQObject(&allTracks));
+            dl.setProperty(QStringLiteral("likedTracks"), js->newQObject(&likedTracks));
+            dl.setProperty(QStringLiteral("customTracks"), js->newQObject(&customTracks));
+            return dl;
+        });
+        stub::singleton("Shortcuts", QStringLiteral("({sequences: {find_in_list: '/'}, display: s => s})"));
+        stub::singleton("Storage",
+                        QStringLiteral("({tracksBytes: 12000000, partialBytes: 500000, coverBytes: 200000,"
+                                       " audioDiskBytes: 12700000, audioDiskBudget: 2147483648, audioDiskEnabled: true,"
+                                       " clearOnExit: false, totalBytes: 15000000, freeBytes: 50000000000,"
+                                       " cachedTracks: 2, partialTracks: 1, memoryBytes: 4000000,"
+                                       " memoryBudget: 33554432, diskFull: false, location: '/tmp/noctara-cache',"
+                                       " problem: '', clearing: false, refresh: () => {}, clear: part => {}})"));
+
+        const WindowHarness harness(R"(import "../pages"
+        Window {
+            id: root
+            width: 960; height: 720; visible: true
+            property alias page: downloadsPage
+            property string settingsCategory: ""
+            property string activePage: "downloads"
+            property int addOpened: 0
+            function openAddLocalTrack() { addOpened++ }
+            DownloadsPage {
+                id: downloadsPage
+                anchors.fill: parent
+            }
+        })");
+
+        QQuickItem* page = harness.item("page");
+        REQUIRE(page != nullptr);
+        auto* cachePanel = page->findChild<QQuickItem*>(QStringLiteral("downloadsCachePanel"));
+        auto* tabSwitch = page->findChild<QQuickItem*>(QStringLiteral("downloadsTabSwitch"));
+        auto* addBtn = page->findChild<QQuickItem*>(QStringLiteral("downloadsAddCustomButton"));
+        REQUIRE(cachePanel != nullptr);
+        REQUIRE(tabSwitch != nullptr);
+        REQUIRE(addBtn != nullptr);
+        CHECK(cachePanel->isVisible());
+        CHECK(cachePanel->height() > 80);
+        CHECK(addBtn->isVisible());
+
+        QQuickItem* list = nullptr;
+        for (QQuickItem* child : page->findChildren<QQuickItem*>()) {
+            if (QByteArrayView(child->metaObject()->className()).startsWith("QQuickListView")) {
+                list = child;
+            }
+        }
+        REQUIRE(list != nullptr);
+
+        // Default "all" tab shows all 3 tracks.
+        CHECK(page->property("tab").toString() == u"all");
+        REQUIRE(test::waitUntil([&] { return list->property("count").toInt() == 3; }));
+
+        // Switching to "likes" shows only the liked track.
+        page->setProperty("tab", QStringLiteral("likes"));
+        REQUIRE(test::waitUntil([&] { return list->property("count").toInt() == 1; }));
+        CHECK(tabSwitch->property("currentId").toString() == u"likes");
+
+        // Switching to "custom" shows only the custom track.
+        page->setProperty("tab", QStringLiteral("custom"));
+        REQUIRE(test::waitUntil([&] { return list->property("count").toInt() == 1; }));
+        CHECK(tabSwitch->property("currentId").toString() == u"custom");
+
+        // Switching back to "all" restores the full list.
+        page->setProperty("tab", QStringLiteral("all"));
+        REQUIRE(test::waitUntil([&] { return list->property("count").toInt() == 3; }));
     }
 }

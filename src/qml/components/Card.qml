@@ -17,6 +17,9 @@ Item {
     required property bool protectedMedia
     required property bool album
     required property bool pending
+    property bool localOnly: false
+    property bool hasLocalSource: false
+    property bool canAttachSource: false
     property real coverSize: width
 
     signal activated()

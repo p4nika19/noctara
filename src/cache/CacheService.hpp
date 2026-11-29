@@ -73,6 +73,9 @@ public:
     // Audio entries are stored on disk: the location is usable and neither the audio switch nor a zero
     // `cache.disk_mb` turns the disk tier off.
     [[nodiscard]] bool audioDiskEnabled() const;
+    // Configured disk budget for the audio cache in bytes (0 when turned off via budget).
+    [[nodiscard]] std::int64_t audioDiskBudget() const;
+    [[nodiscard]] bool clearOnExit() const;
     // Where other modules keep their own disposable files (the saved lists, the protected-playback helper's
     // profile): the cache root while this instance holds its lock, otherwise a private temporary directory
     // removed together with the service. Never a root another instance has locked.

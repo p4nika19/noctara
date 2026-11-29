@@ -179,7 +179,7 @@ QVariant QueueModel::data(const QModelIndex& index, int role) const
     case DurationRole: return QVariant::fromValue<qint64>(track.durationMs);
     case CurrentRole: return position == m_queue.current();
     case ProtectedRole: return track.drm();
-    case PreviewRole: return track.previewOnly();
+    case PreviewRole: return track.previewOnly() && !track.localSource;
     case PendingRole: return track.stub;
     case UidRole: return QVariant::fromValue<quint64>(item.uid);
     case PermalinkRole: return track.permalinkUrl;

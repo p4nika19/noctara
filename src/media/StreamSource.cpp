@@ -16,13 +16,26 @@ StreamSource::StreamSource(cache::AudioReaderPtr reader, std::stop_token stop, i
 {
 }
 
+StreamSource::StreamSource(const QString& localFilePath, std::stop_token stop)
+    : m_file(localFilePath)
+    , m_local(true)
+    , m_stop(std::move(stop))
+{
+    if (m_file.open(QIODevice::ReadOnly)) {
+        m_fileSize = m_file.size();
+    }
+}
+
 bool StreamSource::seekable() const
 {
-    return !m_hls;
+    return m_local ? m_file.isOpen() : !m_hls;
 }
 
 std::int64_t StreamSource::size() const
 {
+    if (m_local) {
+        return m_fileSize;
+    }
     return m_hls ? -1 : m_reader->contentLength();
 }
 
@@ -44,6 +57,16 @@ Result<QByteArray> StreamSource::fetch(int piece)
 
 Result<void> StreamSource::seek(std::int64_t offset)
 {
+    if (m_local) {
+        if (!m_file.isOpen()) {
+            return fail(ErrorCode::NotFound, "local audio file could not be opened");
+        }
+        if (offset < 0 || !m_file.seek(offset)) {
+            return fail(ErrorCode::IoError, "seek failed on local audio file");
+        }
+        m_position = offset;
+        return {};
+    }
     if (m_hls || offset < 0) {
         return fail(ErrorCode::Unsupported, "seek in a segmented stream");
     }
@@ -56,7 +79,26 @@ Result<std::size_t> StreamSource::read(std::span<std::byte> out)
     if (out.empty()) {
         return 0;
     }
+    if (m_local) {
+        return readLocalFile(out);
+    }
     return m_hls ? readHls(out) : readProgressive(out);
+}
+
+Result<std::size_t> StreamSource::readLocalFile(std::span<std::byte> out)
+{
+    if (m_stop.stop_requested()) {
+        return fail(ErrorCode::Cancelled, "read cancelled");
+    }
+    if (!m_file.isOpen()) {
+        return fail(ErrorCode::NotFound, "local audio file could not be opened");
+    }
+    const qint64 n = m_file.read(reinterpret_cast<char*>(out.data()), static_cast<qint64>(out.size()));
+    if (n < 0) {
+        return fail(ErrorCode::IoError, "read failed on local audio file");
+    }
+    m_position += n;
+    return static_cast<std::size_t>(n);
 }
 
 Result<std::size_t> StreamSource::readProgressive(std::span<std::byte> out)

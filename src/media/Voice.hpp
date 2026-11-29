@@ -29,6 +29,8 @@ class Voice : public QObject {
 public:
     Voice(cache::AudioReaderPtr reader, AudioFormat format, std::int64_t startMs, std::int64_t ringFrames,
           QObject* parent = nullptr);
+    Voice(QString localFile, AudioFormat format, std::int64_t startMs, std::int64_t ringFrames,
+          QObject* parent = nullptr);
     ~Voice() override;
     Voice(const Voice&) = delete;
     Voice& operator=(const Voice&) = delete;
@@ -37,6 +39,7 @@ public:
 
     [[nodiscard]] const std::shared_ptr<PcmRing>& ring() const noexcept { return m_ring; }
     [[nodiscard]] const cache::AudioReaderPtr& reader() const noexcept { return m_reader; }
+    [[nodiscard]] const QString& localFile() const noexcept { return m_localFile; }
     // The mixer gets nothing until decoding continues at `ms`.
     void seek(std::int64_t ms);
     // Waiting for the network right now.
@@ -59,6 +62,7 @@ private:
     [[nodiscard]] std::pair<int, std::int64_t> segmentFor(std::int64_t frame, const std::stop_token& token) const;
 
     cache::AudioReaderPtr m_reader;
+    QString m_localFile;
     AudioFormat m_format;
     std::shared_ptr<PcmRing> m_ring;
     std::atomic<bool> m_waiting{false};

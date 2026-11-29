@@ -38,18 +38,22 @@ bool NativeBackend::ensureOutput(std::optional<std::int64_t> resumeAt)
         return false;
     }
     cache::AudioReaderPtr current;
+    QString currentLocal;
     cache::AudioReaderPtr next;
+    QString nextLocal;
     if (!m_format || *m_format != *format) {
         // Voices decode for one format: a device with another one decodes again, from where playback was.
         const std::int64_t at = resumeAt.value_or(position());
         current = m_current.voice ? m_current.voice->reader() : nullptr;
+        currentLocal = m_current.voice ? m_current.voice->localFile() : QString();
         next = m_next.voice ? m_next.voice->reader() : nullptr;
+        nextLocal = m_next.voice ? m_next.voice->localFile() : QString();
         if (m_mixer) {
             m_mixer->setVoices(nullptr, nullptr);
         }
         m_current.voice.reset();
         m_next.voice.reset();
-        if (current) {
+        if (current || !currentLocal.isEmpty()) {
             m_startMs = at;
         }
         m_mixer = std::make_unique<Mixer>(*format);
@@ -66,10 +70,14 @@ bool NativeBackend::ensureOutput(std::optional<std::int64_t> resumeAt)
         return false;
     }
     m_suspended = false;
-    if (current) {
+    if (!currentLocal.isEmpty()) {
+        attachLocal(m_current, currentLocal);
+    } else if (current) {
         attach(m_current, current);
     }
-    if (next) {
+    if (!nextLocal.isEmpty()) {
+        attachLocal(m_next, nextLocal);
+    } else if (next) {
         attach(m_next, next);
     }
     return true;
@@ -104,6 +112,11 @@ void NativeBackend::open(Slot& slot, const PlaybackSource& source)
     slot.voice.reset();
     slot.source = source;
     slot.serial = ++m_serial;
+    if (!source.localFile.isEmpty()) {
+        slot.opening = false;
+        attachLocal(slot, source.localFile);
+        return;
+    }
     slot.opening = true;
     m_cache.open(source.info, source.urls, this, [this, serial = slot.serial](Result<cache::AudioReaderPtr> reader) {
         Slot* target = slotFor(serial);
@@ -132,6 +145,22 @@ void NativeBackend::attach(Slot& slot, const cache::AudioReaderPtr& reader)
     }
     const bool current = &slot == &m_current;
     slot.voice = std::make_unique<Voice>(reader, *m_format, current ? m_startMs : 0, ringFrames());
+    wireVoice(slot);
+}
+
+void NativeBackend::attachLocal(Slot& slot, const QString& localFile)
+{
+    if (!ensureOutput() || !m_format) {
+        return;
+    }
+    const bool current = &slot == &m_current;
+    slot.voice = std::make_unique<Voice>(localFile, *m_format, current ? m_startMs : 0, ringFrames());
+    wireVoice(slot);
+}
+
+void NativeBackend::wireVoice(Slot& slot)
+{
+    const bool current = &slot == &m_current;
     const Voice* voice = slot.voice.get();
     connect(voice, &Voice::ready, this, [this, voice](std::optional<std::int64_t> duration) {
         if (m_current.voice.get() != voice) {
@@ -431,7 +460,14 @@ std::int64_t NativeBackend::position() const
 
 std::vector<std::pair<double, double>> NativeBackend::cachedRanges() const
 {
-    return m_current.voice ? m_current.voice->reader()->cachedFractions() : std::vector<std::pair<double, double>>{};
+    if (!m_current.voice) {
+        return {};
+    }
+    if (!m_current.voice->localFile().isEmpty()) {
+        return {{0.0, 1.0}};
+    }
+    return m_current.voice->reader() ? m_current.voice->reader()->cachedFractions()
+                                     : std::vector<std::pair<double, double>>{};
 }
 
 void NativeBackend::tick()

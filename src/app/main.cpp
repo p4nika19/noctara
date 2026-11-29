@@ -1,4 +1,5 @@
 #include "api/ApiService.hpp"
+#include "api/LocalSources.hpp"
 #include "api/Session.hpp"
 #include "api/Snapshot.hpp"
 
@@ -49,6 +50,7 @@
 #include "ui/IconProvider.hpp"
 #include "ui/KeyboardController.hpp"
 #include "ui/LayoutController.hpp"
+#include "ui/LocalTracksController.hpp"
 #include "ui/NetworkController.hpp"
 #include "ui/NoiseProvider.hpp"
 #include "ui/PowerStatus.hpp"
@@ -435,8 +437,15 @@ int main(int argc, char** argv)
     // The account's likes, library and playlists, saved between runs (a cache: "Clear all" and sign-out remove it).
     api::SnapshotStore snapshots(besideCaches(QStringLiteral("library")));
     QObject::connect(&storageUi, &ui::StorageController::clearingAll, &storageUi, [&snapshots] { snapshots.clear(); });
-    ui::CatalogController catalog(soundcloud, account, snapshots);
-    ui::DownloadsController downloads(cache, soundcloud.client());
+    // User-added alternative sources and standalone custom tracks: permanent app data, untouched by cache clears.
+    api::LocalSourceStore localSources(paths.dataDir + QStringLiteral("/sources"));
+    ui::CatalogController catalog(soundcloud, account, snapshots, &localSources);
+    ui::DownloadsController downloads(cache, soundcloud.client(), &catalog, &localSources);
+    ui::LocalTracksController localTracks(localSources, network.transport(), paths.dataDir,
+                                          [&network] { return network.config().proxy; });
+    QObject::connect(
+        &localTracks, &ui::LocalTracksController::notice, &appController,
+        [&appController](const QString& kind, const QString& message) { appController.showToast(kind, message); });
     QObject::connect(&account, &ui::AccountController::notice, &appController, &ui::AppController::showToast);
     QObject::connect(
         &catalog, &ui::CatalogController::notice, &appController,
@@ -478,6 +487,7 @@ int main(int argc, char** argv)
                                       .cache = &cache,
                                       .native = nativePlayback,
                                       .protectedBackend = &protectedPlayback.backend(),
+                                      .localSources = &localSources,
                                       .metered = [&network] { return network.meteredActive(); },
                                       .statePath = paths.stateDir + QStringLiteral("/session.json")});
     QObject::connect(&network, &net::NetworkService::configChanged, &player,
@@ -495,17 +505,29 @@ int main(int argc, char** argv)
         appController.showToast(QStringLiteral("error"), i18n::errorMessage(static_cast<ErrorCode>(code)));
     });
     // The current track's cover drives the accent palette and the backdrop.
-    QObject::connect(&player, &media::PlaybackController::trackChanged, &accent, [&player, &accent, &cache] {
-        const QString url = player.artworkUrl();
-        if (url.isEmpty()) {
-            return;
-        }
-        cache.images().request(QUrl(url), QSize(500, 500), &accent, [&accent, &player, url](Result<QImage> image) {
-            if (image && url == player.artworkUrl()) {
-                accent.setArtwork(url, *image);
+    QObject::connect(
+        &player, &media::PlaybackController::trackChanged, &accent, [&player, &accent, &cache, &localSources] {
+            const QString url = player.artworkUrl();
+            if (url.isEmpty()) {
+                return;
             }
+            const QUrl parsed(url);
+            if (parsed.isLocalFile()) {
+                const QString localPath = parsed.toLocalFile();
+                if (localSources.ownsCoverFile(localPath)) {
+                    const QImage img(localPath);
+                    if (!img.isNull()) {
+                        accent.setArtwork(url, img);
+                    }
+                }
+                return;
+            }
+            cache.images().request(parsed, QSize(500, 500), &accent, [&accent, &player, url](Result<QImage> image) {
+                if (image && url == player.artworkUrl()) {
+                    accent.setArtwork(url, *image);
+                }
+            });
         });
-    });
     QString runtimeDir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
     if (runtimeDir.isEmpty()) {
         runtimeDir = paths.cacheDir;
@@ -580,7 +602,7 @@ int main(int argc, char** argv)
     // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): QQmlEngine takes ownership of image providers
     engine->addImageProvider(QStringLiteral("artwork"), new ui::ArtworkProvider(accent));
     // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): QQmlEngine takes ownership of image providers
-    engine->addImageProvider(QStringLiteral("cover"), new ui::CoverImageProvider(cache.images()));
+    engine->addImageProvider(QStringLiteral("cover"), new ui::CoverImageProvider(cache.images(), &localSources));
     qmlRegisterSingletonInstance("Noctara", 1, 0, "Theme", &theme);
     qmlRegisterSingletonInstance("Noctara", 1, 0, "Format", &formatter);
     qmlRegisterSingletonInstance("Noctara", 1, 0, "SettingsUi", &settingsUi);
@@ -594,6 +616,7 @@ int main(int argc, char** argv)
     qmlRegisterSingletonInstance("Noctara", 1, 0, "Storage", &storageUi);
     qmlRegisterSingletonInstance("Noctara", 1, 0, "Catalog", &catalog);
     qmlRegisterSingletonInstance("Noctara", 1, 0, "Downloads", &downloads);
+    qmlRegisterSingletonInstance("Noctara", 1, 0, "LocalTracks", &localTracks);
     qmlRegisterSingletonInstance("Noctara", 1, 0, "Account", &account);
     qmlRegisterSingletonInstance("Noctara", 1, 0, "Player", &player);
     qmlRegisterSingletonInstance("Noctara", 1, 0, "Themes", &themesUi);

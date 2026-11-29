@@ -22,9 +22,11 @@ using ProtectedStreamProvider =
     std::function<void(QObject* context, std::function<void(Result<api::ProtectedStream>)> done)>;
 
 // What a backend plays: the cache's self-describing record of the track (key, protocol, DRM flag, metadata) and
-// where its stream comes from: `urls` for the native backend, `protectedStream` for protected tracks (info.drm).
+// where its stream comes from: `localFile` for a permanent user-provided audio file, `urls` for the audio cache
+// (native backend), or `protectedStream` for protected tracks (info.drm).
 struct PlaybackSource {
     cache::TrackInfo info;
+    QString localFile;
     cache::UrlProvider urls;
     ProtectedStreamProvider protectedStream;
 };

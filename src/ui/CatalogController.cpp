@@ -1,6 +1,7 @@
 #include "ui/CatalogController.hpp"
 
 #include "api/ApiService.hpp"
+#include "api/LocalSources.hpp"
 
 #include "i18n/ErrorMessages.hpp"
 #include "ui/AccountController.hpp"
@@ -63,11 +64,12 @@ constexpr Genre kGenres[] = {
 };
 
 CatalogController::CatalogController(api::ApiService& api, AccountController& account, api::SnapshotStore& snapshots,
-                                     QObject* parent)
+                                     api::LocalSourceStore* localSources, QObject* parent)
     : QObject(parent)
     , m_api(api)
     , m_account(account)
     , m_snapshots(snapshots)
+    , m_localSources(localSources)
     , m_search(api.client())
     , m_feed(api.client())
     , m_likes(api.client())
@@ -78,12 +80,28 @@ CatalogController::CatalogController(api::ApiService& api, AccountController& ac
     , m_dailyDrops(api.client())
     , m_weeklyWave(api.client())
 {
+    for (models::CollectionModel* model :
+         {&m_search, &m_feed, &m_likes, &m_history, &m_charts, &m_dailyDrops, &m_weeklyWave}) {
+        model->setLocalSources(m_localSources);
+    }
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(kTypingPause);
     connect(&m_debounce, &QTimer::timeout, this, &CatalogController::start);
     connect(&m_account, &AccountController::changed, this, &CatalogController::accountChanged);
     connect(&m_likes, &models::CollectionModel::listChanged, this, &CatalogController::likesChanged);
     connect(&m_likes, &models::CollectionModel::countChanged, this, &CatalogController::likesChanged);
+    if (m_localSources != nullptr) {
+        connect(m_localSources, &api::LocalSourceStore::likesChanged, this, [this] {
+            mergeLocalLikes();
+            ++m_likedRevision;
+            Q_EMIT likedChanged();
+        });
+        connect(m_localSources, &api::LocalSourceStore::sourceChanged, this, [this](qint64 id) {
+            if (id < 0) {
+                mergeLocalLikes();
+            }
+        });
+    }
 }
 
 QVariantList CatalogController::genres() const
@@ -243,11 +261,70 @@ Detail* CatalogController::detail(QHash<qint64, std::shared_ptr<Detail>>& cache,
     return detail;
 }
 
+api::Id CatalogController::currentAccountId() const noexcept
+{
+    const api::Id me = m_account.userId();
+    return me > 0 ? me : std::max<qint64>(m_accountId, 0);
+}
+
+QString CatalogController::playlistTitle(api::Id playlistId) const
+{
+    if (const auto it = m_playlists.constFind(playlistId); it != m_playlists.cend() && !(*it)->title().isEmpty()) {
+        return (*it)->title();
+    }
+    for (const api::Entry& entry : m_library.entries()) {
+        if (const auto* pl = std::get_if<api::Playlist>(&entry.item); pl != nullptr && pl->id == playlistId) {
+            return pl->title;
+        }
+    }
+    return {};
+}
+
+void CatalogController::mergeLocalLikes()
+{
+    if (m_localSources == nullptr || m_mergingLikes) {
+        return;
+    }
+    const api::Id me = currentAccountId();
+    std::vector<api::Entry> locals = m_localSources->likedLocalEntries(me);
+    std::vector<api::Entry> remote;
+    remote.reserve(m_likes.entries().size());
+    for (const api::Entry& entry : m_likes.entries()) {
+        if (api::itemId(entry.item) >= 0) {
+            remote.push_back(entry);
+        }
+    }
+    std::vector<api::Entry> merged;
+    merged.reserve(remote.size() + locals.size());
+    std::size_t li = 0;
+    for (api::Entry& r : remote) {
+        while (li < locals.size() && (!r.at.isValid() || locals[li].at >= r.at)) {
+            merged.push_back(std::move(locals[li++]));
+        }
+        merged.push_back(std::move(r));
+    }
+    while (li < locals.size()) {
+        merged.push_back(std::move(locals[li++]));
+    }
+    bool same = merged.size() == m_likes.entries().size();
+    for (std::size_t i = 0; same && i < merged.size(); ++i) {
+        if (api::itemId(merged[i].item) != api::itemId(m_likes.entries()[i].item)) {
+            same = false;
+        }
+    }
+    if (same) {
+        return;
+    }
+    m_mergingLikes = true;
+    m_likes.applyEntries(std::move(merged));
+    m_mergingLikes = false;
+}
+
 models::PlaylistDetail* CatalogController::playlist(qint64 id)
 {
     return detail(m_playlists, m_recentPlaylists, id, [&] {
         // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): owned by the shared_ptr, deleted via deleteLater()
-        return new models::PlaylistDetail(m_api.client(), id, &m_snapshots);
+        return new models::PlaylistDetail(m_api.client(), id, &m_snapshots, m_localSources);
     });
 }
 
@@ -269,9 +346,12 @@ models::TrackDetail* CatalogController::track(qint64 id)
 
 void CatalogController::likesChanged()
 {
+    if (!m_mergingLikes) {
+        mergeLocalLikes();
+    }
     m_likedIds.clear();
     for (const api::Entry& entry : m_likes.entries()) {
-        if (const auto* track = std::get_if<api::Track>(&entry.item)) {
+        if (const auto* track = std::get_if<api::Track>(&entry.item); track != nullptr && track->id > 0) {
             m_likedIds.insert(track->id);
         }
     }
@@ -281,12 +361,24 @@ void CatalogController::likesChanged()
 
 bool CatalogController::isLiked(qint64 trackId) const
 {
+    if (trackId < 0) {
+        return m_localSources != nullptr && m_localSources->isLocalLiked(currentAccountId(), trackId);
+    }
     const auto pending = m_likeOverrides.constFind(trackId);
     return pending != m_likeOverrides.cend() ? *pending : m_likedIds.contains(trackId);
 }
 
 void CatalogController::toggleLike(qint64 trackId)
 {
+    if (trackId < 0) {
+        if (m_localSources == nullptr) {
+            return;
+        }
+        const api::Id me = m_account.signedIn() ? accountId() : 0;
+        const bool liked = m_localSources->toggleLocalLike(me, trackId);
+        Q_EMIT notice(QStringLiteral("info"), liked ? tr("Added to local likes.") : tr("Removed from local likes."));
+        return;
+    }
     const api::Id me = accountId();
     if (me <= 0 || !m_account.signedIn()) {
         Q_EMIT notice(QStringLiteral("info"), tr("Sign in to like tracks."));
@@ -354,7 +446,9 @@ QVariantList CatalogController::ownPlaylists(qint64 trackId)
             continue;
         }
         bool inPlaylist = false;
-        if (trackId > 0) {
+        if (trackId < 0) {
+            inPlaylist = m_localSources != nullptr && m_localSources->playlistContainsLocal(playlist->id, trackId);
+        } else if (trackId > 0) {
             if (const auto it = m_playlistTrackIds.constFind(playlist->id); it != m_playlistTrackIds.cend()) {
                 inPlaylist = it->contains(trackId);
             }
@@ -364,10 +458,13 @@ QVariantList CatalogController::ownPlaylists(qint64 trackId)
                 }
             }
         }
-        out.append(QVariantMap{{QStringLiteral("id"), QVariant::fromValue<qint64>(playlist->id)},
-                               {QStringLiteral("title"), playlist->title},
-                               {QStringLiteral("trackCount"), QVariant::fromValue<qint64>(playlist->trackCount)},
-                               {QStringLiteral("alreadyIn"), inPlaylist}});
+        const qint64 extraLocal =
+            m_localSources != nullptr ? static_cast<qint64>(m_localSources->playlistLocalIds(playlist->id).size()) : 0;
+        out.append(
+            QVariantMap{{QStringLiteral("id"), QVariant::fromValue<qint64>(playlist->id)},
+                        {QStringLiteral("title"), playlist->title},
+                        {QStringLiteral("trackCount"), QVariant::fromValue<qint64>(playlist->trackCount + extraLocal)},
+                        {QStringLiteral("alreadyIn"), inPlaylist}});
     }
     return out;
 }
@@ -399,11 +496,25 @@ void CatalogController::loadTrackPlaylists(qint64 trackId)
 
 void CatalogController::addToPlaylist(qint64 playlistId, qint64 trackId)
 {
-    if (!m_account.signedIn()) {
-        Q_EMIT notice(QStringLiteral("info"), tr("Sign in to add tracks to playlists."));
+    if (playlistId <= 0 || trackId == 0) {
         return;
     }
-    if (playlistId <= 0 || trackId <= 0) {
+    if (trackId < 0) {
+        if (m_localSources == nullptr) {
+            return;
+        }
+        const QString title = playlistTitle(playlistId);
+        if (m_localSources->addLocalToPlaylist(playlistId, trackId)) {
+            Q_EMIT notice(QStringLiteral("success"),
+                          title.isEmpty() ? tr("Added to playlist locally.") : tr("Added to “%1” locally.").arg(title));
+        } else {
+            Q_EMIT notice(QStringLiteral("info"),
+                          title.isEmpty() ? tr("Already in this playlist.") : tr("Already in “%1”.").arg(title));
+        }
+        return;
+    }
+    if (!m_account.signedIn()) {
+        Q_EMIT notice(QStringLiteral("info"), tr("Sign in to add tracks to playlists."));
         return;
     }
     std::deque<PlaylistWrite>& queue = m_playlistWrites[playlistId];
@@ -491,11 +602,19 @@ void CatalogController::writeNextToPlaylist(api::Id playlistId)
 
 void CatalogController::removeFromPlaylist(qint64 playlistId, qint64 trackId)
 {
-    if (!m_account.signedIn()) {
-        Q_EMIT notice(QStringLiteral("info"), tr("Sign in to edit playlists."));
+    if (playlistId <= 0 || trackId == 0) {
         return;
     }
-    if (playlistId <= 0 || trackId <= 0) {
+    if (trackId < 0) {
+        if (m_localSources != nullptr && m_localSources->removeLocalFromPlaylist(playlistId, trackId)) {
+            const QString title = playlistTitle(playlistId);
+            Q_EMIT notice(QStringLiteral("success"),
+                          title.isEmpty() ? tr("Removed from playlist.") : tr("Removed from “%1”.").arg(title));
+        }
+        return;
+    }
+    if (!m_account.signedIn()) {
+        Q_EMIT notice(QStringLiteral("info"), tr("Sign in to edit playlists."));
         return;
     }
     std::deque<PlaylistWrite>& queue = m_playlistWrites[playlistId];
@@ -516,7 +635,7 @@ void CatalogController::finishPlaylistWrite(api::Id playlistId)
 
 void CatalogController::createPlaylist(const QString& title, bool isPrivate, qint64 trackId)
 {
-    createPlaylistWithTracks(title, isPrivate, trackId > 0 ? QVariantList{trackId} : QVariantList{});
+    createPlaylistWithTracks(title, isPrivate, trackId != 0 ? QVariantList{trackId} : QVariantList{});
 }
 
 void CatalogController::createPlaylistWithTracks(const QString& title, bool isPrivate, const QVariantList& trackIds)
@@ -530,17 +649,20 @@ void CatalogController::createPlaylistWithTracks(const QString& title, bool isPr
         return;
     }
     std::vector<api::Id> ids;
+    std::vector<api::Id> localIds;
     ids.reserve(static_cast<std::size_t>(std::max<qsizetype>(trackIds.size(), 0)));
     for (const QVariant& v : trackIds) {
         bool ok = false;
         const qint64 id = v.toLongLong(&ok);
         if (ok && id > 0) {
             ids.push_back(id);
+        } else if (ok && id < 0) {
+            localIds.push_back(id);
         }
     }
     api::fetch(
         m_api.client(), api::endpoints::createPlaylist(name, isPrivate, ids), this,
-        [this, generation = m_accountGeneration](Result<api::Playlist> created) {
+        [this, localIds = std::move(localIds), generation = m_accountGeneration](Result<api::Playlist> created) {
             if (generation != m_accountGeneration) {
                 return;
             }
@@ -548,6 +670,11 @@ void CatalogController::createPlaylistWithTracks(const QString& title, bool isPr
                 Q_EMIT notice(QStringLiteral("error"),
                               tr("Could not create the playlist: %1").arg(i18n::errorMessage(created.error().code)));
                 return;
+            }
+            if (m_localSources != nullptr) {
+                for (const api::Id localId : localIds) {
+                    m_localSources->addLocalToPlaylist(created->id, localId);
+                }
             }
             Q_EMIT notice(QStringLiteral("success"), tr("Created “%1”.").arg(created->title));
             playlistUpdated(*created);

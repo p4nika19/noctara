@@ -42,10 +42,13 @@ QVariant trackData(const api::Track& track, int role)
     case Role::PermalinkRole: return track.permalinkUrl;
     case Role::CreatedRole: return track.createdAt;
     case Role::ProtectedRole: return track.drm();
-    case Role::PreviewRole: return track.previewOnly();
+    case Role::PreviewRole: return track.previewOnly() && !track.localSource;
     case Role::VerifiedRole: return track.user.verified;
     case Role::PendingRole: return track.stub;
     case Role::OwnerIdRole: return QVariant::fromValue(track.user.id);
+    case Role::LocalOnlyRole: return track.isLocalOnly();
+    case Role::HasLocalSourceRole: return track.localSource;
+    case Role::CanAttachSourceRole: return track.canAttachSource();
     default: return {};
     }
 }
@@ -104,6 +107,51 @@ CollectionModel::CollectionModel(api::IApiClient& client, QObject* parent)
             saveSnapshot(true);
         }
     });
+}
+
+void CollectionModel::setLocalSources(api::LocalSourceStore* sources)
+{
+    if (m_localSources == sources) {
+        return;
+    }
+    disconnect(m_localSourceConnection);
+    m_localSources = sources;
+    if (m_localSources != nullptr) {
+        m_localSourceConnection = connect(m_localSources, &api::LocalSourceStore::sourceChanged, this,
+                                          &CollectionModel::onLocalSourceChanged);
+        for (int row = 0; row < count(); ++row) {
+            if (auto* track = std::get_if<api::Track>(&m_entries[static_cast<std::size_t>(row)].item);
+                track != nullptr && m_localSources->applyOverride(*track)) {
+                Q_EMIT dataChanged(index(row), index(row));
+            }
+        }
+    }
+}
+
+void CollectionModel::applyLocalSources(std::vector<api::Entry>& entries) const
+{
+    if (m_localSources == nullptr) {
+        return;
+    }
+    for (api::Entry& entry : entries) {
+        if (auto* track = std::get_if<api::Track>(&entry.item)) {
+            m_localSources->applyOverride(*track);
+        }
+    }
+}
+
+void CollectionModel::onLocalSourceChanged(qint64 trackId)
+{
+    if (m_localSources == nullptr) {
+        return;
+    }
+    for (int row = 0; row < count(); ++row) {
+        if (auto* track = std::get_if<api::Track>(&m_entries[static_cast<std::size_t>(row)].item);
+            track != nullptr && track->id == trackId && m_localSources->applyOverride(*track)) {
+            Q_EMIT dataChanged(index(row), index(row));
+            Q_EMIT listChanged();
+        }
+    }
 }
 
 void CollectionModel::setSource(FirstPage first, int pageSize)
@@ -265,6 +313,7 @@ void CollectionModel::onSyncPage(Result<api::Page<api::Entry>> page, int generat
             head.push_back(std::move(entry));
         }
         if (!head.empty()) {
+            applyLocalSources(head);
             beginInsertRows({}, 0, static_cast<int>(head.size()) - 1);
             for (const api::Entry& entry : head) {
                 m_seen.insert(identity(entry));
@@ -295,12 +344,20 @@ void CollectionModel::onSyncPage(Result<api::Page<api::Entry>> page, int generat
 void CollectionModel::saveSnapshot(bool complete)
 {
     if (m_store != nullptr) {
-        m_store->save(m_key, {.entries = m_entries, .tag = {}, .complete = complete});
+        std::vector<api::Entry> remote;
+        remote.reserve(m_entries.size());
+        for (const api::Entry& entry : m_entries) {
+            if (api::itemId(entry.item) >= 0) {
+                remote.push_back(entry);
+            }
+        }
+        m_store->save(m_key, {.entries = std::move(remote), .tag = {}, .complete = complete});
     }
 }
 
 void CollectionModel::applyEntries(std::vector<api::Entry> fresh)
 {
+    applyLocalSources(fresh);
     QSet<quint64> keys;
     std::erase_if(fresh, [&keys](const api::Entry& entry) {
         const quint64 key = identity(entry);
@@ -530,6 +587,9 @@ QHash<int, QByteArray> CollectionModel::roleNames() const
         {AlbumRole, "album"},
         {PendingRole, "pending"},
         {OwnerIdRole, "ownerId"},
+        {LocalOnlyRole, "localOnly"},
+        {HasLocalSourceRole, "hasLocalSource"},
+        {CanAttachSourceRole, "canAttachSource"},
     };
 }
 
@@ -600,6 +660,7 @@ void CollectionModel::onPage(Result<api::Page<api::Entry>> page, bool replace, i
 
 void CollectionModel::append(std::vector<api::Entry> entries)
 {
+    applyLocalSources(entries);
     std::erase_if(entries, [this](const api::Entry& entry) {
         const quint64 key = identity(entry);
         if (m_seen.contains(key)) {
@@ -705,6 +766,9 @@ void CollectionModel::onHydrated(Result<std::vector<api::Track>> tracks, const Q
             continue;
         }
         if (api::Track* const full = byId.value(stub->id)) {
+            if (m_localSources != nullptr) {
+                m_localSources->applyOverride(*full);
+            }
             entry.item = std::move(*full);
             Q_EMIT dataChanged(index(row), index(row));
         } else {

@@ -28,6 +28,9 @@ Item {
     required property bool verified
     required property bool album
     required property bool pending
+    property bool localOnly: false
+    property bool hasLocalSource: false
+    property bool canAttachSource: false
 
     signal activated()
     // Right-click (or the menu key): `point` in this row's coordinates.
@@ -167,14 +170,26 @@ Item {
 
         Tag {
             anchors.verticalCenter: parent.verticalCenter
-            visible: root.kind === "track" && root.protectedMedia
+            visible: root.kind === "track" && root.localOnly
+            text: qsTr("Local")
+            tooltip: qsTr("Stored locally on this computer.")
+        }
+        Tag {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.kind === "track" && root.hasLocalSource && !root.localOnly
+            text: qsTr("Custom source")
+            tooltip: qsTr("Plays from your saved audio source instead of SoundCloud's restricted preview.")
+        }
+        Tag {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.kind === "track" && root.protectedMedia && !root.hasLocalSource && !root.localOnly
             text: qsTr("Not cacheable")
             tooltip: qsTr("Protected track: it plays through the protected player and is never stored on this "
                           + "computer.")
         }
         Tag {
             anchors.verticalCenter: parent.verticalCenter
-            visible: root.kind === "track" && root.preview && !root.protectedMedia
+            visible: root.kind === "track" && root.preview && !root.protectedMedia && !root.hasLocalSource && !root.localOnly
             text: qsTr("Preview")
             tooltip: qsTr("Only a 30-second preview is available to your account.")
         }

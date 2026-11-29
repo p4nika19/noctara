@@ -23,8 +23,16 @@ class StorageController : public QObject {
     // [{id: "tracks"|"partial"|"covers"|"images"|"metadata", bytes}], largest share first.
     Q_PROPERTY(QVariantList segments READ segments NOTIFY usageChanged)
     Q_PROPERTY(qint64 totalBytes READ totalBytes NOTIFY usageChanged)
+    Q_PROPERTY(qint64 tracksBytes READ tracksBytes NOTIFY usageChanged)
+    Q_PROPERTY(qint64 partialBytes READ partialBytes NOTIFY usageChanged)
+    Q_PROPERTY(qint64 coverBytes READ coverBytes NOTIFY usageChanged)
+    Q_PROPERTY(qint64 audioDiskBytes READ audioDiskBytes NOTIFY usageChanged)
+    Q_PROPERTY(qint64 audioDiskBudget READ audioDiskBudget NOTIFY usageChanged)
+    Q_PROPERTY(bool audioDiskEnabled READ audioDiskEnabled NOTIFY usageChanged)
+    Q_PROPERTY(bool clearOnExit READ clearOnExit NOTIFY usageChanged)
     Q_PROPERTY(qint64 freeBytes READ freeBytes NOTIFY usageChanged)
     Q_PROPERTY(int cachedTracks READ cachedTracks NOTIFY usageChanged)
+    Q_PROPERTY(int partialTracks READ partialTracks NOTIFY usageChanged)
     Q_PROPERTY(qint64 memoryBytes READ memoryBytes NOTIFY usageChanged)
     Q_PROPERTY(qint64 memoryBudget READ memoryBudget NOTIFY usageChanged)
     Q_PROPERTY(bool diskFull READ diskFull NOTIFY usageChanged)
@@ -38,8 +46,19 @@ public:
 
     [[nodiscard]] QVariantList segments() const;
     [[nodiscard]] qint64 totalBytes() const;
+    [[nodiscard]] qint64 tracksBytes() const noexcept { return m_usage.audio.completeBytes; }
+    [[nodiscard]] qint64 partialBytes() const noexcept { return m_usage.audio.partialBytes; }
+    [[nodiscard]] qint64 coverBytes() const noexcept { return m_usage.audio.coverBytes; }
+    [[nodiscard]] qint64 audioDiskBytes() const noexcept
+    {
+        return m_usage.audio.completeBytes + m_usage.audio.partialBytes + m_usage.audio.coverBytes;
+    }
+    [[nodiscard]] qint64 audioDiskBudget() const { return m_service.audioDiskBudget(); }
+    [[nodiscard]] bool audioDiskEnabled() const { return m_service.audioDiskEnabled(); }
+    [[nodiscard]] bool clearOnExit() const { return m_service.clearOnExit(); }
     [[nodiscard]] qint64 freeBytes() const noexcept { return m_usage.freeBytes; }
     [[nodiscard]] int cachedTracks() const noexcept { return m_usage.audio.completeEntries; }
+    [[nodiscard]] int partialTracks() const noexcept { return m_usage.audio.partialEntries; }
     [[nodiscard]] qint64 memoryBytes() const noexcept { return m_usage.audioMemory + m_usage.images.memoryBytes; }
     [[nodiscard]] qint64 memoryBudget() const noexcept
     {

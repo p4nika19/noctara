@@ -35,10 +35,11 @@ class PlaylistDetail : public QObject {
 
 public:
     PlaylistDetail(api::IApiClient& client, api::Id id, api::SnapshotStore* snapshots = nullptr,
-                   QObject* parent = nullptr);
+                   api::LocalSourceStore* localSources = nullptr, QObject* parent = nullptr);
 
     Q_INVOKABLE void reload();
     [[nodiscard]] bool containsTrack(qint64 trackId) const;
+    void refreshLocalOverlay();
 
     [[nodiscard]] bool loading() const noexcept { return m_loading; }
     [[nodiscard]] int errorCode() const noexcept { return m_error; }
@@ -49,8 +50,8 @@ public:
     [[nodiscard]] QString artwork() const;
     [[nodiscard]] bool album() const { return m_playlist.album; }
     [[nodiscard]] QString setType() const { return m_playlist.setType; }
-    [[nodiscard]] qint64 trackCount() const { return m_playlist.trackCount; }
-    [[nodiscard]] qint64 duration() const { return m_playlist.durationMs; }
+    [[nodiscard]] qint64 trackCount() const;
+    [[nodiscard]] qint64 duration() const;
     [[nodiscard]] QVariant likes() const;
     [[nodiscard]] QDateTime published() const;
     [[nodiscard]] QString permalink() const { return m_playlist.permalinkUrl; }
@@ -61,11 +62,13 @@ Q_SIGNALS:
 
 private:
     void save();
+    void applyTracksWithOverlay(std::vector<api::Entry> remoteEntries);
     [[nodiscard]] QString snapshotKey() const;
 
     api::IApiClient& m_client;
     api::Id m_id;
     api::SnapshotStore* m_snapshots;
+    api::LocalSourceStore* m_localSources = nullptr;
     api::Playlist m_playlist;
     CollectionModel m_tracks;
     net::RequestHandle m_request;

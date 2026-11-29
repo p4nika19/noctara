@@ -59,6 +59,8 @@ private:
 
     void open(Slot& slot, const PlaybackSource& source);
     void attach(Slot& slot, const cache::AudioReaderPtr& reader);
+    void attachLocal(Slot& slot, const QString& localFile);
+    void wireVoice(Slot& slot);
     // Opens the current source again after its cache entry was reset under `voice`.
     void reopenCurrent(const Voice* voice, const Error& error);
     // Starts the device. A device format other than the voices' decodes them again, from `resumeAt` (default: the

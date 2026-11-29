@@ -2,6 +2,7 @@
 
 #include "api/ApiClient.hpp"
 #include "api/Endpoints.hpp"
+#include "api/LocalSources.hpp"
 #include "api/Snapshot.hpp"
 #include "api/Types.hpp"
 
@@ -56,14 +57,20 @@ public:
         PreviewRole,     // only a preview is available to this account
         VerifiedRole,
         AlbumRole,
-        PendingRole,  // a track known only by id, being fetched
-        OwnerIdRole,  // the uploader (tracks), owner (playlists) or the user itself
+        PendingRole,          // a track known only by id, being fetched
+        OwnerIdRole,          // the uploader (tracks), owner (playlists) or the user itself
+        LocalOnlyRole,        // standalone custom track (id < 0, not on SoundCloud)
+        HasLocalSourceRole,   // SoundCloud track with a user-attached local audio source
+        CanAttachSourceRole,  // preview-only or unavailable SoundCloud track eligible for an alternative source
     };
     Q_ENUM(Role)
 
     using FirstPage = std::function<api::Endpoint<api::Page<api::Entry>>(int limit)>;
 
     CollectionModel(api::IApiClient& client, QObject* parent = nullptr);
+
+    // Optional registry of user-added local sources: overrides matching SoundCloud tracks and refreshes rows live.
+    void setLocalSources(api::LocalSourceStore* sources);
 
     // Replaces the contents with the pages of `first` (requesting `pageSize` items at a time) and loads page one.
     void setSource(FirstPage first, int pageSize);
@@ -141,8 +148,12 @@ private:
     void onSyncPage(Result<api::Page<api::Entry>> page, int generation);
     void saveSnapshot(bool complete);
     void finishHydrateAll();
+    void applyLocalSources(std::vector<api::Entry>& entries) const;
+    void onLocalSourceChanged(qint64 trackId);
 
     api::IApiClient& m_client;
+    api::LocalSourceStore* m_localSources = nullptr;
+    QMetaObject::Connection m_localSourceConnection;
     FirstPage m_first;
     int m_pageSize = 50;
     std::vector<api::Entry> m_entries;

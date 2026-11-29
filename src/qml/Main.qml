@@ -83,6 +83,12 @@ Window {
     // A discovery card on Home opens its full list in the same Back stack as playlist and track pages.
     function openDiscovery(kind) { openDetail("discovery", kind) }
     function openDiscoveryPlaylist(kind, model) { discoveryPlaylistDialog.openFor(kind, model) }
+    function openAddLocalTrack() { localTrackDialog.openAdd() }
+    function openAttachLocalSource(trackId, title, artist, artwork) {
+        localTrackDialog.openAttach(trackId, title, artist, artwork)
+    }
+    function openEditLocalTrack(trackId) { localTrackDialog.openEdit(trackId) }
+    function openReplaceLocalAudio(trackId) { localTrackDialog.openReplace(trackId) }
     function showDiscoveryMenu(kind, model, context, item, point) {
         const separator = { separator: true }
         const hasTracks = model && model.count > 0
@@ -165,21 +171,33 @@ Window {
         return pl && pl.ownerId === Account.userId
     }
     function trackActions(trackId) {
-        Catalog.ensure("likes")
+        if (Account.signedIn)
+            Catalog.ensure("likes")
+        const isLocal = trackId < 0
         const liked = Catalog.likedRevision >= 0 && Catalog.isLiked(trackId)
-        let acts = [
-            { text: qsTr("Open track page"), icon: "info", enabled: trackId > 0, run: () => openTrack(trackId) },
-            { text: liked ? qsTr("Remove from likes") : qsTr("Like"), icon: "heart", checked: liked,
-              enabled: Account.signedIn && trackId > 0, run: () => Catalog.toggleLike(trackId) },
-            { text: qsTr("Add to playlist…"), icon: "plus", enabled: Account.signedIn && trackId > 0,
-              run: () => showPlaylistMenu(trackId, contextMenu.origin) }
-        ]
+        let acts = []
+        if (!isLocal) {
+            acts.push({ text: qsTr("Open track page"), icon: "info", enabled: trackId > 0, run: () => openTrack(trackId) })
+        }
+        acts.push({
+            text: liked ? qsTr("Remove from likes") : qsTr("Like"),
+            icon: "heart",
+            checked: liked,
+            enabled: isLocal || (Account.signedIn && trackId > 0),
+            run: () => Catalog.toggleLike(trackId)
+        })
+        acts.push({
+            text: qsTr("Add to playlist…"),
+            icon: "plus",
+            enabled: Account.signedIn && trackId !== 0,
+            run: () => showPlaylistMenu(trackId, contextMenu.origin)
+        })
         if (isCurrentPlaylistOwn()) {
             acts.push({
                 text: qsTr("Remove from playlist"),
-                icon: "trash",
+                icon: "x",
                 danger: true,
-                enabled: Account.signedIn && trackId > 0,
+                enabled: Account.signedIn && trackId !== 0,
                 run: () => Catalog.removeFromPlaylist(detail.id, trackId)
             })
         }
@@ -224,20 +242,53 @@ Window {
         const itemId = item.itemId, ownerId = item.ownerId, permalink = item.permalink
         let actions = []
         if (item.kind === "track") {
+            const localOnly = item.localOnly === true || itemId < 0
+            const hasLocal = item.hasLocalSource === true
+            const canAttach = item.canAttachSource === true
+            const rowTitle = item.title || ""
+            const rowArtist = item.subtitle || ""
+            const rowArt = item.thumbnail || item.artwork || ""
+
             actions = [
                 { text: qsTr("Play"), icon: "play", run: () => Player.playCollection(model, index, context) },
                 { text: qsTr("Play next"), icon: "list-start", run: () => Player.enqueueCollection(model, index, true) },
                 { text: qsTr("Add to queue"), icon: "list-plus", run: () => Player.enqueueCollection(model, index, false) },
                 separator
-            ].concat(trackActions(itemId)).concat([
-                separator,
-                { text: qsTr("Go to artist"), icon: "user", enabled: ownerId > 0, run: () => openUser(ownerId) },
-                separator
-            ]).concat(linkActions(permalink))
-            // The Downloaded page (or a search in it) lists stored copies, which can go.
-            if (page === "downloads" && detail === null)
-                actions = actions.concat([separator, { text: qsTr("Remove the download"), icon: "x", danger: true,
-                                                       run: () => Downloads.remove(itemId) }])
+            ].concat(trackActions(itemId))
+
+            if (localOnly) {
+                actions = actions.concat([
+                    separator,
+                    { text: qsTr("Edit track details…"), icon: "sliders-horizontal", run: () => openEditLocalTrack(itemId) },
+                    { text: qsTr("Replace audio…"), icon: "download", run: () => openReplaceLocalAudio(itemId) },
+                    { text: qsTr("Delete custom track"), icon: "x", danger: true, run: () => LocalTracks.remove(itemId) }
+                ])
+            } else {
+                if (hasLocal) {
+                    actions = actions.concat([
+                        separator,
+                        { text: qsTr("Replace alternative source…"), icon: "download",
+                          run: () => openAttachLocalSource(itemId, rowTitle, rowArtist, rowArt) },
+                        { text: qsTr("Remove alternative source"), icon: "x", danger: true,
+                          run: () => LocalTracks.remove(itemId) }
+                    ])
+                } else if (canAttach) {
+                    actions = actions.concat([
+                        separator,
+                        { text: qsTr("Add alternative source…"), icon: "download",
+                          run: () => openAttachLocalSource(itemId, rowTitle, rowArtist, rowArt) }
+                    ])
+                }
+                actions = actions.concat([
+                    separator,
+                    { text: qsTr("Go to artist"), icon: "user", enabled: ownerId > 0, run: () => openUser(ownerId) },
+                    separator
+                ]).concat(linkActions(permalink))
+                // The Downloaded page (or a search in it) lists stored cache copies, which can go.
+                if (page === "downloads" && detail === null && !hasLocal)
+                    actions = actions.concat([separator, { text: qsTr("Remove the download"), icon: "x", danger: true,
+                                                           run: () => Downloads.remove(itemId) }])
+            }
         } else if (item.kind === "playlist") {
             actions = [
                 { text: qsTr("Open"), icon: "list-music", run: () => openPlaylist(itemId) },
@@ -686,6 +737,7 @@ Window {
         }
     }
     DiscoveryPlaylistDialog { id: discoveryPlaylistDialog }
+    LocalTrackDialog { id: localTrackDialog }
     Connections {
         target: Drm
         function onDirectDownloadPromptRequested() {

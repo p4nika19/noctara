@@ -27,6 +27,14 @@ bool Track::previewOnly() const
     return !transcodings.empty() && std::ranges::all_of(transcodings, &Transcoding::snipped);
 }
 
+bool Track::canAttachSource() const
+{
+    if (id <= 0) {
+        return false;
+    }
+    return previewOnly() || !streamable || policy == Policy::Block;
+}
+
 QString Playlist::artwork() const
 {
     if (!artworkUrl.isEmpty()) {

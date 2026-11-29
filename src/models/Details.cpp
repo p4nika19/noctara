@@ -13,14 +13,29 @@ QVariant count(std::int64_t value)
 
 }  // namespace
 
-PlaylistDetail::PlaylistDetail(api::IApiClient& client, api::Id id, api::SnapshotStore* snapshots, QObject* parent)
+PlaylistDetail::PlaylistDetail(api::IApiClient& client, api::Id id, api::SnapshotStore* snapshots,
+                               api::LocalSourceStore* localSources, QObject* parent)
     : QObject(parent)
     , m_client(client)
     , m_id(id)
     , m_snapshots(snapshots)
+    , m_localSources(localSources)
     , m_tracks(client)
 {
+    m_tracks.setLocalSources(m_localSources);
     connect(&m_tracks, &CollectionModel::hydrated, this, &PlaylistDetail::save);
+    if (m_localSources != nullptr) {
+        connect(m_localSources, &api::LocalSourceStore::playlistChanged, this, [this](qint64 playlistId) {
+            if (playlistId == m_id) {
+                refreshLocalOverlay();
+            }
+        });
+        connect(m_localSources, &api::LocalSourceStore::sourceChanged, this, [this](qint64 trackId) {
+            if (trackId < 0 && m_localSources->playlistContainsLocal(m_id, trackId)) {
+                refreshLocalOverlay();
+            }
+        });
+    }
     if (m_snapshots != nullptr) {
         // Saved as the playlist (header, without tracks) followed by its tracks.
         m_snapshots->load(snapshotKey(), this, [this](std::optional<api::Snapshot> snapshot) {
@@ -34,11 +49,54 @@ PlaylistDetail::PlaylistDetail(api::IApiClient& client, api::Id id, api::Snapsho
             m_playlist = std::move(*header);
             m_savedTag = snapshot->tag;
             snapshot->entries.erase(snapshot->entries.begin());
-            m_tracks.applyEntries(std::move(snapshot->entries));
+            applyTracksWithOverlay(std::move(snapshot->entries));
             Q_EMIT changed();
         });
     }
     reload();
+}
+
+void PlaylistDetail::applyTracksWithOverlay(std::vector<api::Entry> remoteEntries)
+{
+    if (m_localSources != nullptr) {
+        std::vector<api::Entry> locals = m_localSources->playlistLocalEntries(m_id);
+        remoteEntries.insert(remoteEntries.end(), std::make_move_iterator(locals.begin()),
+                             std::make_move_iterator(locals.end()));
+    }
+    m_tracks.applyEntries(std::move(remoteEntries));
+}
+
+void PlaylistDetail::refreshLocalOverlay()
+{
+    std::vector<api::Entry> remote;
+    remote.reserve(m_tracks.entries().size());
+    for (const api::Entry& entry : m_tracks.entries()) {
+        if (api::itemId(entry.item) >= 0) {
+            remote.push_back(entry);
+        }
+    }
+    applyTracksWithOverlay(std::move(remote));
+    Q_EMIT changed();
+}
+
+qint64 PlaylistDetail::trackCount() const
+{
+    const qint64 extra =
+        m_localSources != nullptr ? static_cast<qint64>(m_localSources->playlistLocalIds(m_id).size()) : 0;
+    return m_playlist.trackCount + extra;
+}
+
+qint64 PlaylistDetail::duration() const
+{
+    qint64 extra = 0;
+    if (m_localSources != nullptr) {
+        for (const api::Entry& entry : m_localSources->playlistLocalEntries(m_id)) {
+            if (const auto* track = std::get_if<api::Track>(&entry.item)) {
+                extra += std::max<qint64>(0, track->durationMs);
+            }
+        }
+    }
+    return m_playlist.durationMs + extra;
 }
 
 QString PlaylistDetail::snapshotKey() const
@@ -78,10 +136,12 @@ void PlaylistDetail::reload()
             for (const api::Track& track : m_playlist.tracks) {
                 entries.push_back({.item = track, .at = {}, .repostedBy = std::nullopt});
             }
-            m_tracks.applyEntries(std::move(entries));
+            applyTracksWithOverlay(std::move(entries));
             if (m_snapshots != nullptr) {
                 m_tracks.hydrateAll();  // then save() keeps the whole list for next time
             }
+        } else {
+            refreshLocalOverlay();
         }
         Q_EMIT changed();
     });
@@ -98,7 +158,12 @@ void PlaylistDetail::save()
     header.tracks.clear();
     snapshot.entries.reserve(m_tracks.entries().size() + 1);
     snapshot.entries.push_back({.item = std::move(header), .at = {}, .repostedBy = std::nullopt});
-    snapshot.entries.insert(snapshot.entries.end(), m_tracks.entries().begin(), m_tracks.entries().end());
+    // Local overlay tracks (id < 0) live in LocalSourceStore and are never written into SoundCloud snapshots.
+    for (const api::Entry& entry : m_tracks.entries()) {
+        if (api::itemId(entry.item) >= 0) {
+            snapshot.entries.push_back(entry);
+        }
+    }
     m_snapshots->save(snapshotKey(), std::move(snapshot));
     m_savedTag = m_playlist.lastModified;
 }

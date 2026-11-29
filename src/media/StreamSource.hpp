@@ -4,6 +4,8 @@
 #include "core/Error.hpp"
 
 #include <QByteArray>
+#include <QFile>
+#include <QString>
 
 #include <atomic>
 #include <chrono>
@@ -24,6 +26,8 @@ public:
     // `waiting` (optional) is set while read() waits for the network, for the buffering indicator.
     StreamSource(cache::AudioReaderPtr reader, std::stop_token stop, int firstSegment = 0,
                  std::atomic<bool>* waiting = nullptr);
+    // Reads directly from a permanent local audio file (user-provided sources), bypassing the LRU audio cache.
+    StreamSource(const QString& localFilePath, std::stop_token stop);
 
     // Fills `out` from the current position; 0 at the end of the stream. Blocks while a piece is on its way.
     [[nodiscard]] Result<std::size_t> read(std::span<std::byte> out);
@@ -39,10 +43,14 @@ public:
 
 private:
     [[nodiscard]] Result<QByteArray> fetch(int piece);
+    [[nodiscard]] Result<std::size_t> readLocalFile(std::span<std::byte> out);
     [[nodiscard]] Result<std::size_t> readProgressive(std::span<std::byte> out);
     [[nodiscard]] Result<std::size_t> readHls(std::span<std::byte> out);
 
     cache::AudioReaderPtr m_reader;
+    QFile m_file;
+    std::int64_t m_fileSize = -1;
+    bool m_local = false;
     std::stop_token m_stop;
     bool m_hls = false;
     int m_firstSegment = 0;

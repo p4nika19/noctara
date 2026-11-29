@@ -85,8 +85,9 @@ struct Track {
     QString publisherArtist;     // publisher metadata, when the label supplied it
     QString publisherAlbum;
     // Only read for a track page (parse::trackDetail): lists do not need them.
-    QString tagList;         // raw "tag_list": space-separated, multi-word tags in double quotes (see splitTags)
-    bool isPrivate = false;  // "sharing": "private"
+    QString tagList;           // raw "tag_list": space-separated, multi-word tags in double quotes (see splitTags)
+    bool isPrivate = false;    // "sharing": "private"
+    bool localSource = false;  // a user-provided local audio file overrides this SoundCloud track
     std::vector<Transcoding> transcodings;
 
     [[nodiscard]] QString artist() const { return publisherArtist.isEmpty() ? user.username : publisherArtist; }
@@ -96,6 +97,10 @@ struct Track {
     [[nodiscard]] bool drm() const;
     // Only a preview can be played with this account.
     [[nodiscard]] bool previewOnly() const;
+    // A standalone local/custom track that does not exist on SoundCloud (negative id).
+    [[nodiscard]] bool isLocalOnly() const noexcept { return id < 0; }
+    // A SoundCloud track restricted to a preview or unplayable, eligible for attaching an alternative audio source.
+    [[nodiscard]] bool canAttachSource() const;
 };
 
 struct User {

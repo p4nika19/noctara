@@ -284,7 +284,7 @@
 <context>
     <name>Card</name>
     <message>
-        <location filename="../src/qml/components/Card.qml" line="+29"/>
+        <location filename="../src/qml/components/Card.qml" line="+32"/>
         <source>Loading</source>
         <translation>Загрузка</translation>
     </message>
@@ -307,7 +307,7 @@
 <context>
     <name>CatalogRow</name>
     <message>
-        <location filename="../src/qml/components/CatalogRow.qml" line="+39"/>
+        <location filename="../src/qml/components/CatalogRow.qml" line="+42"/>
         <source>Loading</source>
         <translation>Загрузка</translation>
     </message>
@@ -342,6 +342,26 @@
     </message>
     <message>
         <location line="+85"/>
+        <source>Local</source>
+        <translation>Локальный</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Stored locally on this computer.</source>
+        <translation>Хранится локально на этом компьютере.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Custom source</source>
+        <translation>Свой источник</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Plays from your saved audio source instead of SoundCloud&apos;s restricted preview.</source>
+        <translation>Воспроизводится из вашего сохранённого источника вместо ограниченного фрагмента SoundCloud.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>Not cacheable</source>
         <translation>Не кэшируется</translation>
     </message>
@@ -412,7 +432,7 @@
 <context>
     <name>CollectionView</name>
     <message>
-        <location filename="../src/qml/components/CollectionView.qml" line="+185"/>
+        <location filename="../src/qml/components/CollectionView.qml" line="+244"/>
         <source>Try again</source>
         <translation>Повторить</translation>
     </message>
@@ -579,19 +599,20 @@
     <name>DownloadsPage</name>
     <message>
         <location filename="../src/qml/pages/DownloadsPage.qml" line="+22"/>
-        <location line="+18"/>
-        <location line="+7"/>
-        <location line="+10"/>
+        <location line="+39"/>
+        <location line="+322"/>
         <source>Downloaded</source>
         <translation>Скачанное</translation>
     </message>
     <message>
-        <location line="-34"/>
+        <location line="-301"/>
         <source>Played tracks stored for listening offline</source>
         <translation>Прослушанные треки, сохранённые для офлайна</translation>
     </message>
     <message numerus="yes">
-        <location line="+1"/>
+        <location line="-13"/>
+        <location line="+8"/>
+        <location line="+7"/>
         <source>%1 · %n match(es)</source>
         <translation>
             <numerusform>%1 · %n совпадение</numerusform>
@@ -599,9 +620,36 @@
             <numerusform>%1 · %n совпадений</numerusform>
         </translation>
     </message>
+    <message>
+        <location line="-64"/>
+        <source>Downloaded · Likes</source>
+        <translation>Скачанное · Лайки</translation>
+    </message>
+    <message>
+        <location line="+45"/>
+        <source>Sign in to filter downloaded tracks by your likes</source>
+        <translation>Войдите, чтобы отфильтровать скачанные треки по лайкам</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Liked tracks stored for listening offline</source>
+        <translation>Лайкнутые треки, сохранённые для офлайна</translation>
+    </message>
     <message numerus="yes">
+        <location line="+3"/>
         <location line="+1"/>
+        <source>%n liked track(s)</source>
+        <translation>
+            <numerusform>%n лайкнутый трек</numerusform>
+            <numerusform>%n лайкнутых трека</numerusform>
+            <numerusform>%n лайкнутых треков</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+14"/>
         <location line="+1"/>
+        <location line="+304"/>
+        <location line="+272"/>
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n трек</numerusform>
@@ -610,12 +658,42 @@
         </translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="-567"/>
         <source>Search in downloads</source>
         <translation>Поиск в скачанном</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="-2"/>
+        <source>Search in downloaded likes</source>
+        <translation>Поиск в скачанных лайках</translation>
+    </message>
+    <message>
+        <location line="-72"/>
+        <source>Downloaded · Custom</source>
+        <translation>Скачанное · Свои</translation>
+    </message>
+    <message>
+        <location line="+54"/>
+        <source>Your YouTube and local audio tracks, plus preview replacements</source>
+        <translation>Ваши треки с YouTube и с диска, а также замены фрагментов</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+3"/>
+        <location line="+1"/>
+        <source>%n custom track(s)</source>
+        <translation>
+            <numerusform>%n свой трек</numerusform>
+            <numerusform>%n своих трека</numerusform>
+            <numerusform>%n своих треков</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Search in custom tracks</source>
+        <translation>Поиск в своих треках</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Play</source>
         <translation>Воспроизвести</translation>
     </message>
@@ -625,14 +703,242 @@
         <translation>Перемешать</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+19"/>
+        <source>No downloaded liked tracks match “%1”.</source>
+        <translation>Среди скачанных лайков нет совпадений с «%1».</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No custom tracks match “%1”.</source>
+        <translation>Среди своих треков нет совпадений с «%1».</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>No downloaded tracks match “%1”.</source>
         <translation>Среди скачанных треков нет совпадений с «%1».</translation>
     </message>
     <message>
+        <location line="+4"/>
+        <source>Sign in to your SoundCloud account (Settings → Accounts) to see which downloaded tracks you liked.</source>
+        <translation>Войдите в аккаунт SoundCloud (Настройки → Аккаунты), чтобы видеть скачанные треки из ваших лайков.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Loading your likes…</source>
+        <translation>Загрузка ваших лайков…</translation>
+    </message>
+    <message>
         <location line="+1"/>
+        <source>None of your liked tracks are downloaded yet. Play a liked track to keep it available offline.</source>
+        <translation>Из ваших лайков пока ничего не скачано. Прослушайте понравившийся трек, чтобы он стал доступен без сети.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>No custom tracks yet. Add a track from YouTube or your computer, or right-click a preview track to attach a full version.</source>
+        <translation>Своих треков пока нет. Добавьте трек с YouTube или с компьютера, либо нажмите ПКМ по треку-фрагменту, чтобы привязать полную версию.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Nothing downloaded yet. Tracks you play are stored in full and show up here, ready to play offline.</source>
         <translation>Пока ничего не скачано. Прослушанные треки сохраняются целиком и появляются здесь — их можно слушать без сети.</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>The disk space for tracks is used up by tracks that are playing, so new data is kept in memory only.</source>
+        <translation>Место для треков на диске занято играющими треками, поэтому новые данные хранятся только в памяти.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Keeping played tracks on disk is turned off in Settings → Storage.</source>
+        <translation>Сохранение прослушанных треков на диск выключено в Настройках → Хранилище.</translation>
+    </message>
+    <message>
+        <location line="+95"/>
+        <source>Audio cache</source>
+        <translation>Кэш треков</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Clears on exit</source>
+        <translation>Очистка при выходе</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Cached tracks are removed when Noctara closes (Settings → Storage).</source>
+        <translation>Кэшированные треки удаляются при закрытии Noctara (Настройки → Хранилище).</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Cache full</source>
+        <translation>Кэш заполнен</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Memory only — tracks are not saved to disk</source>
+        <translation>Только в памяти — треки не сохраняются на диск</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>%1 of %2 used (%3%)</source>
+        <extracomment>%1 = audio cache size, %2 = disk limit, %3 = percent used</extracomment>
+        <translation>Занято %1 из %2 (%3%)</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Nothing cached yet</source>
+        <translation>Пока ничего не сохранено</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Settings</source>
+        <translation>Настройки</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Clear</source>
+        <translation>Очистить</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Audio cache uses %1 of %2</source>
+        <extracomment>%1 = audio cache size, %2 = disk limit</extracomment>
+        <translation>Кэш треков занимает %1 из %2</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Audio cache uses %1</source>
+        <extracomment>%1 = audio cache size</extracomment>
+        <translation>Кэш треков занимает %1</translation>
+    </message>
+    <message>
+        <location line="+68"/>
+        <source>%1 liked</source>
+        <translation>%1 в лайках</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Available offline</source>
+        <translation>Доступно офлайн</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>On disk</source>
+        <translation>На диске</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Limit %1</source>
+        <extracomment>%1 = configured disk budget for tracks</extracomment>
+        <translation>Лимит %1</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Disk cache off</source>
+        <translation>Кэш на диске выкл.</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>In memory</source>
+        <translation>В памяти</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>of %1 RAM</source>
+        <extracomment>%1 = memory budget</extracomment>
+        <translation>из %1 ОЗУ</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Free space</source>
+        <translation>Свободно</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Memory only</source>
+        <translation>Только в памяти</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>All caches: %1</source>
+        <extracomment>%1 = total disk space used by all caches (tracks, images, metadata)</extracomment>
+        <translation>Весь кэш: %1</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+28"/>
+        <source>Custom tracks · %1 (%n)</source>
+        <extracomment>%1 = size of custom tracks, %n = count of custom tracks</extracomment>
+        <translation>
+            <numerusform>Свои треки · %1 (%n)</numerusform>
+            <numerusform>Свои треки · %1 (%n)</numerusform>
+            <numerusform>Свои треки · %1 (%n)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Stored permanently on this computer — clearing the audio cache does not remove them.</source>
+        <translation>Хранятся постоянно на этом компьютере — очистка кэша треков их не удаляет.</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Tracks · %1</source>
+        <extracomment>%1 = size of complete cached tracks</extracomment>
+        <translation>Треки · %1</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+18"/>
+        <source>Partly downloaded · %1 (%n)</source>
+        <extracomment>%1 = size of partly downloaded tracks, %n = count of partial entries</extracomment>
+        <translation>
+            <numerusform>Частично · %1 (%n)</numerusform>
+            <numerusform>Частично · %1 (%n)</numerusform>
+            <numerusform>Частично · %1 (%n)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Covers · %1</source>
+        <extracomment>%1 = size of cached track covers</extracomment>
+        <translation>Обложки · %1</translation>
+    </message>
+    <message>
+        <location line="+57"/>
+        <source>All</source>
+        <translation>Все</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Likes</source>
+        <translation>Лайки</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Custom</source>
+        <translation>Свои</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>%1 · %2</source>
+        <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Add track</source>
+        <translation>Добавить трек</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Remove cached tracks?</source>
+        <translation>Удалить кэшированные треки?</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Tracks will be downloaded again the next time you play them. Tracks that are playing right now are removed when they stop.</source>
+        <translation>Треки будут загружены заново при следующем прослушивании. Треки, которые играют сейчас, удалятся, когда воспроизведение остановится.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Remove</source>
+        <translation>Удалить</translation>
     </message>
 </context>
 <context>
@@ -1326,7 +1632,7 @@
 <context>
     <name>Genres</name>
     <message>
-        <location filename="../src/ui/CatalogController.cpp" line="+43"/>
+        <location filename="../src/ui/CatalogController.cpp" line="+44"/>
         <source>All genres</source>
         <translation>Все жанры</translation>
     </message>
@@ -1736,6 +2042,216 @@
     </message>
 </context>
 <context>
+    <name>LocalTrackDialog</name>
+    <message>
+        <location filename="../src/qml/components/LocalTrackDialog.qml" line="+195"/>
+        <source>Choose audio file</source>
+        <translation>Выберите аудиофайл</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Audio files (*.mp3 *.flac *.m4a *.opus *.ogg *.webm *.wav *.aac)</source>
+        <translation>Аудиофайлы (*.mp3 *.flac *.m4a *.opus *.ogg *.webm *.wav *.aac)</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Choose cover image</source>
+        <translation>Выберите обложку</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Images (*.jpg *.jpeg *.png *.webp)</source>
+        <translation>Изображения (*.jpg *.jpeg *.png *.webp)</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Choose cookies.txt file</source>
+        <translation>Выберите файл cookies.txt</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Netscape cookies (*.txt)</source>
+        <translation>Файлы cookies Netscape (*.txt)</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>All files (*)</source>
+        <translation>Все файлы (*)</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Edit track details</source>
+        <translation>Редактировать трек</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Alternative audio source</source>
+        <translation>Альтернативный источник</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Replace audio file</source>
+        <translation>Заменить аудио</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Add custom track</source>
+        <translation>Добавить свой трек</translation>
+    </message>
+    <message>
+        <location line="+46"/>
+        <source>%1 · SoundCloud track</source>
+        <translation>%1 · трек SoundCloud</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>SoundCloud track</source>
+        <translation>Трек SoundCloud</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>YouTube</source>
+        <translation>YouTube</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Audio file</source>
+        <translation>Аудиофайл</translation>
+    </message>
+    <message>
+        <location line="+34"/>
+        <source>yt-dlp is needed to fetch audio from YouTube. Noctara can download the official release automatically (verified by SHA-256).</source>
+        <translation>Для загрузки аудио с YouTube нужен yt-dlp. Noctara может скачать официальный релиз автоматически (с проверкой SHA-256).</translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>Downloading yt-dlp…</source>
+        <translation>Загрузка yt-dlp…</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Install yt-dlp</source>
+        <translation>Установить yt-dlp</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Download directly (no proxy)</source>
+        <translation>Скачать напрямую (без прокси)</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>https://www.youtube.com/watch?v=…</source>
+        <translation>https://www.youtube.com/watch?v=…</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Checking…</source>
+        <translation>Проверка…</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Check</source>
+        <translation>Проверить</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>YouTube cookies</source>
+        <translation>Cookies YouTube</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>None</source>
+        <translation>Не использовать</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>cookies.txt file…</source>
+        <translation>Файл cookies.txt…</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Change file…</source>
+        <translation>Изменить файл…</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Choose file…</source>
+        <translation>Выбрать файл…</translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Choose another file…</source>
+        <translation>Выбрать другой файл…</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Choose audio file…</source>
+        <translation>Выбрать аудиофайл…</translation>
+    </message>
+    <message>
+        <location line="+46"/>
+        <source>Matched source</source>
+        <translation>Найденный источник</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <location line="+98"/>
+        <source>%1 kbps</source>
+        <translation>%1 кбит/с</translation>
+    </message>
+    <message>
+        <location line="-58"/>
+        <source>Cover</source>
+        <translation>Обложка</translation>
+    </message>
+    <message>
+        <location line="+24"/>
+        <source>Track title</source>
+        <translation>Название трека</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Artist</source>
+        <translation>Исполнитель</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Album (optional)</source>
+        <translation>Альбом (необязательно)</translation>
+    </message>
+    <message>
+        <location line="+71"/>
+        <source>Cancel</source>
+        <translation>Отмена</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Close</source>
+        <translation>Закрыть</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <location line="+3"/>
+        <source>Save</source>
+        <translation>Сохранить</translation>
+    </message>
+    <message>
+        <location line="-1"/>
+        <source>Download &amp; attach</source>
+        <translation>Скачать и привязать</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Attach</source>
+        <translation>Привязать</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Download &amp; save</source>
+        <translation>Скачать и сохранить</translation>
+    </message>
+</context>
+<context>
     <name>Main</name>
     <message>
         <location filename="../src/qml/Main.qml" line="+67"/>
@@ -1783,7 +2299,7 @@
         <translation>Настройки</translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+59"/>
         <source>Shuffle and play next</source>
         <translation>Перемешать и играть следующим</translation>
     </message>
@@ -1808,12 +2324,12 @@
         <translation>Копировать ссылку</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+16"/>
         <source>Open track page</source>
         <translation>Открыть страницу трека</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+3"/>
         <source>Remove from likes</source>
         <translation>Убрать из лайков</translation>
     </message>
@@ -1823,12 +2339,12 @@
         <translation>Лайкнуть</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+7"/>
         <source>Add to playlist…</source>
         <translation>Добавить в плейлист…</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+7"/>
         <source>Remove from playlist</source>
         <translation>Удалить из плейлиста</translation>
     </message>
@@ -1853,7 +2369,37 @@
         <translation>Новый плейлист…</translation>
     </message>
     <message>
-        <location line="+480"/>
+        <location line="+27"/>
+        <source>Edit track details…</source>
+        <translation>Редактировать метаданные…</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Replace audio…</source>
+        <translation>Заменить аудио…</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Delete custom track</source>
+        <translation>Удалить свой трек</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Replace alternative source…</source>
+        <translation>Заменить альтернативный источник…</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Remove alternative source</source>
+        <translation>Удалить альтернативный источник</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Add alternative source…</source>
+        <translation>Добавить альтернативный источник…</translation>
+    </message>
+    <message>
+        <location line="+471"/>
         <source>Download protected player directly?</source>
         <translation>Скачать защищённый плеер напрямую?</translation>
     </message>
@@ -1868,43 +2414,43 @@
         <translation>Скачать напрямую</translation>
     </message>
     <message>
-        <location line="-609"/>
-        <location line="+138"/>
-        <location line="+16"/>
+        <location line="-655"/>
+        <location line="+157"/>
+        <location line="+42"/>
         <location line="+19"/>
         <location line="+29"/>
         <source>Play</source>
         <translation>Воспроизвести</translation>
     </message>
     <message>
-        <location line="-199"/>
-        <location line="+136"/>
-        <location line="+16"/>
+        <location line="-244"/>
+        <location line="+155"/>
+        <location line="+42"/>
         <location line="+19"/>
         <source>Play next</source>
         <translation>Играть следующим</translation>
     </message>
     <message>
-        <location line="-172"/>
-        <location line="+138"/>
-        <location line="+16"/>
+        <location line="-217"/>
+        <location line="+157"/>
+        <location line="+42"/>
         <source>Add to queue</source>
         <translation>Добавить в очередь</translation>
     </message>
     <message>
-        <location line="-12"/>
-        <location line="+37"/>
+        <location line="-13"/>
+        <location line="+38"/>
         <location line="+39"/>
         <source>Go to artist</source>
         <translation>Перейти к исполнителю</translation>
     </message>
     <message>
-        <location line="-71"/>
+        <location line="-72"/>
         <source>Remove the download</source>
         <translation>Удалить из скачанного</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Open</source>
         <translation>Открыть</translation>
     </message>
@@ -1954,8 +2500,8 @@
         <translation>Предыдущий трек</translation>
     </message>
     <message>
-        <location line="-204"/>
-        <location line="+206"/>
+        <location line="-249"/>
+        <location line="+251"/>
         <source>Shuffle</source>
         <translation>Перемешать</translation>
     </message>
@@ -2736,7 +3282,7 @@
 <context>
     <name>Settings</name>
     <message>
-        <location filename="../src/app/main.cpp" line="+208"/>
+        <location filename="../src/app/main.cpp" line="+210"/>
         <source>The installed libcurl was built without HTTP/3.</source>
         <translation>Установленная libcurl собрана без поддержки HTTP/3.</translation>
     </message>
@@ -5886,7 +6432,7 @@
 <context>
     <name>noctara::ui::CatalogController</name>
     <message>
-        <location filename="../src/ui/CatalogController.cpp" line="+230"/>
+        <location filename="../src/ui/CatalogController.cpp" line="+321"/>
         <source>Sign in to like tracks.</source>
         <translation>Войдите, чтобы ставить лайки.</translation>
     </message>
@@ -5896,17 +6442,18 @@
         <translation>Не удалось изменить лайк: %1</translation>
     </message>
     <message>
-        <location line="+92"/>
+        <location line="+114"/>
         <source>Sign in to add tracks to playlists.</source>
         <translation>Войдите, чтобы добавлять треки в плейлисты.</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+23"/>
         <source>Could not add the track: %1</source>
         <translation>Не удалось добавить трек: %1</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="-28"/>
+        <location line="+48"/>
         <source>Already in “%1”.</source>
         <translation>Трек уже есть в «%1».</translation>
     </message>
@@ -5916,32 +6463,63 @@
         <translation>Добавлено в «%1».</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+27"/>
         <source>Sign in to edit playlists.</source>
         <translation>Войдите в аккаунт, чтобы изменять плейлисты.</translation>
     </message>
     <message>
-        <location line="-66"/>
+        <location line="-77"/>
         <source>Could not remove the track: %1</source>
         <translation>Не удалось удалить трек: %1</translation>
     </message>
     <message>
-        <location line="+54"/>
+        <location line="-161"/>
+        <source>Added to local likes.</source>
+        <translation>Добавлено в локальные лайки.</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Removed from local likes.</source>
+        <translation>Удалено из локальных лайков.</translation>
+    </message>
+    <message>
+        <location line="+130"/>
+        <source>Added to playlist locally.</source>
+        <translation>Добавлено в плейлист локально.</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Added to “%1” locally.</source>
+        <translation>Добавлено в «%1» локально.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Already in this playlist.</source>
+        <translation>Трек уже есть в этом плейлисте.</translation>
+    </message>
+    <message>
+        <location line="+82"/>
+        <location line="+18"/>
         <source>Removed from “%1”.</source>
         <translation>Удалено из «%1».</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+0"/>
+        <source>Removed from playlist.</source>
+        <translation>Удалено из плейлиста.</translation>
+    </message>
+    <message>
+        <location line="+32"/>
         <source>Sign in to create playlists.</source>
         <translation>Войдите в аккаунт, чтобы создавать плейлисты.</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+27"/>
         <source>Could not create the playlist: %1</source>
         <translation>Не удалось создать плейлист: %1</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+8"/>
         <source>Created “%1”.</source>
         <translation>Плейлист «%1» создан.</translation>
     </message>
@@ -5992,6 +6570,167 @@
         <location line="+1"/>
         <source>Show Noctara</source>
         <translation>Показать Noctara</translation>
+    </message>
+</context>
+<context>
+    <name>noctara::ui::LocalTracksController</name>
+    <message>
+        <location filename="../src/ui/LocalTracksController.cpp" line="+67"/>
+        <source>yt-dlp installed.</source>
+        <translation>yt-dlp установлен.</translation>
+    </message>
+    <message>
+        <location line="+155"/>
+        <source>Enter a valid YouTube link (youtube.com, music.youtube.com or youtu.be).</source>
+        <translation>Введите корректную ссылку на YouTube (youtube.com, music.youtube.com или youtu.be).</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>yt-dlp is required to inspect and download YouTube links.</source>
+        <translation>Для проверки и загрузки ссылок YouTube требуется yt-dlp.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Fetching video information…</source>
+        <translation>Получение информации о видео…</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <location line="+180"/>
+        <source>YouTube requires sign-in on this connection (common with VPN/proxy). Pick your browser&apos;s cookies or a cookies.txt file below and try again.</source>
+        <translation>YouTube потребовал подтверждение входа на этом подключении (часто бывает с VPN/прокси). Выберите ниже cookies вашего браузера или файл cookies.txt и нажмите «Проверить» снова.</translation>
+    </message>
+    <message>
+        <location line="-175"/>
+        <location line="+182"/>
+        <source>YouTube requires Node.js or Deno on this system so yt-dlp can load audio formats. Install Node.js or Deno and try again.</source>
+        <translation>Для загрузки форматов с YouTube через yt-dlp в системе нужен Node.js или Deno. Установите Node.js или Deno и попробуйте снова.</translation>
+    </message>
+    <message>
+        <location line="-177"/>
+        <source>Could not inspect the YouTube link.</source>
+        <translation>Не удалось проверить ссылку YouTube.</translation>
+    </message>
+    <message>
+        <location line="+37"/>
+        <location line="+186"/>
+        <source>The chosen audio file could not be opened.</source>
+        <translation>Не удалось открыть выбранный аудиофайл.</translation>
+    </message>
+    <message>
+        <location line="-181"/>
+        <source>Reading audio file…</source>
+        <translation>Чтение аудиофайла…</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>This file does not contain supported audio.</source>
+        <translation>В этом файле нет поддерживаемого аудиопотока.</translation>
+    </message>
+    <message>
+        <location line="+49"/>
+        <source>Could not read the chosen cover image.</source>
+        <translation>Не удалось прочитать выбранное изображение обложки.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>The chosen file is not a supported image.</source>
+        <translation>Выбранный файл не является поддерживаемым изображением.</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Enter a valid YouTube link.</source>
+        <translation>Введите корректную ссылку на YouTube.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>yt-dlp is not installed.</source>
+        <translation>yt-dlp не установлен.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Downloading audio from YouTube…</source>
+        <translation>Загрузка аудио с YouTube…</translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>Could not download audio from YouTube.</source>
+        <translation>Не удалось скачать аудио с YouTube.</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Fetching cover art…</source>
+        <translation>Загрузка обложки…</translation>
+    </message>
+    <message>
+        <location line="+37"/>
+        <source>Importing audio and computing waveform…</source>
+        <translation>Импорт аудио и расчёт волноформы…</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Analyzing audio and waveform…</source>
+        <translation>Анализ аудио и расчёт волноформы…</translation>
+    </message>
+    <message>
+        <location line="+53"/>
+        <source>Could not create the local tracks folder.</source>
+        <translation>Не удалось создать папку для своих треков.</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Could not save the audio file.</source>
+        <translation>Не удалось сохранить аудиофайл.</translation>
+    </message>
+    <message>
+        <location line="+31"/>
+        <source>Could not save the local tracks index.</source>
+        <translation>Не удалось сохранить индекс своих треков.</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Alternative audio source saved.</source>
+        <translation>Альтернативный источник сохранён.</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Track added to Custom.</source>
+        <translation>Трек добавлен в «Свои».</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Could not update track metadata.</source>
+        <translation>Не удалось обновить метаданные трека.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Track details updated.</source>
+        <translation>Данные трека обновлены.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Could not remove the local track.</source>
+        <translation>Не удалось удалить локальный трек.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Alternative audio source removed.</source>
+        <translation>Альтернативный источник удалён.</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Track removed.</source>
+        <translation>Трек удалён.</translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <source>Local file</source>
+        <translation>Локальный файл</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>%1 kbps</source>
+        <translation>%1 кбит/с</translation>
     </message>
 </context>
 <context>
@@ -6402,6 +7141,64 @@
         <location line="+5"/>
         <source>%1 — %2</source>
         <translation>%1 — %2</translation>
+    </message>
+</context>
+<context>
+    <name>noctara::ui::YtDlpTool</name>
+    <message>
+        <location filename="../src/ui/YtDlpTool.cpp" line="+433"/>
+        <source>Could not create the tools folder.</source>
+        <translation>Не удалось создать папку инструментов.</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>GitHub returned HTTP %1.</source>
+        <translation>GitHub вернул HTTP %1.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Could not reach GitHub to download yt-dlp.</source>
+        <translation>Не удалось подключиться к GitHub для загрузки yt-dlp.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Could not find a checksum for %1 in the yt-dlp release.</source>
+        <translation>В релизе yt-dlp не найдена контрольная сумма для %1.</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Could not write the yt-dlp file.</source>
+        <translation>Не удалось записать файл yt-dlp.</translation>
+    </message>
+    <message>
+        <location line="+48"/>
+        <source>Could not write the yt-dlp binary to disk.</source>
+        <translation>Не удалось сохранить бинарник yt-dlp на диск.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Download failed (HTTP %1).</source>
+        <translation>Ошибка загрузки (HTTP %1).</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Download failed while fetching yt-dlp.</source>
+        <translation>Ошибка при загрузке yt-dlp.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Downloaded yt-dlp checksum did not match.</source>
+        <translation>Контрольная сумма загруженного yt-dlp не совпала.</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Could not move yt-dlp into place.</source>
+        <translation>Не удалось переместить yt-dlp в папку инструментов.</translation>
+    </message>
+    <message>
+        <location line="+249"/>
+        <source>Cancelled.</source>
+        <translation>Отменено.</translation>
     </message>
 </context>
 </TS>

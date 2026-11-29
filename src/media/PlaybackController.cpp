@@ -59,6 +59,7 @@ PlaybackController::PlaybackController(Dependencies dependencies, QObject* paren
     , m_cache(dependencies.cache)
     , m_native(dependencies.native)
     , m_protected(dependencies.protectedBackend)
+    , m_localSources(dependencies.localSources)
     , m_active(&m_native)
     , m_metered(dependencies.metered ? std::move(dependencies.metered) : [] { return false; })
     , m_store(dependencies.statePath)
@@ -85,6 +86,30 @@ PlaybackController::PlaybackController(Dependencies dependencies, QObject* paren
             applySettings();
         }
     });
+    if (m_localSources != nullptr) {
+        connect(m_localSources, &api::LocalSourceStore::sourceChanged, this, [this](qint64 id) {
+            bool touched = false;
+            for (const QueueItem& item : m_queue.items()) {
+                if (item.track.id == id) {
+                    api::Track updated = item.track;
+                    if (m_localSources->applyOverride(updated)) {
+                        m_queue.updateTrack(updated);
+                        touched = true;
+                    }
+                    break;
+                }
+            }
+            if (touched) {
+                m_queueModel.refresh();
+                if (const api::Track* cur = currentTrack(); cur != nullptr && cur->id == id) {
+                    m_duration = cur->durationMs;
+                    Q_EMIT trackChanged();
+                    Q_EMIT durationChanged();
+                    loadWaveform();
+                }
+            }
+        });
+    }
     applySettings();
     applyGain();
     if (m_settings.boolValue(keys::RestoreQueue) && !m_session.queue.empty()) {
@@ -174,37 +199,68 @@ void PlaybackController::activate(IPlaybackBackend& backend)
 
 void PlaybackController::restoreQueue(const SessionState& saved)
 {
-    (void)m_api.lookupTracks(std::vector<api::Id>(saved.queue.begin(), saved.queue.end()), &m_requests,
-                             [this, saved](Result<std::vector<api::Track>> tracks) {
-                                 if (!tracks || !m_queue.empty()) {
-                                     return;  // offline, or something started playing meanwhile
-                                 }
-                                 QHash<api::Id, api::Track> byId;
-                                 for (api::Track& track : *tracks) {
-                                     byId.insert(track.id, std::move(track));
-                                 }
-                                 std::vector<QueueItem> items;
-                                 int current = 0;
-                                 for (std::size_t i = 0; i < saved.queue.size(); ++i) {
-                                     if (const auto it = byId.constFind(saved.queue[i]); it != byId.constEnd()) {
-                                         if (std::cmp_less_equal(i, saved.current)) {
-                                             current = static_cast<int>(items.size());
-                                         }
-                                         items.push_back({.track = *it, .context = saved.context, .uid = 0});
-                                     }
-                                 }
-                                 if (items.empty()) {
-                                     m_restorePending = false;  // none of them exists any more
-                                     return;
-                                 }
-                                 const bool sameTrack = items[static_cast<std::size_t>(current)].track.id ==
-                                                        saved.queue[static_cast<std::size_t>(saved.current)];
-                                 m_queue.restore(std::move(items), current, m_queue.shuffle());
-                                 m_resumeAt = sameTrack ? saved.positionMs : 0;
-                                 m_queueModel.reload();
-                                 publishCurrent();
-                                 Q_EMIT stateChanged();
-                             });
+    std::vector<api::Id> remoteIds;
+    remoteIds.reserve(saved.queue.size());
+    for (const api::Id id : saved.queue) {
+        if (id > 0) {
+            remoteIds.push_back(id);
+        }
+    }
+    const auto finish = [this, saved](const QHash<api::Id, api::Track>& remoteById) {
+        if (!m_queue.empty()) {
+            return;  // something started playing meanwhile
+        }
+        std::vector<QueueItem> items;
+        int current = 0;
+        for (std::size_t i = 0; i < saved.queue.size(); ++i) {
+            const api::Id id = saved.queue[i];
+            std::optional<api::Track> resolved;
+            if (id < 0 && m_localSources != nullptr) {
+                if (const std::optional<api::LocalSource> src = m_localSources->find(id)) {
+                    resolved = m_localSources->toTrack(*src);
+                }
+            } else if (const auto it = remoteById.constFind(id); it != remoteById.constEnd()) {
+                resolved = *it;
+                if (m_localSources != nullptr) {
+                    m_localSources->applyOverride(*resolved);
+                }
+            }
+            if (resolved) {
+                if (std::cmp_less_equal(i, saved.current)) {
+                    current = static_cast<int>(items.size());
+                }
+                items.push_back({.track = std::move(*resolved), .context = saved.context, .uid = 0});
+            }
+        }
+        if (items.empty()) {
+            m_restorePending = false;  // none of them exists any more
+            return;
+        }
+        const bool sameTrack =
+            items[static_cast<std::size_t>(current)].track.id == saved.queue[static_cast<std::size_t>(saved.current)];
+        m_queue.restore(std::move(items), current, m_queue.shuffle());
+        m_resumeAt = sameTrack ? saved.positionMs : 0;
+        m_queueModel.reload();
+        publishCurrent();
+        Q_EMIT stateChanged();
+    };
+    if (remoteIds.empty()) {
+        finish({});
+        return;
+    }
+    (void)m_api.lookupTracks(remoteIds, &m_requests, [this, finish](Result<std::vector<api::Track>> tracks) {
+        if (!tracks) {
+            if (m_localSources != nullptr) {
+                finish({});  // offline: still restore any local tracks in the saved queue
+            }
+            return;
+        }
+        QHash<api::Id, api::Track> byId;
+        for (api::Track& track : *tracks) {
+            byId.insert(track.id, std::move(track));
+        }
+        finish(byId);
+    });
 }
 
 PlaybackController::~PlaybackController()
@@ -417,10 +473,24 @@ void PlaybackController::invalidateBlockedTracks()
 
 void PlaybackController::hydrate(const std::vector<api::Id>& ids, std::function<void()> then)
 {
-    (void)m_api.lookupTracks(ids, &m_requests,
+    std::vector<api::Id> remoteIds;
+    remoteIds.reserve(ids.size());
+    for (const api::Id id : ids) {
+        if (id > 0) {
+            remoteIds.push_back(id);
+        }
+    }
+    if (remoteIds.empty()) {
+        then();
+        return;
+    }
+    (void)m_api.lookupTracks(remoteIds, &m_requests,
                              [this, ids, then = std::move(then)](Result<std::vector<api::Track>> tracks) {
                                  if (tracks) {
-                                     for (const api::Track& track : *tracks) {
+                                     for (api::Track& track : *tracks) {
+                                         if (m_localSources != nullptr) {
+                                             m_localSources->applyOverride(track);
+                                         }
                                          m_queue.updateTrack(track);
                                      }
                                  }
@@ -453,6 +523,21 @@ std::optional<PlaybackSource> PlaybackController::sourceFor(const QueueItem& ite
         }
         return std::nullopt;
     };
+    if (m_localSources != nullptr) {
+        if (const QString localPath = m_localSources->audioPath(track.id); !localPath.isEmpty()) {
+            PlaybackSource source;
+            source.localFile = localPath;
+            source.info.key = {.trackId = QString::number(track.id), .preset = QStringLiteral("local")};
+            source.info.title = track.title;
+            source.info.artist = track.artist();
+            source.info.durationMs = track.durationMs;
+            source.info.protocol = cache::StreamProtocol::Progressive;
+            return source;
+        }
+    }
+    if (track.id < 0) {
+        return refuse(ErrorCode::NotFound);
+    }
     if (!track.streamable || track.policy == api::Policy::Block) {
         return refuse(ErrorCode::NotPlayable);
     }
@@ -501,7 +586,8 @@ void PlaybackController::startCurrent(std::int64_t startMs, bool paused)
         return;
     }
     publishCurrent();
-    if (item->track.stub || item->track.stale) {
+    const bool hasLocal = m_localSources != nullptr && m_localSources->hasSource(item->track.id);
+    if (!hasLocal && item->track.id > 0 && (item->track.stub || item->track.stale)) {
         // Known only by id (a playlist's later tracks), or a saved copy whose authorization may be old: fetched
         // first.
         const std::uint64_t serial = m_trackSerial;
@@ -588,7 +674,8 @@ void PlaybackController::prepareFollowing()
         return;
     }
     const QueueItem& item = m_queue.items()[static_cast<std::size_t>(*following)];
-    if (item.track.stub || item.track.stale) {
+    const bool hasLocal = m_localSources != nullptr && m_localSources->hasSource(item.track.id);
+    if (!hasLocal && item.track.id > 0 && (item.track.stub || item.track.stale)) {
         m_active->setNext(std::nullopt);  // whatever was prepared before no longer follows
         const std::uint64_t serial = m_trackSerial;
         const api::Id id = item.track.id;
@@ -633,8 +720,9 @@ void PlaybackController::prefetchUpcoming()
         if (item.track.stub || item.track.stale) {
             continue;  // fetched when it is prepared
         }
-        // Protected tracks are never prefetched (or cached).
-        if (std::optional<PlaybackSource> source = sourceFor(item); source && !source->info.drm) {
+        // Protected tracks and local files are never prefetched into the LRU cache.
+        if (std::optional<PlaybackSource> source = sourceFor(item);
+            source && !source->info.drm && source->localFile.isEmpty()) {
             upcoming.push_back({.info = std::move(source->info), .urls = std::move(source->urls)});
         }
     }
@@ -720,7 +808,7 @@ void PlaybackController::skipAfterError(ErrorCode code, bool paused)
 void PlaybackController::autoplay()
 {
     const api::Track* last = currentTrack();
-    if (last == nullptr || m_autoplayFor == m_trackSerial) {
+    if (last == nullptr || last->id <= 0 || m_autoplayFor == m_trackSerial) {
         return;
     }
     const std::uint64_t serial = m_trackSerial;
@@ -1141,7 +1229,13 @@ QString PlaybackController::context() const
 bool PlaybackController::preview() const
 {
     const api::Track* track = currentTrack();
-    return track != nullptr && track->previewOnly();
+    if (track == nullptr) {
+        return false;
+    }
+    if (track->localSource || (m_localSources != nullptr && m_localSources->hasSource(track->id))) {
+        return false;
+    }
+    return track->previewOnly();
 }
 
 qint64 PlaybackController::position() const
@@ -1219,7 +1313,18 @@ void PlaybackController::loadWaveform()
         Q_EMIT waveformChanged();
     }
     const api::Track* track = currentTrack();
-    if (track == nullptr || track->waveformUrl.isEmpty()) {
+    if (track == nullptr) {
+        return;
+    }
+    if (m_localSources != nullptr) {
+        if (const std::optional<api::LocalSource> src = m_localSources->find(track->id);
+            src && !src->waveform.empty()) {
+            m_waveform = QList<float>(src->waveform.begin(), src->waveform.end());
+            Q_EMIT waveformChanged();
+            return;
+        }
+    }
+    if (track->waveformUrl.isEmpty()) {
         return;
     }
     m_waveformRequest = api::fetch(m_api, api::endpoints::waveform(track->waveformUrl), &m_requests,

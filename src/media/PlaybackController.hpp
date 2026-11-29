@@ -1,6 +1,7 @@
 #pragma once
 
 #include "api/ApiClient.hpp"
+#include "api/LocalSources.hpp"
 #include "api/Streams.hpp"
 #include "api/Types.hpp"
 
@@ -78,9 +79,10 @@ public:
         api::IApiClient& api;
         cache::CacheService* cache = nullptr;  // prefetching; optional (tests)
         IPlaybackBackend& native;
-        IPlaybackBackend* protectedBackend = nullptr;  // protected tracks; null: they are reported and skipped
-        std::function<bool()> metered;                 // the connection is metered right now
-        QString statePath;                             // session.json; empty: not persisted
+        IPlaybackBackend* protectedBackend = nullptr;   // protected tracks; null: they are reported and skipped
+        api::LocalSourceStore* localSources = nullptr;  // user-attached and standalone local audio files
+        std::function<bool()> metered;                  // the connection is metered right now
+        QString statePath;                              // session.json; empty: not persisted
     };
 
     explicit PlaybackController(Dependencies dependencies, QObject* parent = nullptr);
@@ -219,6 +221,7 @@ private:
     cache::CacheService* m_cache;
     IPlaybackBackend& m_native;
     IPlaybackBackend* m_protected;
+    api::LocalSourceStore* m_localSources = nullptr;
     IPlaybackBackend* m_active;  // the backend of the current item
     std::function<bool()> m_metered;
     SessionStore m_store;

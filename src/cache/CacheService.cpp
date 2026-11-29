@@ -149,6 +149,16 @@ bool CacheService::audioDiskEnabled() const
            m_settings.intValue(settings::keys::AudioDiskMb) > 0 && diskAvailable();
 }
 
+std::int64_t CacheService::audioDiskBudget() const
+{
+    return std::max<std::int64_t>(0, m_settings.intValue(settings::keys::AudioDiskMb)) * kMiB;
+}
+
+bool CacheService::clearOnExit() const
+{
+    return m_settings.boolValue(settings::keys::ClearCacheOnExit);
+}
+
 int CacheService::prefetchCount(bool metered) const
 {
     return effectivePrefetchCount(static_cast<int>(m_settings.intValue(settings::keys::Prefetch)), metered,

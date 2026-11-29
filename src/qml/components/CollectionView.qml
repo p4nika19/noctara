@@ -59,11 +59,63 @@ Item {
         onContentYChanged: atStart = atYBeginning
         onHeaderExtentChanged: if (atStart) positionViewAtBeginning()
         ScrollBar.vertical: ScrollBar { endInset: root.overhang }
-        delegate: CatalogRow {
+        delegate: Item {
+            id: rowWrap
+            required property int index
+            required property string kind
+            required property var itemId
+            required property var ownerId
+            required property string permalink
+            required property var likes
+            required property var reposts
+            required property string title
+            required property string subtitle
+            required property string thumbnail
+            required property var duration
+            required property var plays
+            required property var followers
+            required property var trackCount
+            required property string repostedBy
+            required property bool protectedMedia
+            required property bool preview
+            required property bool verified
+            required property bool album
+            required property bool pending
+            required property bool localOnly
+            required property bool hasLocalSource
+            required property bool canAttachSource
             width: ListView.view.width
-            onActivated: root.activate(index, kind, itemId)
-            onPlayNextRequested: Player.enqueueCollection(root.model, index, true)
-            onMenuRequested: point => root.menu(index, this, point)
+            height: rowItem.implicitHeight
+            CatalogRow {
+                id: rowItem
+                width: parent.width
+                index: rowWrap.index
+                kind: rowWrap.kind
+                itemId: rowWrap.itemId
+                ownerId: rowWrap.ownerId
+                permalink: rowWrap.permalink
+                likes: rowWrap.likes
+                reposts: rowWrap.reposts
+                title: rowWrap.title
+                subtitle: rowWrap.subtitle
+                thumbnail: rowWrap.thumbnail
+                duration: rowWrap.duration
+                plays: rowWrap.plays
+                followers: rowWrap.followers
+                trackCount: rowWrap.trackCount
+                repostedBy: rowWrap.repostedBy
+                protectedMedia: rowWrap.protectedMedia
+                preview: rowWrap.preview
+                verified: rowWrap.verified
+                album: rowWrap.album
+                pending: rowWrap.pending
+                localOnly: rowWrap.localOnly
+                hasLocalSource: rowWrap.hasLocalSource
+                canAttachSource: rowWrap.canAttachSource
+                onActivated: root.activate(rowWrap.index, rowWrap.kind, rowWrap.itemId)
+                onPlayNextRequested: Player.enqueueCollection(root.model, rowWrap.index, true)
+                onMenuRequested: point => root.menu(rowWrap.index, rowItem, point)
+            }
         }
         footer: Column {
             width: list.width
@@ -109,6 +161,9 @@ Item {
             required property bool protectedMedia
             required property bool album
             required property bool pending
+            required property bool localOnly
+            required property bool hasLocalSource
+            required property bool canAttachSource
             width: GridView.view.cellWidth
             height: GridView.view.cellHeight
             Card {
@@ -125,6 +180,9 @@ Item {
                 protectedMedia: cell.protectedMedia
                 album: cell.album
                 pending: cell.pending
+                localOnly: cell.localOnly
+                hasLocalSource: cell.hasLocalSource
+                canAttachSource: cell.canAttachSource
                 onActivated: root.activate(cell.index, cell.kind, cell.itemId)
                 onPlayRequested: {
                     if (cell.kind === "playlist")
@@ -165,8 +223,9 @@ Item {
     // Nothing there, or the first page failed.
     Column {
         anchors.horizontalCenter: parent.horizontalCenter
-        y: (root.header ? Math.min(parent.height / 2, root.view.headerItem ? root.view.headerItem.height + Theme.space.xxl : 0)
-                        : parent.height / 2 - height / 2)
+        y: root.header
+           ? (root.view.headerItem ? root.view.headerItem.height + Theme.space.xl : Theme.space.xl)
+           : parent.height / 2 - height / 2
         width: Math.min(parent.width - Theme.space.xl * 2, 420 * Theme.scale)
         spacing: Theme.space.md
         visible: root.model !== null && !root.model.loading && root.model.count === 0

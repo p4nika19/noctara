@@ -22,6 +22,20 @@ Voice::Voice(cache::AudioReaderPtr reader, AudioFormat format, std::int64_t star
     m_thread = std::thread([this] { run(); });
 }
 
+Voice::Voice(QString localFile, AudioFormat format, std::int64_t startMs, std::int64_t ringFrames, QObject* parent)
+    : QObject(parent)
+    , m_localFile(std::move(localFile))
+    , m_format(format)
+    , m_ring(std::make_shared<PcmRing>(format.channels, ringFrames))
+{
+    if (startMs > 0) {
+        m_seekTo = toFrames(startMs);
+    }
+    m_ring->hold();
+    connect(this, &Voice::ready, this, [this] { m_ready = true; });
+    m_thread = std::thread([this] { run(); });
+}
+
 Voice::~Voice()
 {
     {
@@ -103,9 +117,11 @@ void Voice::run()
             m_seekTo.reset();
         }
 
-        const bool hls = m_reader->protocol() == cache::StreamProtocol::Hls;
+        const bool local = !m_localFile.isEmpty();
+        const bool hls = !local && m_reader->protocol() == cache::StreamProtocol::Hls;
         const auto [segment, segmentFrame] = hls ? segmentFor(target, token) : std::pair<int, std::int64_t>{0, 0};
-        StreamSource source(m_reader, token, segment, &m_waiting);
+        StreamSource source =
+            local ? StreamSource(m_localFile, token) : StreamSource(m_reader, token, segment, &m_waiting);
         Result<std::unique_ptr<Decoder>> decoder =
             Decoder::open(source, m_format, {.frame = segmentFrame, .trimTo = hls ? target : 0});
         if (decoder && !hls && target > 0) {
@@ -113,10 +129,13 @@ void Voice::run()
                 decoder = std::unexpected(sought.error());
             }
         }
+        const auto label = [&] {
+            return local ? m_localFile : m_reader->info().key.trackId;
+        };
         if (!decoder) {
             if (!token.stop_requested()) {
-                qCWarning(lcMedia).noquote() << "cannot decode" << m_reader->info().key.trackId << ":"
-                                             << QString::fromStdString(decoder.error().describe());
+                qCWarning(lcMedia).noquote()
+                    << "cannot decode" << label() << ":" << QString::fromStdString(decoder.error().describe());
                 handoff::post(this, [this, error = decoder.error()] { Q_EMIT failed(error); });
                 park(token);
             }
@@ -141,8 +160,8 @@ void Voice::run()
             Result<bool> more = (*decoder)->decode(chunk);
             if (!more) {
                 if (!token.stop_requested()) {
-                    qCWarning(lcMedia).noquote() << "decoding" << m_reader->info().key.trackId
-                                                 << "stopped:" << QString::fromStdString(more.error().describe());
+                    qCWarning(lcMedia).noquote()
+                        << "decoding" << label() << "stopped:" << QString::fromStdString(more.error().describe());
                     // The ring is not finished: the mixer waits (buffering) instead of moving on to the next track.
                     handoff::post(this, [this, error = more.error()] { Q_EMIT failed(error); });
                     park(token);

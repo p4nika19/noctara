@@ -15,7 +15,8 @@
 
 namespace noctara::api {
 class ApiService;
-}
+class LocalSourceStore;
+}  // namespace noctara::api
 
 namespace noctara::ui {
 
@@ -48,7 +49,7 @@ class CatalogController : public QObject {
 public:
     // `snapshots` keeps the account's likes, library and playlists between runs.
     CatalogController(api::ApiService& api, AccountController& account, api::SnapshotStore& snapshots,
-                      QObject* parent = nullptr);
+                      api::LocalSourceStore* localSources = nullptr, QObject* parent = nullptr);
 
     [[nodiscard]] models::CollectionModel* searchResults() noexcept { return &m_search; }
     [[nodiscard]] models::CollectionModel* feed() noexcept { return &m_feed; }
@@ -111,6 +112,9 @@ private:
     void accountChanged();
     void load(const QString& list);
     [[nodiscard]] api::Id accountId();
+    [[nodiscard]] api::Id currentAccountId() const noexcept;
+    void mergeLocalLikes();
+    [[nodiscard]] QString playlistTitle(api::Id playlistId) const;
     // The cached page for `id` (created with `make` when missing), kept among the most recently opened ones.
     template <class Detail, class Make>
     Detail* detail(QHash<qint64, std::shared_ptr<Detail>>& cache, QList<qint64>& recent, qint64 id, Make make);
@@ -123,6 +127,8 @@ private:
     api::ApiService& m_api;
     AccountController& m_account;
     api::SnapshotStore& m_snapshots;
+    api::LocalSourceStore* m_localSources = nullptr;
+    bool m_mergingLikes = false;
     models::CollectionModel m_search;
     models::CollectionModel m_feed;
     models::CollectionModel m_likes;

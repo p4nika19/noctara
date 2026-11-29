@@ -5,22 +5,33 @@
 #include "api/ApiService.hpp"
 #include "api/ClientId.hpp"
 #include "api/Endpoints.hpp"
+#include "api/LocalSources.hpp"
 #include "api/Session.hpp"
 #include "api/Snapshot.hpp"
 #include "mock/FakeApi.hpp"
+#include "mock/FakeOrigin.hpp"
 #include "mock/MockServers.hpp"
 
 #include "auth/SecretStore.hpp"
+#include "cache/CacheService.hpp"
+#include "core/FileIo.hpp"
 #include "i18n/LanguageManager.hpp"
+#include "media/AudioProbe.hpp"
+#include "media/Decoder.hpp"
+#include "media/StreamSource.hpp"
 #include "net/NetworkService.hpp"
 #include "settings/ConfigFile.hpp"
 #include "settings/Keys.hpp"
 #include "settings/SettingsStore.hpp"
 #include "ui/AccountController.hpp"
 #include "ui/CatalogController.hpp"
+#include "ui/DownloadsController.hpp"
 #include "ui/NetworkController.hpp"
 #include "ui/SettingsController.hpp"
+#include "ui/StorageController.hpp"
+#include "ui/YtDlpTool.hpp"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -31,6 +42,7 @@
 #include <QTest>
 
 #include <atomic>
+#include <cmath>
 #include <mutex>
 #include <optional>
 #include <thread>
@@ -860,6 +872,308 @@ TEST_SUITE("ui.catalog-writes")
         h.catalog->createPlaylistWithTracks(QStringLiteral("Multi Track"), true, QVariantList{9, 10, 11});
         REQUIRE(test::waitUntil([&] { return notice.count() == 1; }, 5000));
         CHECK(notice.at(0).at(0).toString() == u"success");
+    }
+
+    TEST_CASE("DownloadsController separates liked downloads and StorageController exposes audio cache metrics")
+    {
+        WriteHarness h;
+        QTemporaryDir cacheDir;
+        REQUIRE(cacheDir.isValid());
+        REQUIRE(h.store.setUserValue(settings::keys::EmbedTags, false));
+        settings::ConfigFile config(h.store, cacheDir.filePath(QStringLiteral("config.toml")), {});
+        i18n::LanguageManager languages(h.store);
+        ui::SettingsController settingsUi(h.store, config, languages);
+        test::FakeOrigin origin;
+        const QByteArray body(16'384, 'a');
+        test::FakeOrigin::Resource media;
+        media.body = body;
+        origin.serve(QStringLiteral("https://cdn.test/10.mp3"), media);
+        origin.serve(QStringLiteral("https://cdn.test/20.mp3"), media);
+
+        cache::CacheService cache(h.store, origin, cacheDir.filePath(QStringLiteral("cache")));
+        ui::StorageController storage(cache, languages, settingsUi);
+        ui::DownloadsController downloads(cache, h.service->client(), h.catalog.get());
+        downloads.setWatching(true);
+
+        const auto storeTrack = [&](qint64 id, const QString& title, qint64 durationMs) {
+            cache::TrackInfo info;
+            info.key = {.trackId = QString::number(id), .preset = QStringLiteral("progressive/mp3_1_0/sq")};
+            info.title = title;
+            info.artist = QStringLiteral("Artist");
+            info.durationMs = durationMs;
+            info.protocol = cache::StreamProtocol::Progressive;
+            info.mimeType = QStringLiteral("audio/mpeg");
+            info.codec = QStringLiteral("mp3");
+            const QUrl url(QStringLiteral("https://cdn.test/%1.mp3").arg(id));
+            cache::AudioReaderPtr reader;
+            bool opened = false;
+            QObject ctx;
+            cache.audio().open(
+                info, [url](bool, cache::UrlCallback done) { done(url); }, &ctx,
+                [&](Result<cache::AudioReaderPtr> r) {
+                    REQUIRE(r);
+                    reader = std::move(*r);
+                    opened = true;
+                });
+            REQUIRE(test::waitUntil([&] { return opened; }, 3000));
+            const std::stop_source stop;
+            const Result<QByteArray> data =
+                reader->readBytes(0, body.size(), stop.get_token(), std::chrono::seconds(3));
+            REQUIRE(data);
+            REQUIRE(data->size() == body.size());
+            REQUIRE(test::waitUntil([&] { return reader->complete(); }, 3000));
+        };
+
+        storeTrack(10, QStringLiteral("Liked Track"), 120'000);
+        storeTrack(20, QStringLiteral("Other Track"), 180'000);
+        cache.runOnCacheThread([] {});
+
+        downloads.refresh();
+        storage.refresh();
+        REQUIRE(test::waitUntil(
+            [&] {
+                return downloads.loaded() && downloads.tracks()->count() == 2 && storage.cachedTracks() == 2 &&
+                       storage.tracksBytes() > 0;
+            },
+            3000));
+
+        CHECK(downloads.totalDurationMs() == 300'000);
+        CHECK(downloads.likedTracks()->count() == 0);
+        CHECK(downloads.likedDurationMs() == 0);
+
+        CHECK(storage.audioDiskEnabled());
+        CHECK(storage.audioDiskBudget() == 2048LL * 1024 * 1024);
+        CHECK(storage.audioDiskBytes() >= storage.tracksBytes());
+        CHECK(storage.partialTracks() == 0);
+        CHECK_FALSE(storage.clearOnExit());
+
+        REQUIRE(h.store.setUserValue(settings::keys::ClearCacheOnExit, true));
+        REQUIRE(test::waitUntil([&] { return storage.clearOnExit(); }, 2000));
+        REQUIRE(h.store.setUserValue(settings::keys::ClearCacheOnExit, false));
+
+        // Liking a downloaded track immediately brings it into the Likes subset.
+        h.catalog->toggleLike(10);
+        REQUIRE(test::waitUntil([&] { return downloads.likedTracks()->count() == 1; }, 3000));
+        CHECK(downloads.likedTracks()->itemIdAt(0) == 10);
+        CHECK(downloads.likedDurationMs() == 120'000);
+
+        // Unliking removes it again without touching the All list.
+        h.catalog->toggleLike(10);
+        REQUIRE(test::waitUntil([&] { return downloads.likedTracks()->count() == 0; }, 3000));
+        CHECK(downloads.tracks()->count() == 2);
+        CHECK(downloads.likedDurationMs() == 0);
+    }
+
+    TEST_CASE("LocalSourceStore overlays preview tracks, local likes, playlists, and Downloads Custom tab")
+    {
+        WriteHarness h;
+        QTemporaryDir dataDir;
+        REQUIRE(dataDir.isValid());
+        const QString sourcesRoot = dataDir.filePath(QStringLiteral("sources"));
+        api::LocalSourceStore localSources(sourcesRoot);
+        REQUIRE(ensureDirectory(localSources.filesDir(), 0700));
+
+        // Create two real audio files (minimal 16-bit PCM WAV, 1 second 440 Hz) to test AudioProbe + StreamSource too.
+        const auto writeWav = [](const QString& path, int durationMs) {
+            constexpr int sampleRate = 16000;
+            const int samples = sampleRate * durationMs / 1000;
+            const quint32 dataBytes = static_cast<quint32>(samples * 2);
+            QByteArray wav;
+            wav.reserve(44 + static_cast<qsizetype>(dataBytes));
+            const auto u32 = [&](quint32 v) {
+                wav.append(static_cast<char>(v & 0xffU));
+                wav.append(static_cast<char>((v >> 8U) & 0xffU));
+                wav.append(static_cast<char>((v >> 16U) & 0xffU));
+                wav.append(static_cast<char>((v >> 24U) & 0xffU));
+            };
+            const auto u16 = [&](quint16 v) {
+                wav.append(static_cast<char>(v & 0xffU));
+                wav.append(static_cast<char>((v >> 8U) & 0xffU));
+            };
+            wav.append("RIFF", 4);
+            u32(36 + dataBytes);
+            wav.append("WAVEfmt ", 8);
+            u32(16);
+            u16(1);  // PCM
+            u16(1);  // mono
+            u32(sampleRate);
+            u32(sampleRate * 2);
+            u16(2);
+            u16(16);
+            wav.append("data", 4);
+            u32(dataBytes);
+            for (int i = 0; i < samples; ++i) {
+                const auto s =
+                    static_cast<qint16>(16000.0 * std::sin(2.0 * 3.141592653589793 * 440.0 * i / sampleRate));
+                u16(static_cast<quint16>(s));
+            }
+            REQUIRE(writeFileAtomic(path, wav));
+        };
+
+        const QString overrideFile = localSources.filesDir() + QStringLiteral("/sc-10.wav");
+        const QString customFile = localSources.filesDir() + QStringLiteral("/local-1.wav");
+        writeWav(overrideFile, 1000);
+        writeWav(customFile, 500);
+
+        const Result<media::ProbedAudio> probed = media::probeAudioFile(overrideFile, true);
+        REQUIRE(probed);
+        CHECK(probed->durationMs >= 950);
+        CHECK(probed->durationMs <= 1050);
+        CHECK_FALSE(probed->codec.isEmpty());
+        REQUIRE(probed->waveform.size() == 1800);
+        CHECK(static_cast<double>(*std::ranges::max_element(probed->waveform)) == doctest::Approx(1.0).epsilon(0.05));
+
+        // Verify local StreamSource + Decoder decode & seek cleanly without AudioCache.
+        {
+            media::StreamSource src(overrideFile, {});
+            CHECK(src.seekable());
+            CHECK(src.size() > 44);
+            Result<std::unique_ptr<media::Decoder>> dec = media::Decoder::open(src, media::AudioFormat{48000, 2});
+            REQUIRE(dec);
+            std::vector<float> pcm;
+            Result<bool> more = (*dec)->decode(pcm);
+            REQUIRE(more);
+            CHECK(*more);
+            CHECK_FALSE(pcm.empty());
+            CHECK((*dec)->seek(24000).has_value());
+        }
+
+        // 1. Attach alternative source to a preview-only SoundCloud track (id = 10).
+        api::LocalSource overrideSrc;
+        overrideSrc.trackId = 10;
+        overrideSrc.audioFile = QStringLiteral("sc-10.wav");
+        overrideSrc.title = QStringLiteral("Let It Happen");
+        overrideSrc.artist = QStringLiteral("Tame Impala");
+        overrideSrc.durationMs = 467'000;
+        overrideSrc.origin = QStringLiteral("youtube");
+        overrideSrc.waveform = probed->waveform;
+        REQUIRE(localSources.upsert(overrideSrc));
+
+        // 2. Add a standalone custom track (negative id).
+        const api::Id localId = localSources.allocateLocalId();
+        CHECK(localId < 0);
+        api::LocalSource customSrc;
+        customSrc.trackId = localId;
+        customSrc.audioFile = QStringLiteral("local-1.wav");
+        customSrc.title = QStringLiteral("Unreleased Demo");
+        customSrc.artist = QStringLiteral("My Band");
+        customSrc.album = QStringLiteral("Demos");
+        customSrc.durationMs = 210'000;
+        customSrc.origin = QStringLiteral("file");
+        REQUIRE(localSources.upsert(customSrc));
+
+        // Persistence round-trip.
+        {
+            api::LocalSourceStore reloaded(sourcesRoot);
+            CHECK(reloaded.count() == 2);
+            CHECK(reloaded.hasSource(10));
+            CHECK(reloaded.hasSource(localId));
+            CHECK(reloaded.find(localId)->title == u"Unreleased Demo");
+        }
+
+        // Wire CatalogController + DownloadsController with LocalSourceStore.
+        ui::CatalogController catalog(*h.service, *h.account, *h.snapshots, &localSources);
+        test::FakeOrigin origin;
+        cache::CacheService cache(h.store, origin, dataDir.filePath(QStringLiteral("cache")));
+        ui::DownloadsController downloads(cache, h.service->client(), &catalog, &localSources);
+
+        CHECK(downloads.customCount() == 2);
+        CHECK(downloads.customTracks()->count() == 2);
+        CHECK(downloads.tracks()->count() == 2);
+
+        // Local liking of a standalone track never hits SoundCloud API, appears in Catalog.likes &
+        // Downloads.likedTracks.
+        const int requestsBefore = static_cast<int>(h.transport.requests().size());
+        catalog.toggleLike(localId);
+        CHECK(catalog.isLiked(localId));
+        CHECK(static_cast<int>(h.transport.requests().size()) == requestsBefore);
+        REQUIRE(test::waitUntil([&] { return catalog.likes()->count() == 1 && downloads.likedTracks()->count() == 1; },
+                                2000));
+        CHECK(catalog.likes()->data(catalog.likes()->index(0), models::CollectionModel::LocalOnlyRole).toBool());
+
+        // Adding a standalone track to a SoundCloud playlist overlays it locally without sending PUT to SoundCloud.
+        models::PlaylistDetail* pl = catalog.playlist(5);
+        REQUIRE(test::waitUntil([&] { return !pl->loading(); }, 3000));
+        const int putsBefore = h.puts();
+        const int countBefore = pl->tracks()->count();
+        catalog.addToPlaylist(5, localId);
+        CHECK(h.puts() == putsBefore);
+        REQUIRE(test::waitUntil([&] { return pl->tracks()->count() == countBefore + 1; }, 2000));
+        CHECK(pl->containsTrack(localId));
+
+        // Metadata editing updates the standalone track live across models.
+        REQUIRE(localSources.updateMetadata(localId, QStringLiteral("Edited Title"), QStringLiteral("Edited Artist"),
+                                            QStringLiteral("Edited Album")));
+        CHECK(downloads.customTracks()->titleAt(0) == u"Edited Title");
+
+        // Deleting the standalone track cleans up Likes, Playlists, and Downloads.
+        REQUIRE(localSources.remove(localId));
+        CHECK_FALSE(catalog.isLiked(localId));
+        CHECK_FALSE(pl->containsTrack(localId));
+        CHECK(downloads.customCount() == 1);
+    }
+
+    TEST_CASE("YtDlpTool validates YouTube URLs, splits titles, and verifies SHA-256 on managed install")
+    {
+        CHECK(ui::YtDlpTool::validateYouTubeUrl(QStringLiteral("https://www.youtube.com/watch?v=pFptt7Cargc"))
+                  .has_value());
+        CHECK(ui::YtDlpTool::validateYouTubeUrl(QStringLiteral("https://music.youtube.com/watch?v=pFptt7Cargc"))
+                  .has_value());
+        CHECK(ui::YtDlpTool::validateYouTubeUrl(QStringLiteral("https://youtu.be/pFptt7Cargc")).has_value());
+        CHECK_FALSE(ui::YtDlpTool::validateYouTubeUrl(QStringLiteral("https://example.com/video")).has_value());
+        CHECK_FALSE(ui::YtDlpTool::validateYouTubeUrl(QStringLiteral("file:///etc/passwd")).has_value());
+        CHECK_FALSE(ui::YtDlpTool::validateYouTubeUrl(QStringLiteral("--exec=rm")).has_value());
+        CHECK(ui::YtDlpTool::isSupportedCookieBrowser(QStringLiteral("firefox")));
+        CHECK(ui::YtDlpTool::isSupportedCookieBrowser(QStringLiteral("chromium")));
+        CHECK_FALSE(ui::YtDlpTool::isSupportedCookieBrowser(QStringLiteral("firefox;rm")));
+        for (const QString& spec : ui::YtDlpTool::detectedJsRuntimeSpecs()) {
+            const qsizetype colon = spec.indexOf(u':');
+            REQUIRE(colon > 0);
+            const QString runtime = spec.first(colon);
+            const QString path = spec.sliced(colon + 1);
+            CHECK((runtime == u"deno" || runtime == u"node" || runtime == u"quickjs" || runtime == u"bun"));
+            CHECK(QFileInfo(path).isExecutable());
+        }
+
+        const auto [artist, title] = ui::YtDlpTool::splitYouTubeTitle(
+            QStringLiteral("Tame Impala - Let It Happen (Official Audio)"), QStringLiteral("Tame Impala - Topic"));
+        CHECK(artist == u"Tame Impala");
+        CHECK(title == u"Let It Happen");
+
+        // Managed install: SHA-256 mismatch is rejected; valid SHA-256 installs executable binary.
+        QTemporaryDir dir;
+        REQUIRE(dir.isValid());
+        test::FakeOrigin origin;
+        const QString asset = ui::YtDlpTool::releaseAssetName();
+        const QByteArray fakeBin("#!/bin/sh\necho ok\n");
+        const QByteArray goodHash = QCryptographicHash::hash(fakeBin, QCryptographicHash::Sha256).toHex();
+        const QString sumsUrl =
+            QStringLiteral("https://github.com/yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS");
+        const QString binUrl = QStringLiteral("https://github.com/yt-dlp/yt-dlp/releases/latest/download/") + asset;
+
+        test::FakeOrigin::Resource badSums;
+        badSums.body = QByteArray(64, '0') + "  " + asset.toUtf8() + "\n";
+        test::FakeOrigin::Resource binRes;
+        binRes.body = fakeBin;
+        origin.serve(sumsUrl, badSums);
+        origin.serve(binUrl, binRes);
+
+        ui::YtDlpTool tool(origin, dir.path());
+        QSignalSpy finished(&tool, &ui::YtDlpTool::installFinished);
+        tool.installManaged();
+        REQUIRE(test::waitUntil([&] { return finished.count() == 1; }, 3000));
+        CHECK_FALSE(finished.at(0).at(0).toBool());
+        CHECK_FALSE(tool.managedInstalled());
+
+        test::FakeOrigin::Resource goodSums;
+        goodSums.body = goodHash + "  " + asset.toUtf8() + "\n";
+        origin.serve(sumsUrl, goodSums);
+        finished.clear();
+        tool.installManaged();
+        REQUIRE(test::waitUntil([&] { return finished.count() == 1; }, 3000));
+        CHECK(finished.at(0).at(0).toBool());
+        CHECK(tool.managedInstalled());
+        CHECK(tool.executablePath() == tool.managedPath());
     }
 }
 

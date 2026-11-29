@@ -1,8 +1,14 @@
 #include "ui/CoverImageProvider.hpp"
 
+#include "api/LocalSources.hpp"
+
 #include "cache/ImageCache.hpp"
 
+#include <QFileInfo>
+#include <QImageReader>
 #include <QPainter>
+#include <QPointer>
+#include <QThreadPool>
 #include <QUrl>
 
 #include <algorithm>
@@ -82,8 +88,9 @@ QImage maskedCover(const QImage& source, double fraction, QSize box)
     return result;
 }
 
-CoverImageProvider::CoverImageProvider(cache::ImageCache& cache)
+CoverImageProvider::CoverImageProvider(cache::ImageCache& cache, const api::LocalSourceStore* localSources)
     : m_cache(cache)
+    , m_localSources(localSources)
 {
 }
 
@@ -99,6 +106,32 @@ QQuickImageResponse* CoverImageProvider::requestImageResponse(const QString& id,
         encoded = encoded.sliced(slash + 1);
     }
     const QUrl url(QUrl::fromPercentEncoding(encoded.toUtf8()));
+    if (url.isLocalFile()) {
+        const QString localPath = url.toLocalFile();
+        const bool allowed =
+            m_localSources != nullptr && (m_localSources->ownsCoverFile(localPath) ||
+                                          (!m_localSources->tmpDir().isEmpty() &&
+                                           QFileInfo(localPath).canonicalFilePath().startsWith(
+                                               QFileInfo(m_localSources->tmpDir()).canonicalFilePath() + u'/')));
+        if (!allowed) {
+            response->failed(QStringLiteral("local cover path not allowed"));
+            return response;
+        }
+        const QPointer<CoverResponse> guard(response);
+        QThreadPool::globalInstance()->start([guard, localPath, fraction, requestedSize] {
+            QImageReader reader(localPath);
+            reader.setAutoTransform(true);
+            const QImage image = reader.read();
+            if (guard) {
+                if (!image.isNull()) {
+                    guard->deliver(maskedCover(image, fraction, requestedSize));
+                } else {
+                    guard->failed(QStringLiteral("could not decode local cover"));
+                }
+            }
+        });
+        return response;
+    }
     m_cache.request(url, requestedSize, response, [response, fraction, requestedSize](Result<QImage> image) {
         if (image) {
             response->deliver(maskedCover(*image, fraction, requestedSize));
