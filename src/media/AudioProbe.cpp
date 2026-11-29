@@ -75,9 +75,10 @@ Result<ProbedAudio> probeAudioFile(const QString& path, bool computeWaveform, co
             result.bitrateKbps = static_cast<int>((rate + 500) / 1000);
         }
     }
-    if (fmt->duration != AV_NOPTS_VALUE && fmt->duration > 0) {
+    // AV_NOPTS_VALUE is INT64_MIN, so `> 0` already excludes unset durations.
+    if (fmt->duration > 0) {
         result.durationMs = fmt->duration / (AV_TIME_BASE / 1000);
-    } else if (stream->duration != AV_NOPTS_VALUE && stream->duration > 0 && stream->time_base.den > 0) {
+    } else if (stream->duration > 0 && stream->time_base.den > 0) {
         result.durationMs = av_rescale_q(stream->duration, stream->time_base, AVRational{1, 1000});
     }
 
