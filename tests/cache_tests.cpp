@@ -1275,7 +1275,8 @@ TEST_SUITE("cache.http")
         CHECK(revalidated->body == "{\"id\":1}");
         REQUIRE(http.origin.count() == 2);
         bool conditional = false;
-        for (const auto& [name, value] : http.origin.requests().back().headers) {
+        const auto requests = http.origin.requests();
+        for (const auto& [name, value] : requests.back().headers) {
             conditional = conditional || (name == "if-none-match" && value == "\"e1\"");
             CHECK(name != "content-length");
             CHECK(name != "content-type");
