@@ -72,6 +72,7 @@ public:
     void setAvailability(Availability availability);
     void setRowStatus(const QString& key, const QString& status);
     [[nodiscard]] QString rowStatus(const QString& key) const { return m_availability.statuses.value(key); }
+    [[nodiscard]] const settings::SettingsStore& store() const noexcept { return m_store; }
 
 Q_SIGNALS:
     void categoriesChanged();

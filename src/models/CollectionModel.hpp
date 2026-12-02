@@ -173,6 +173,7 @@ private:
     QString m_key;
     std::vector<api::Entry> m_fresh;  // the pages fetched so far by the running sync
     QSet<quint64> m_freshSeen;
+    QSet<QString> m_syncSeenHrefs;
     bool m_showingSnapshot = false;  // the rows are the snapshot's until the sync completes
     bool m_synced = false;           // the last sync completed
     int m_syncPages = 0;
@@ -181,6 +182,7 @@ private:
     // Covers of playlists listed without one: wanted from data(), fetched a few at a time, each id once.
     mutable QList<api::Id> m_coverQueue;
     mutable QSet<api::Id> m_coverAsked;
+    mutable bool m_coverQueued = false;
     int m_coverRequests = 0;
     static constexpr int kCoverRequests = 4;
 };

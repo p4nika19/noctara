@@ -200,14 +200,16 @@ void ThemeLibrary::importFile(const QString& path, QObject* context, std::functi
             return std::unexpected(written.error());
         }
         return id;
-    }).then(context, [this, guard = QPointer<QObject>(context), done = std::move(done)](Result<QString> result) {
-        rescan();
+    }).then(this, [this, guard = QPointer<QObject>(context), done = std::move(done)](Result<QString> result) mutable {
         if (!result) {
-            done(std::move(result));
+            if (guard) {
+                done(std::move(result));
+            }
             return;
         }
+        rescan();
         // Delivered once the scan that lists the new file is applied, so selecting the id finds it.
-        m_afterScan.emplace_back([guard, done, result = std::move(result)] mutable {
+        m_afterScan.emplace_back([guard, done = std::move(done), result = std::move(result)] mutable {
             if (guard) {
                 done(std::move(result));
             }

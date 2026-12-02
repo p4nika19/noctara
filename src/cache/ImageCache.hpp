@@ -76,6 +76,11 @@ private:
     // Where decoded bytes came from: only a download is stored, and only once it decodes.
     enum class Source : std::uint8_t { Network, Disk, Fallback };
 
+    struct DecodeJob {
+        QByteArray diskKey;
+        std::vector<Waiter> waiters;
+    };
+
     void requestOnThread(const QUrl& url, Waiter waiter, bool useDisk = true);
     void onDownloaded(const QByteArray& key, const QUrl& url, Result<net::Response> result);
     void decode(const QUrl& url, const QByteArray& data, std::vector<Waiter> waiters, Source source);
@@ -90,6 +95,9 @@ private:
     std::unique_ptr<DiskLru> m_disk;
     Fallback m_fallback;
     QHash<QByteArray, std::vector<Waiter>> m_pending;  // URL -> waiting requests (one download each)
+    QHash<std::uint64_t, DecodeJob> m_decoding;        // cache-thread ownership of Waiters during QtConcurrent decode
+    QHash<QByteArray, std::uint64_t> m_decodingByKey;  // disk key -> active decode id (coalesces disk hits)
+    std::uint64_t m_nextDecodeId = 1;
 
     // RAM tier (any thread).
     mutable std::mutex m_mutex;

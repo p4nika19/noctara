@@ -62,31 +62,56 @@ LibproxyDesktopProxy::~LibproxyDesktopProxy()
 
 void LibproxyDesktopProxy::query(const QUrl& url, std::function<void(std::optional<ProxyServer>)> callback)
 {
-    const QString key = url.scheme() + u"://" + url.host();
+    const QString rawHost = url.host(QUrl::FullyEncoded);
+    const QString hostPart = rawHost.contains(u':') ? u'[' + rawHost + u']' : rawHost;
+    const QString portPart = url.port() > 0 ? u':' + QString::number(url.port()) : QString();
+    const QString key = url.scheme() + u"://" + hostPart + portPart;
     const auto now = std::chrono::steady_clock::now();
     if (const auto it = m_cache.constFind(key); it != m_cache.constEnd() && it->expires > now) {
         QMetaObject::invokeMethod(this, [callback, server = it->server] { callback(server); }, Qt::QueuedConnection);
         return;
     }
-    // Query with scheme and host only: libproxy may hand the URL to a PAC script, which needs no path or query.
+    // Query with scheme, host and port only: libproxy may hand the URL to a PAC script, which needs no path or query.
     const QByteArray target = key.toUtf8() + '/';
-    QtConcurrent::run(&m_pool, [this, target] {
+    QtConcurrent::run(&m_pool, [this, target] -> std::optional<ProxyServer> {
         if (!m_factory) {
             m_factory.reset(px_proxy_factory_new(),
                             [](void* f) { px_proxy_factory_free(static_cast<pxProxyFactory*>(f)); });
         }
+        if (!m_factory) {
+            return std::nullopt;
+        }
         return askLibproxy(factoryOf(m_factory), target);
     }).then(this, [this, key, callback](const std::optional<ProxyServer>& server) {
-        m_cache.insert(key, {server, std::chrono::steady_clock::now() + kDesktopCacheLifetime});
+        const auto now = std::chrono::steady_clock::now();
+        if (m_cache.size() >= 256) {
+            m_cache.removeIf([now](const auto& item) { return item.value().expires <= now; });
+            if (m_cache.size() >= 256) {
+                m_cache.clear();
+            }
+        }
+        m_cache.insert(key, {server, now + kDesktopCacheLifetime});
         callback(server);
     });
 }
 
 ProxyRouter::ProxyRouter(QHash<QString, QString> environment, IDesktopProxy* desktop, QObject* parent)
     : QObject(parent)
-    , m_environment(std::move(environment))
+    , m_hasEnvProxy(hasEnvironmentProxy(environment))
     , m_desktop(desktop)
 {
+    if (m_hasEnvProxy) {
+        QString noProxy = environment.value(QStringLiteral("no_proxy")).trimmed();
+        if (noProxy.isEmpty()) {
+            noProxy = environment.value(QStringLiteral("NO_PROXY")).trimmed();
+        }
+        m_envNoProxy = BypassList::fromNoProxy(noProxy);
+        // Pre-parse http and https proxy entries once (stripping NO_PROXY so we evaluate bypass per target host).
+        environment.remove(QStringLiteral("no_proxy"));
+        environment.remove(QStringLiteral("NO_PROXY"));
+        m_envHttp = environmentProxy(environment, QUrl(QStringLiteral("http://example.invalid/")));
+        m_envHttps = environmentProxy(environment, QUrl(QStringLiteral("https://example.invalid/")));
+    }
 }
 
 void ProxyRouter::setConfig(const ProxyConfig& config)
@@ -113,9 +138,15 @@ void ProxyRouter::route(const QUrl& url, std::function<void(Result<ProxyRoute>)>
         return;
     case ProxyMode::System: break;
     }
-    if (hasEnvironmentProxy(m_environment)) {
-        EnvironmentProxy env = environmentProxy(m_environment, url);
-        later(ProxyRoute{std::move(env.server), ProxySource::Environment, env.variable});
+    if (m_hasEnvProxy) {
+        const EnvironmentProxy& env = url.scheme() == u"https" ? m_envHttps : m_envHttp;
+        if (env.variable.isEmpty()) {
+            later(ProxyRoute{std::nullopt, ProxySource::Environment, {}});
+        } else if (m_envNoProxy.matches(url.host())) {
+            later(ProxyRoute{std::nullopt, ProxySource::Environment, env.variable});
+        } else {
+            later(ProxyRoute{env.server, ProxySource::Environment, env.variable});
+        }
         return;
     }
     if (m_desktop == nullptr) {

@@ -100,6 +100,7 @@ private:
     net::NetworkService& m_service;
     net::NetworkMonitor* m_monitor;
     auth::ISecretStore& m_secrets;
+    i18n::LanguageManager& m_languages;
     SettingsController& m_settingsUi;
     std::optional<net::ProxyServer> m_systemProxy;  // what System mode routes the API through (nullopt: direct)
     QString m_username;

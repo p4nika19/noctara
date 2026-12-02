@@ -11,6 +11,7 @@
 #include "net/CallbackChannel.hpp"
 #include "net/Transport.hpp"
 
+#include <QFuture>
 #include <QHash>
 #include <QObject>
 #include <QTimer>
@@ -197,9 +198,11 @@ private:
     [[nodiscard]] bool reserveSpace(Live& live, std::int64_t bytes);
     void finalize(Live& live);
     void maybeTag(Live& live);
-    void onTagged(const QByteArray& name, std::uint32_t generation, Result<PieceMap> map);
+    void onTagged(const QByteArray& name, const std::weak_ptr<Live>& token, std::uint32_t generation,
+                  Result<PieceMap> map);
     void fetchCovers(Live& live);
-    void storeCover(const QByteArray& name, bool thumb, Result<net::Response> result);
+    void storeCover(const QByteArray& name, const std::weak_ptr<Live>& token, bool thumb, Result<net::Response> result);
+    void waitTagJobs();
 
     void writeSidecar(EntryState& entry);
     void persistMap(EntryState& entry);
@@ -236,6 +239,7 @@ private:
         std::optional<HlsPlaylist> playlist;
     };
     QHash<QByteArray, Retired> m_retired;
+    QList<QFuture<void>> m_tagJobs;
     QList<QByteArray> m_dirty;
     QTimer m_flushTimer;
     std::uint64_t m_nextReader = 1;

@@ -103,7 +103,7 @@ std::optional<ProxyServer> ProxyServer::fromUrl(QStringView text)
     }
     ProxyServer server;
     server.type = *type;
-    server.host = url.host();
+    server.host = url.host(QUrl::FullyEncoded);
     const int port = url.port(defaultPort(*type));
     if (port <= 0 || port > 65535) {
         return std::nullopt;
@@ -147,10 +147,14 @@ BypassList::BypassList(const QStringList& rules, bool bypassLocal)
         } else if (auto cidr = Cidr::parse(rule)) {
             m_networks.push_back(*cidr);
         } else if (rule.startsWith(u"*.")) {
-            m_domains.push_back({withoutTrailingDot(rule.sliced(2)), false});
+            if (QString suffix = withoutTrailingDot(rule.sliced(2)); !suffix.isEmpty()) {
+                m_domains.push_back({std::move(suffix), false});
+            }
         } else {
             // A leading dot is how NO_PROXY spells "this domain and its subdomains"; same as a bare name.
-            m_domains.push_back({withoutTrailingDot(rule.startsWith(u'.') ? rule.sliced(1) : rule), true});
+            if (QString suffix = withoutTrailingDot(rule.startsWith(u'.') ? rule.sliced(1) : rule); !suffix.isEmpty()) {
+                m_domains.push_back({std::move(suffix), true});
+            }
         }
     }
 }
@@ -189,15 +193,17 @@ EnvironmentProxy environmentProxy(const QHash<QString, QString>& environment, co
 {
     const bool https = url.scheme() == u"https";
     const QString specificName = https ? QStringLiteral("https_proxy") : QStringLiteral("http_proxy");
+    const auto hasNonEmpty = [&](const QString& name) {
+        return !environment.value(name).trimmed().isEmpty();
+    };
     // Upper-case HTTP_PROXY may be set by CGI-style environments from a request header (httpoxy).
     QString value = variable(environment, specificName, https);
-    QString source =
-        value.isEmpty() ? QString() : (environment.contains(specificName) ? specificName : specificName.toUpper());
+    QString source = value.isEmpty() ? QString() : (hasNonEmpty(specificName) ? specificName : specificName.toUpper());
     if (value.isEmpty()) {
         value = variable(environment, QStringLiteral("all_proxy"), true);
         source = value.isEmpty() ? QString()
-                                 : (environment.contains(QStringLiteral("all_proxy")) ? QStringLiteral("all_proxy")
-                                                                                      : QStringLiteral("ALL_PROXY"));
+                                 : (hasNonEmpty(QStringLiteral("all_proxy")) ? QStringLiteral("all_proxy")
+                                                                             : QStringLiteral("ALL_PROXY"));
     }
     if (value.isEmpty()) {
         return {};

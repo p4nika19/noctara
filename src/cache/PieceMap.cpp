@@ -198,12 +198,23 @@ QByteArray PieceMap::serialize() const
 
 Result<PieceMap> PieceMap::parse(QByteArrayView data)
 {
-    if (data.size() < 8) {
+    constexpr qsizetype kHeaderBytes = 4 + 2 + 1 + 8 + 8 + 4;  // magic, version, layout, chunkSize, length, count
+    constexpr qsizetype kEntryBytes = 1 + 4 + 8;               // present, size, checksum
+    if (data.size() < kHeaderBytes + 8) {
         return fail(ErrorCode::Corrupt, "piece map too short");
     }
     const QByteArrayView body = data.first(data.size() - 8);
-    QByteArray copy = data.toByteArray();
-    QDataStream in(&copy, QIODevice::ReadOnly);
+    const QByteArray view = QByteArray::fromRawData(data.data(), data.size());
+    {
+        QDataStream trailerIn(view.last(8));
+        trailerIn.setVersion(QDataStream::Qt_6_0);
+        quint64 trailer = 0;
+        trailerIn >> trailer;
+        if (trailerIn.status() != QDataStream::Ok || trailer != cache::checksum(body)) {
+            return fail(ErrorCode::Corrupt, "piece map checksum mismatch");
+        }
+    }
+    QDataStream in(view);
     in.setVersion(QDataStream::Qt_6_0);
     quint32 magic = 0;
     quint16 version = 0;
@@ -214,6 +225,10 @@ Result<PieceMap> PieceMap::parse(QByteArrayView data)
     in >> magic >> version >> layout >> chunkSize >> contentLength >> count;
     if (magic != kMagic || version != kVersion || layout > 1 || chunkSize <= 0 || count > kMaxPieces) {
         return fail(ErrorCode::Corrupt, "bad piece map header");
+    }
+    const qsizetype expectedSize = kHeaderBytes + static_cast<qsizetype>(count) * kEntryBytes + 8;
+    if (data.size() != expectedSize) {
+        return fail(ErrorCode::Corrupt, "piece map size mismatch");
     }
     PieceMap map;
     map.m_layout = static_cast<Layout>(layout);
@@ -229,10 +244,8 @@ Result<PieceMap> PieceMap::parse(QByteArrayView data)
             map.mark(static_cast<int>(i), size, sum);
         }
     }
-    quint64 trailer = 0;
-    in >> trailer;
-    if (in.status() != QDataStream::Ok || trailer != cache::checksum(body)) {
-        return fail(ErrorCode::Corrupt, "piece map checksum mismatch");
+    if (in.status() != QDataStream::Ok) {
+        return fail(ErrorCode::Corrupt, "piece map read error");
     }
     return map;
 }

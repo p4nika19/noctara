@@ -44,7 +44,7 @@ public:
 private:
     [[nodiscard]] QString pathFor(const QByteArray& name) const;
     void rebuild();
-    void evict();
+    void evict(const QByteArray& keep = {});
     void markUnflushed();
 
     QString m_directory;

@@ -587,10 +587,15 @@ Item {
                                     color: Theme.colors.textSecondary
                                 }
                             }
+                            TextMetrics {
+                                id: locationMetrics
+                                font: Theme.font.monoSmall
+                                text: Storage.location
+                            }
                             Text {
                                 id: locationText
                                 visible: Storage.location.length > 0
-                                width: Math.min(implicitWidth, parent.width)
+                                width: Math.min(Math.ceil(locationMetrics.advanceWidth), parent.width)
                                 text: Storage.location
                                 font: Theme.font.monoSmall
                                 color: Theme.colors.textTertiary

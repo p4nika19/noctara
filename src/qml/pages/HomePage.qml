@@ -189,6 +189,7 @@ Flickable {
                 readonly property bool animating: Theme.glass.discoveryAnimated
                     && Window.window && Window.window.active
                     && Window.window.visibility !== Window.Minimized
+                    && !Window.window.fullPlayer
 
                 NumberAnimation {
                     id: waveAnim
@@ -357,7 +358,11 @@ Flickable {
             }
 
             onPaint: {
+                if (width <= 0 || height <= 0)
+                    return
                 var ctx = getContext("2d")
+                if (!ctx)
+                    return
                 ctx.clearRect(0, 0, width, height)
                 ctx.save()
 
@@ -422,7 +427,11 @@ Flickable {
                 renderTarget: Canvas.Image
 
                 onPaint: {
+                    if (width <= 0 || height <= 0)
+                        return
                     var ctx = getContext("2d")
+                    if (!ctx)
+                        return
                     ctx.clearRect(0, 0, width, height)
                     ctx.save()
 
@@ -549,7 +558,7 @@ Flickable {
                         height: grid4.cell
                         radius: collageContainer.tileCorner
                         fillMode: Image.PreserveAspectCrop
-                        source: card.coverSources[index] || ""
+                        source: grid4.visible ? (card.coverSources[index] || "") : ""
                     }
                 }
             }
@@ -561,7 +570,7 @@ Flickable {
                 anchors.margins: collageContainer.collageInset
                 radius: collageContainer.singleCoverCorner
                 fillMode: Image.PreserveAspectCrop
-                source: card.coverSources[0] || ""
+                source: visible ? (card.coverSources[0] || "") : ""
             }
 
             // Empty state placeholder

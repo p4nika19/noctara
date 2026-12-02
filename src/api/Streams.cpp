@@ -115,7 +115,8 @@ Track trackFromCache(const cache::TrackInfo& info)
     stored.protocolName = info.key.preset.section(u'/', 0, 0);
     stored.protocol = info.protocol;
     stored.preset = info.key.preset.section(u'/', 1, 1);
-    stored.quality = info.key.preset.section(u'/', 2);
+    stored.quality = info.key.preset.section(u'/', 2, 2);
+    stored.snipped = info.key.preset.section(u'/', 3, 3) == u"preview";
     stored.mimeType = info.mimeType;
     stored.durationMs = info.durationMs;
     track.transcodings.push_back(std::move(stored));

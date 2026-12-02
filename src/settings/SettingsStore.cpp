@@ -123,22 +123,20 @@ bool SettingsStore::isOverridden(std::size_t index) const
            m_layers[layerIndex(Layer::CommandLine)][index].has_value();
 }
 
-void SettingsStore::notifyChanges(const std::vector<QVariant>& before)
+void SettingsStore::notifyChanges(const std::vector<std::pair<std::size_t, QVariant>>& changes)
 {
-    for (std::size_t i = 0; i < before.size(); ++i) {
-        const QVariant now = value(i);
-        if (now != before[i]) {
-            Q_EMIT valueChanged(keyString(m_schema.at(i).key), now);
-        }
+    for (const auto& [index, now] : changes) {
+        Q_EMIT valueChanged(keyString(m_schema.at(index).key), now);
     }
 }
 
 void SettingsStore::replaceLayer(Layer layer, const ValueMap& values)
 {
     Q_ASSERT(layer != Layer::Default);
-    std::vector<QVariant> before(m_schema.size());
+    std::vector<std::pair<std::size_t, QVariant>> changes;
     {
         const std::unique_lock lock(m_mutex);
+        std::vector<QVariant> before(m_schema.size());
         for (std::size_t i = 0; i < m_schema.size(); ++i) {
             before[i] = effectiveLocked(i);
         }
@@ -149,8 +147,14 @@ void SettingsStore::replaceLayer(Layer layer, const ValueMap& values)
                 slots[index] = val;
             }
         }
+        for (std::size_t i = 0; i < m_schema.size(); ++i) {
+            QVariant now = effectiveLocked(i);
+            if (now != before[i]) {
+                changes.emplace_back(i, std::move(now));
+            }
+        }
     }
-    notifyChanges(before);
+    notifyChanges(changes);
 }
 
 Result<void> SettingsStore::setUserValue(std::string_view key, const QVariant& candidate)
@@ -159,49 +163,62 @@ Result<void> SettingsStore::setUserValue(std::string_view key, const QVariant& c
     if (!index) {
         return fail(ErrorCode::ConfigUnknownKey, std::string(key));
     }
-    if (isOverridden(*index)) {
-        return fail(ErrorCode::ConfigOverridden, std::format("{} is set by the environment or command line", key));
-    }
     auto normalised = validate(m_schema.at(*index), candidate);
     if (!normalised) {
+        if (isOverridden(*index)) {
+            return fail(ErrorCode::ConfigOverridden, std::format("{} is set by the environment or command line", key));
+        }
         return std::unexpected(std::move(normalised.error()));
     }
 
     QVariant before;
+    QVariant after;
+    bool slotChanged = false;
     {
         const std::unique_lock lock(m_mutex);
+        if (m_layers[layerIndex(Layer::Environment)][*index].has_value() ||
+            m_layers[layerIndex(Layer::CommandLine)][*index].has_value()) {
+            return fail(ErrorCode::ConfigOverridden, std::format("{} is set by the environment or command line", key));
+        }
         before = effectiveLocked(*index);
         // Values equal to what lower layers provide are not stored: the config file stays minimal.
         auto& slot = m_layers[layerIndex(Layer::User)][*index];
-        if (*normalised == belowUserLocked(*index)) {
-            slot.reset();
-        } else {
-            slot = *normalised;
-        }
+        const Slot desired = *normalised == belowUserLocked(*index) ? Slot{} : Slot{*normalised};
+        slotChanged = (slot != desired);
+        slot = desired;
+        after = effectiveLocked(*index);
     }
-    if (value(*index) != before) {
-        Q_EMIT valueChanged(keyString(key), value(*index));
+    if (after != before) {
+        Q_EMIT valueChanged(keyString(key), after);
     }
-    Q_EMIT userLayerEdited();
+    if (slotChanged) {
+        Q_EMIT userLayerEdited();
+    }
     return {};
 }
 
 void SettingsStore::eraseUserValues(const std::vector<std::size_t>& indices)
 {
-    std::vector<QVariant> before(m_schema.size());
+    std::vector<std::pair<std::size_t, QVariant>> changes;
+    changes.reserve(indices.size());
     bool erased = false;
     {
         const std::unique_lock lock(m_mutex);
-        for (std::size_t i = 0; i < m_schema.size(); ++i) {
-            before[i] = effectiveLocked(i);
-        }
         auto& slots = m_layers[layerIndex(Layer::User)];
         for (const std::size_t index : indices) {
-            erased = erased || slots[index].has_value();
+            if (!slots[index].has_value()) {
+                continue;
+            }
+            const QVariant before = effectiveLocked(index);
             slots[index].reset();
+            erased = true;
+            QVariant now = effectiveLocked(index);
+            if (now != before) {
+                changes.emplace_back(index, std::move(now));
+            }
         }
     }
-    notifyChanges(before);
+    notifyChanges(changes);
     if (erased) {
         Q_EMIT userLayerEdited();
     }

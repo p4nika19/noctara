@@ -24,7 +24,7 @@ namespace clientid {
 
 // A client_id in a page or script: the hydration data ({"hydratable":"apiClient","data":{"id":"…"}}) or an
 // assignment such as client_id:"…", client_id="…" or client_id=… in a URL.
-[[nodiscard]] std::optional<QString> find(QByteArrayView text);
+[[nodiscard]] std::optional<QString> find(QByteArrayView text, const QSet<QString>& rejected = {});
 
 // The page's scripts served from SoundCloud's asset CDN (*.sndcdn.com), in page order.
 [[nodiscard]] std::vector<QUrl> scripts(QByteArrayView html, const QUrl& page);

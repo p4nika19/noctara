@@ -342,7 +342,9 @@ void SecretServiceStore::read(const QString& key, QObject* context, ReadCallback
     deliver(
         QtConcurrent::run(&m_pool,
                           [keyring = m_keyring.get(), key] {
-                              return KeyringAnswer{.secret = keyring->lookup(key), .locked = keyring->locked()};
+                              auto secret = keyring->lookup(key);
+                              const bool locked = secret && !*secret && keyring->locked();
+                              return KeyringAnswer{.secret = std::move(secret), .locked = locked};
                           }),
         this,
         [this, key, unlockGen, context = QPointer(context),
@@ -515,6 +517,10 @@ void SecretServiceStore::readAtStartup(const QString& key, QObject* context, Sta
              if (!keyringLocked()) {
                  // Not locked and no unlock happened meanwhile: deliver what we just read without a redundant lookup.
                  done(std::move(secret), false);
+                 return;
+             }
+             if (m_startupUnlockRefused) {
+                 done(std::move(secret), true);
                  return;
              }
              if (m_unlockInFlight) {

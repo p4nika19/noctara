@@ -202,8 +202,10 @@ void CollectionModel::clear()
     m_coverAsked.clear();
     m_fresh.clear();
     m_freshSeen.clear();
+    m_syncSeenHrefs.clear();
     m_showingSnapshot = false;
     m_synced = false;
+    m_hydrateAll = false;
     const bool hadRows = !m_entries.empty();
     beginResetModel();
     m_entries.clear();
@@ -226,6 +228,7 @@ void CollectionModel::reload()
     // The old rows stay until the first page arrives, so a refresh does not flash an empty list.
     m_request.cancel();
     ++m_generation;
+    m_coverAsked.clear();
     if (m_store == nullptr) {
         Q_EMIT sourceReset();  // page one replaces every row, later pages included
         load(m_first(m_pageSize), true);
@@ -234,6 +237,7 @@ void CollectionModel::reload()
     // Synced: whatever is shown (the snapshot, or the last sync) stays until the fresh list is complete.
     m_fresh.clear();
     m_freshSeen.clear();
+    m_syncSeenHrefs.clear();
     m_syncPages = 0;
     m_synced = false;
     m_error = -1;
@@ -325,7 +329,8 @@ void CollectionModel::onSyncPage(Result<api::Page<api::Entry>> page, int generat
             Q_EMIT listChanged();
         }
     }
-    if (!page->next.isEmpty()) {
+    if (!page->next.isEmpty() && !m_syncSeenHrefs.contains(page->next)) {
+        m_syncSeenHrefs.insert(page->next);
         syncPage(page->next, generation);
         return;
     }
@@ -334,6 +339,7 @@ void CollectionModel::onSyncPage(Result<api::Page<api::Entry>> page, int generat
     }
     m_fresh.clear();
     m_freshSeen.clear();
+    m_syncSeenHrefs.clear();
     m_showingSnapshot = false;
     m_synced = true;
     saveSnapshot(true);
@@ -367,12 +373,16 @@ void CollectionModel::applyEntries(std::vector<api::Entry> fresh)
         keys.insert(key);
         return false;
     });
-    // Covers fetched for playlists listed without one carry over while the playlist is unchanged.
+    // Covers fetched for playlists listed without one carry over while the playlist is unchanged, and already-hydrated
+    // tracks carry over so a stub never replaces a known full track (even across reorders).
     QHash<quint64, const api::Playlist*> oldPlaylists;
+    QHash<quint64, const api::Entry*> oldTracks;
     for (const api::Entry& entry : m_entries) {
         if (const auto* playlist = std::get_if<api::Playlist>(&entry.item);
             playlist && !playlist->artworkUrl.isEmpty()) {
             oldPlaylists.insert(identity(entry), playlist);
+        } else if (const auto* track = std::get_if<api::Track>(&entry.item); track != nullptr && !track->stub) {
+            oldTracks.insert(identity(entry), &entry);
         }
     }
     for (api::Entry& entry : fresh) {
@@ -380,6 +390,10 @@ void CollectionModel::applyEntries(std::vector<api::Entry> fresh)
             if (const api::Playlist* old = oldPlaylists.value(identity(entry));
                 old != nullptr && old->lastModified == playlist->lastModified) {
                 playlist->artworkUrl = old->artworkUrl;
+            }
+        } else if (const auto* track = std::get_if<api::Track>(&entry.item); track != nullptr && track->stub) {
+            if (const api::Entry* old = oldTracks.value(identity(entry)); old != nullptr) {
+                entry = *old;
             }
         }
     }
@@ -418,7 +432,10 @@ void CollectionModel::applyEntries(std::vector<api::Entry> fresh)
         endResetModel();
     } else {
         // 3. Walk the fresh list: matching rows take the fresh data, missing ones are inserted in runs.
+        m_entries.reserve(fresh.size());
         std::size_t row = 0;
+        int firstUpdated = -1;
+        int lastUpdated = -1;
         for (std::size_t i = 0; i < fresh.size();) {
             if (row < m_entries.size() && identity(m_entries[row]) == identity(fresh[i])) {
                 // A stub never replaces a track already known in full (a playlist's later tracks).
@@ -426,6 +443,9 @@ void CollectionModel::applyEntries(std::vector<api::Entry> fresh)
                 const auto* known = std::get_if<api::Track>(&m_entries[row].item);
                 if (incoming == nullptr || !incoming->stub || known == nullptr || known->stub) {
                     m_entries[row] = std::move(fresh[i]);
+                    const auto r = static_cast<int>(row);
+                    firstUpdated = firstUpdated < 0 ? r : std::min(firstUpdated, r);
+                    lastUpdated = std::max(lastUpdated, r);
                 }
                 ++row;
                 ++i;
@@ -437,17 +457,24 @@ void CollectionModel::applyEntries(std::vector<api::Entry> fresh)
                 ++end;
             }
             const auto first = static_cast<int>(row);
-            beginInsertRows({}, first, first + static_cast<int>(end - i) - 1);
+            const auto inserted = static_cast<int>(end - i);
+            beginInsertRows({}, first, first + inserted - 1);
             m_entries.insert(m_entries.begin() + static_cast<std::ptrdiff_t>(row),
                              std::make_move_iterator(fresh.begin() + static_cast<std::ptrdiff_t>(i)),
                              std::make_move_iterator(fresh.begin() + static_cast<std::ptrdiff_t>(end)));
             endInsertRows();
+            if (firstUpdated >= first) {
+                firstUpdated += inserted;
+            }
+            if (lastUpdated >= first) {
+                lastUpdated += inserted;
+            }
             row += end - i;
             i = end;
         }
         m_seen = std::move(keys);
-        if (!m_entries.empty()) {
-            Q_EMIT dataChanged(index(0), index(count() - 1));
+        if (firstUpdated >= 0 && lastUpdated >= firstUpdated) {
+            Q_EMIT dataChanged(index(firstUpdated), index(lastUpdated));
         }
     }
     if (count() != before) {
@@ -701,18 +728,25 @@ void CollectionModel::requestCover(api::Id id) const
     }
     m_coverAsked.insert(id);
     m_coverQueue.append(id);
-    // data() is const; requests start right after.
-    QMetaObject::invokeMethod(const_cast<CollectionModel*>(this),  // NOLINT(cppcoreguidelines-pro-type-const-cast)
-                              &CollectionModel::fetchCovers, Qt::QueuedConnection);
+    if (!m_coverQueued) {
+        m_coverQueued = true;
+        // data() is const; requests start right after.
+        QMetaObject::invokeMethod(const_cast<CollectionModel*>(this),  // NOLINT(cppcoreguidelines-pro-type-const-cast)
+                                  &CollectionModel::fetchCovers, Qt::QueuedConnection);
+    }
 }
 
 void CollectionModel::fetchCovers()
 {
+    m_coverQueued = false;
     while (m_coverRequests < kCoverRequests && !m_coverQueue.isEmpty()) {
         const api::Id id = m_coverQueue.takeFirst();
         ++m_coverRequests;
         (void)api::fetch(m_client, api::endpoints::playlist(id), this, [this, id](Result<api::Playlist> playlist) {
             --m_coverRequests;
+            if (!playlist && playlist.error().code != ErrorCode::NotFound) {
+                m_coverAsked.remove(id);  // transient/offline failure: retryable later
+            }
             const QString cover = playlist ? playlist->artwork() : QString();
             for (int row = 0; row < count() && !cover.isEmpty(); ++row) {
                 auto* listed = std::get_if<api::Playlist>(&m_entries[static_cast<std::size_t>(row)].item);
@@ -748,11 +782,12 @@ void CollectionModel::hydrate()
 
 void CollectionModel::onHydrated(Result<std::vector<api::Track>> tracks, const QSet<api::Id>& requested, int generation)
 {
-    if (generation != m_generation || !tracks) {
-        if (!tracks) {
-            m_requested.subtract(requested);  // asked again when shown, or by the next hydrateAll()
-        }
-        return;  // stubs stay pending; a reload asks again
+    if (generation != m_generation) {
+        return;
+    }
+    m_requested.subtract(requested);
+    if (!tracks) {
+        return;  // stubs stay pending; asked again when shown or on the next hydrateAll()
     }
     QHash<api::Id, api::Track*> byId;
     for (api::Track& track : *tracks) {

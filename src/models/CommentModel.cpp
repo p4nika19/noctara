@@ -91,7 +91,7 @@ QHash<int, QByteArray> CommentModel::roleNames() const
 
 bool CommentModel::canFetchMore(const QModelIndex& parent) const
 {
-    return !parent.isValid() && !m_loading && !m_next.isEmpty();
+    return !parent.isValid() && !m_loading && !m_next.isEmpty() && m_error < 0;
 }
 
 void CommentModel::fetchMore(const QModelIndex& parent)

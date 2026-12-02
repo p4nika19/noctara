@@ -5,6 +5,7 @@
 #include "core/Error.hpp"
 #include "net/Transport.hpp"
 
+#include <QHash>
 #include <QObject>
 
 #include <chrono>
@@ -93,6 +94,8 @@ private:
     FileOps& m_ops;
     MailboxPtr m_mailbox;
     std::unique_ptr<DiskLru> m_disk;
+    QHash<std::uint64_t, std::shared_ptr<Pending>> m_inFlight;
+    std::uint64_t m_nextId = 1;
 };
 
 }  // namespace noctara::cache

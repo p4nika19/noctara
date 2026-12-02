@@ -70,12 +70,20 @@ void DiskLru::load()
     for (const QByteArray& line : index->sliced(kIndexHeader.size()).split('\n')) {
         const QList<QByteArray> fields = line.split(' ');
         if (fields.size() == 3 && validName(fields[0])) {
-            m_ledger.upsert(fields[0], fields[1].toLongLong(), fields[2].toLongLong());
+            bool okBytes = false;
+            bool okAccess = false;
+            const std::int64_t bytes = fields[1].toLongLong(&okBytes);
+            const std::int64_t access = fields[2].toLongLong(&okAccess);
+            if (okBytes && okAccess && bytes >= 0) {
+                m_ledger.upsert(fields[0], bytes, access);
+            }
         }
     }
     m_marked = QFileInfo::exists(m_directory + u'/' + QLatin1StringView(kUnflushedName));
     if (m_marked) {
         rebuild();  // the last session ended without flushing: the index may miss files or list deleted ones
+    } else {
+        evict();
     }
 }
 
@@ -141,7 +149,7 @@ Result<void> DiskLru::put(const QByteArray& name, QByteArrayView data)
     }
     m_ledger.upsert(name, data.size(), accessStamp());
     m_dirty = true;
-    evict();
+    evict(name);
     return {};
 }
 
@@ -173,9 +181,9 @@ void DiskLru::setBudget(std::int64_t bytes)
     }
 }
 
-void DiskLru::evict()
+void DiskLru::evict(const QByteArray& keep)
 {
-    for (const QByteArray& victim : m_ledger.overBudget(std::max<std::int64_t>(0, m_budget))) {
+    for (const QByteArray& victim : m_ledger.overBudget(std::max<std::int64_t>(0, m_budget), keep)) {
         remove(victim);
     }
 }

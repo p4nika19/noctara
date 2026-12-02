@@ -268,6 +268,8 @@ struct CachingTransport::Pending {
     std::shared_ptr<net::RequestHandle::State> state;
     net::ChannelPtr channel;
     QByteArray key;
+    net::RequestHandle inner;
+    std::optional<StoredResponse> previous;
 };
 
 CachingTransport::CachingTransport(net::INetworkTransport& inner, FileOps& ops, QObject* parent)
@@ -281,6 +283,10 @@ CachingTransport::CachingTransport(net::INetworkTransport& inner, FileOps& ops, 
 CachingTransport::~CachingTransport()
 {
     m_mailbox->close();
+    for (const auto& pending : m_inFlight) {
+        pending->inner.cancel();
+    }
+    m_inFlight.clear();
     flush();
 }
 
@@ -401,10 +407,22 @@ void CachingTransport::forward(const std::shared_ptr<Pending>& pending, std::opt
             request.headers.append({"if-modified-since", modified});
         }
     }
+    pending->previous = std::move(stored);
+    const std::uint64_t id = m_nextId++;
+    m_inFlight.insert(id, pending);
     net::Callbacks callbacks;
-    const auto previous = std::make_shared<std::optional<StoredResponse>>(std::move(stored));
-    callbacks.onFinished = [this, pending, previous](Result<net::Response> result) {
-        const std::optional<StoredResponse>& old = *previous;
+    callbacks.onResponse = [this, id](const net::Response&) {
+        if (const auto it = m_inFlight.constFind(id);
+            it != m_inFlight.cend() && (*it)->state->cancelled.load(std::memory_order_relaxed)) {
+            (*it)->inner.cancel();
+        }
+    };
+    callbacks.onFinished = [this, id](Result<net::Response> result) {
+        const std::shared_ptr<Pending> pending = m_inFlight.take(id);
+        if (!pending) {
+            return;
+        }
+        const std::optional<StoredResponse>& old = pending->previous;
         if (pending->request.method != net::Method::Get) {
             if (result && result->successful() && m_disk) {
                 m_disk->remove(pending->key);  // the resource changed
@@ -415,6 +433,7 @@ void CachingTransport::forward(const std::shared_ptr<Pending>& pending, std::opt
         if (result && result->status == 304 && old) {
             // Revalidated: refresh the stored headers and serve the stored body.
             StoredResponse refreshed = *old;
+            refreshed.headers.removeIf([](const auto& pair) { return pair.first == "age"; });
             const auto updated = [](const QByteArray& name) {
                 return name == "cache-control" || name == "expires" || name == "date" || name == "etag" ||
                        name == "last-modified" || name == "age";
@@ -432,7 +451,9 @@ void CachingTransport::forward(const std::shared_ptr<Pending>& pending, std::opt
             }
             refreshed.storedAt = unixNow();
             if (m_disk) {
-                if (auto stored = m_disk->put(pending->key, refreshed.serialize()); !stored) {
+                if (parseCacheControl(joinedHeader(refreshed.headers, "cache-control")).noStore) {
+                    m_disk->remove(pending->key);
+                } else if (auto stored = m_disk->put(pending->key, refreshed.serialize()); !stored) {
                     qCDebug(lcCache) << "revalidated response not stored:" << stored.error().describe();
                 }
             }
@@ -480,7 +501,10 @@ void CachingTransport::forward(const std::shared_ptr<Pending>& pending, std::opt
         complete(pending, std::move(result));
     };
     // Headers are only final after a possible revalidation, so onResponse is reported together with the result.
-    m_inner.send(std::move(request), this, std::move(callbacks));
+    pending->inner = m_inner.send(std::move(request), this, std::move(callbacks));
+    if (pending->state->cancelled.load(std::memory_order_relaxed)) {
+        pending->inner.cancel();
+    }
 }
 
 void CachingTransport::complete(const std::shared_ptr<Pending>& pending, Result<net::Response> result)

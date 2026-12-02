@@ -1,14 +1,13 @@
 #include "ui/LocalTracksController.hpp"
 
 #include "core/FileIo.hpp"
+#include "core/Handoff.hpp"
 #include "media/AudioProbe.hpp"
 
 #include <QBuffer>
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
-#include <QMetaObject>
-#include <QThreadPool>
 #include <QUrl>
 #include <QUuid>
 
@@ -51,6 +50,7 @@ LocalTracksController::LocalTracksController(api::LocalSourceStore& store, net::
     , m_transport(transport)
     , m_ytDlp(transport, std::move(dataDir), std::move(proxyProvider), this)
 {
+    m_pool.setMaxThreadCount(2);
     m_ytDlp.setCookies(m_store.ytDlpCookiesBrowser(), m_store.ytDlpCookiesFile());
     connect(&m_ytDlp, &YtDlpTool::availabilityChanged, this, &LocalTracksController::toolChanged);
     connect(&m_ytDlp, &YtDlpTool::installProgress, this, [this](qint64 received, qint64 total) {
@@ -80,6 +80,7 @@ LocalTracksController::LocalTracksController(api::LocalSourceStore& store, net::
 LocalTracksController::~LocalTracksController()
 {
     cancel();
+    m_pool.waitForDone();
     cleanupStaged();
 }
 
@@ -179,6 +180,10 @@ void LocalTracksController::cleanupStaged()
         QFile::remove(m_stagedPreviewCover);
         m_stagedPreviewCover.clear();
     }
+    if (!m_stagedAudioFile.isEmpty()) {
+        QFile::remove(m_stagedAudioFile);
+        m_stagedAudioFile.clear();
+    }
 }
 
 void LocalTracksController::cancel()
@@ -188,6 +193,10 @@ void LocalTracksController::cancel()
     m_stop = std::stop_source();
     m_thumbRequest.cancel();
     m_ytDlp.cancel();
+    if (!m_stagedAudioFile.isEmpty()) {
+        QFile::remove(m_stagedAudioFile);
+        m_stagedAudioFile.clear();
+    }
     if (m_probing || m_busy) {
         m_probing = false;
         m_busy = false;
@@ -329,62 +338,60 @@ void LocalTracksController::probeLocalFile(const QString& fileUrlOrPath)
 
     const std::uint64_t serial = ++m_opSerial;
     const std::stop_token stop = m_stop.get_token();
-    QThreadPool::globalInstance()->start([this, serial, path, fallbackName = info.completeBaseName(), stop] {
+    m_pool.start([this, serial, path, fallbackName = info.completeBaseName(), stop] {
         Result<media::ProbedAudio> probed = media::probeAudioFile(path, false, stop);
         QByteArray coverJpeg;
         if (probed && !probed->cover.isEmpty()) {
             coverJpeg = normalizeCoverImage(probed->cover);
         }
-        QMetaObject::invokeMethod(
-            this,
-            [this, serial, path, fallbackName, probed = std::move(probed), coverJpeg = std::move(coverJpeg)] mutable {
-                if (serial != m_opSerial) {
-                    return;
+        handoff::post(this, [this, serial, path, fallbackName, probed = std::move(probed),
+                             coverJpeg = std::move(coverJpeg)] mutable {
+            if (serial != m_opSerial) {
+                return;
+            }
+            m_probing = false;
+            m_phaseText.clear();
+            if (!probed) {
+                failOperation(tr("This file does not contain supported audio."));
+                return;
+            }
+            QString previewCoverUrl;
+            m_probedEmbeddedCover = std::move(coverJpeg);
+            if (!m_probedEmbeddedCover.isEmpty() && !m_store.tmpDir().isEmpty() &&
+                ensureDirectory(m_store.tmpDir(), 0700)) {
+                m_stagedPreviewCover = m_store.tmpDir() + QStringLiteral("/preview-") +
+                                       QUuid::createUuid().toString(QUuid::Id128).first(8) + QStringLiteral(".jpg");
+                if (writeFileAtomic(m_stagedPreviewCover, m_probedEmbeddedCover, 0600, Durability::Atomic)) {
+                    previewCoverUrl = QUrl::fromLocalFile(m_stagedPreviewCover).toString();
                 }
-                m_probing = false;
-                m_phaseText.clear();
-                if (!probed) {
-                    failOperation(tr("This file does not contain supported audio."));
-                    return;
+            }
+            QString title = probed->title;
+            QString artist = probed->artist;
+            if (title.isEmpty()) {
+                const auto [a, t] = YtDlpTool::splitYouTubeTitle(fallbackName, {});
+                title = t;
+                if (artist.isEmpty()) {
+                    artist = a;
                 }
-                QString previewCoverUrl;
-                m_probedEmbeddedCover = std::move(coverJpeg);
-                if (!m_probedEmbeddedCover.isEmpty() && !m_store.tmpDir().isEmpty() &&
-                    ensureDirectory(m_store.tmpDir(), 0700)) {
-                    m_stagedPreviewCover = m_store.tmpDir() + QStringLiteral("/preview-") +
-                                           QUuid::createUuid().toString(QUuid::Id128).first(8) + QStringLiteral(".jpg");
-                    if (writeFileAtomic(m_stagedPreviewCover, m_probedEmbeddedCover, 0600, Durability::Atomic)) {
-                        previewCoverUrl = QUrl::fromLocalFile(m_stagedPreviewCover).toString();
-                    }
-                }
-                QString title = probed->title;
-                QString artist = probed->artist;
-                if (title.isEmpty()) {
-                    const auto [a, t] = YtDlpTool::splitYouTubeTitle(fallbackName, {});
-                    title = t;
-                    if (artist.isEmpty()) {
-                        artist = a;
-                    }
-                }
-                m_probedSourceTitle = fallbackName;
-                m_preview = QVariantMap{
-                    {QStringLiteral("ready"), true},
-                    {QStringLiteral("origin"), QStringLiteral("file")},
-                    {QStringLiteral("url"), QString()},
-                    {QStringLiteral("localPath"), path},
-                    {QStringLiteral("title"), title},
-                    {QStringLiteral("artist"), artist},
-                    {QStringLiteral("album"), probed->album},
-                    {QStringLiteral("durationMs"), static_cast<qint64>(probed->durationMs)},
-                    {QStringLiteral("codec"), probed->codec},
-                    {QStringLiteral("bitrateKbps"), probed->bitrateKbps},
-                    {QStringLiteral("thumbnailUrl"), QString()},
-                    {QStringLiteral("coverPreviewUrl"), previewCoverUrl},
-                    {QStringLiteral("sourceTitle"), fallbackName},
-                };
-                Q_EMIT stateChanged();
-            },
-            Qt::QueuedConnection);
+            }
+            m_probedSourceTitle = fallbackName;
+            m_preview = QVariantMap{
+                {QStringLiteral("ready"), true},
+                {QStringLiteral("origin"), QStringLiteral("file")},
+                {QStringLiteral("url"), QString()},
+                {QStringLiteral("localPath"), path},
+                {QStringLiteral("title"), title},
+                {QStringLiteral("artist"), artist},
+                {QStringLiteral("album"), probed->album},
+                {QStringLiteral("durationMs"), static_cast<qint64>(probed->durationMs)},
+                {QStringLiteral("codec"), probed->codec},
+                {QStringLiteral("bitrateKbps"), probed->bitrateKbps},
+                {QStringLiteral("thumbnailUrl"), QString()},
+                {QStringLiteral("coverPreviewUrl"), previewCoverUrl},
+                {QStringLiteral("sourceTitle"), fallbackName},
+            };
+            Q_EMIT stateChanged();
+        });
     });
 }
 
@@ -482,6 +489,7 @@ void LocalTracksController::commitYouTube(qint64 targetTrackId, const QString& u
             }
             m_phaseText = tr("Fetching cover art…");
             m_progress = 0.82;
+            m_stagedAudioFile = *downloaded;
             Q_EMIT stateChanged();
 
             net::Request req;
@@ -494,9 +502,12 @@ void LocalTracksController::commitYouTube(qint64 targetTrackId, const QString& u
                     QFile::remove(audioPath);
                     return;
                 }
+                if (m_stagedAudioFile == audioPath) {
+                    m_stagedAudioFile.clear();
+                }
                 QByteArray coverBytes;
                 if (resp && resp->successful() && !resp->body.isEmpty()) {
-                    coverBytes = normalizeCoverImage(resp->body);
+                    coverBytes = resp->body;
                 }
                 finalizeImport(targetTrackId, audioPath, true, QStringLiteral("youtube"), urlStr, sourceTitle, title,
                                artist, album, coverBytes, stagedCoverPath);
@@ -536,119 +547,136 @@ void LocalTracksController::finalizeImport(qint64 targetTrackId, const QString& 
     const std::uint64_t serial = m_opSerial;
     const std::stop_token stop = m_stop.get_token();
     const QString filesDir = m_store.filesDir();
-
-    QByteArray customCoverJpeg = coverBytes;
-    if (!stagedCoverPath.isEmpty()) {
-        if (const Result<QByteArray> raw = readWholeFile(toLocalPath(stagedCoverPath)); raw) {
-            if (const QByteArray norm = normalizeCoverImage(*raw); !norm.isEmpty()) {
-                customCoverJpeg = norm;
-            }
-        }
+    const QString coversDir = m_store.coversDir();
+    const api::Id id = targetTrackId != 0 ? targetTrackId : m_store.allocateLocalId();
+    QString existingCover;
+    if (const std::optional<api::LocalSource> existing = m_store.find(id)) {
+        existingCover = existing->coverFile;
     }
+    const QString coverLocalPath = stagedCoverPath.isEmpty() ? QString() : toLocalPath(stagedCoverPath);
 
-    QThreadPool::globalInstance()->start([this, serial, targetTrackId, stagedAudioPath, moveAudio, origin, sourceUrl,
-                                          sourceTitle, title, artist, album,
-                                          customCoverJpeg = std::move(customCoverJpeg), filesDir, stop] {
+    m_pool.start([this, serial, id, targetTrackId, stagedAudioPath, moveAudio, origin, sourceUrl, sourceTitle, title,
+                  artist, album, coverBytes, coverLocalPath, existingCover, filesDir, coversDir, stop] {
         Result<media::ProbedAudio> probed = media::probeAudioFile(stagedAudioPath, true, stop);
         if (!probed) {
             if (moveAudio) {
                 QFile::remove(stagedAudioPath);
             }
-            QMetaObject::invokeMethod(
-                this,
-                [this, serial, msg = QString::fromStdString(probed.error().describe())] {
-                    if (serial == m_opSerial) {
-                        failOperation(msg);
-                    }
-                },
-                Qt::QueuedConnection);
+            handoff::post(this, [this, serial, msg = QString::fromStdString(probed.error().describe())] {
+                if (serial == m_opSerial) {
+                    failOperation(msg);
+                }
+            });
             return;
         }
-        QByteArray finalCover = customCoverJpeg;
+
+        if (const auto created = ensureDirectory(filesDir, 0700); !created) {
+            if (moveAudio) {
+                QFile::remove(stagedAudioPath);
+            }
+            handoff::post(this, [this, serial] {
+                if (serial == m_opSerial) {
+                    failOperation(tr("Could not create the local tracks folder."));
+                }
+            });
+            return;
+        }
+
+        const QString ext = safeExtension(stagedAudioPath, probed->codec);
+        const QString prefix =
+            id < 0 ? QStringLiteral("local-") + QString::number(-id) : QStringLiteral("sc-") + QString::number(id);
+        const QString audioFileName = prefix + u'-' + QUuid::createUuid().toString(QUuid::Id128).first(8) + u'.' + ext;
+        const QString destPath = filesDir + u'/' + audioFileName;
+
+        bool stored = false;
+        if (moveAudio) {
+            stored = QFile::rename(stagedAudioPath, destPath);
+            if (!stored) {
+                stored = QFile::copy(stagedAudioPath, destPath);
+                QFile::remove(stagedAudioPath);
+            }
+        } else {
+            stored = QFile::copy(stagedAudioPath, destPath);
+        }
+        if (!stored) {
+            handoff::post(this, [this, serial] {
+                if (serial == m_opSerial) {
+                    failOperation(tr("Could not save the audio file."));
+                }
+            });
+            return;
+        }
+
+        QByteArray finalCover;
+        if (!coverLocalPath.isEmpty()) {
+            if (const Result<QByteArray> raw = readWholeFile(coverLocalPath); raw) {
+                finalCover = normalizeCoverImage(*raw);
+            }
+        }
+        if (finalCover.isEmpty() && !coverBytes.isEmpty()) {
+            finalCover = normalizeCoverImage(coverBytes);
+        }
         if (finalCover.isEmpty() && targetTrackId <= 0 && !probed->cover.isEmpty()) {
             finalCover = normalizeCoverImage(probed->cover);
         }
-        QMetaObject::invokeMethod(
-            this,
-            [this, serial, targetTrackId, stagedAudioPath, moveAudio, origin, sourceUrl, sourceTitle, title, artist,
-             album, probed = std::move(*probed), finalCover = std::move(finalCover), filesDir] mutable {
-                if (serial != m_opSerial) {
-                    if (moveAudio) {
-                        QFile::remove(stagedAudioPath);
-                    }
-                    return;
-                }
-                if (const auto created = ensureDirectory(filesDir, 0700); !created) {
-                    if (moveAudio) {
-                        QFile::remove(stagedAudioPath);
-                    }
-                    failOperation(tr("Could not create the local tracks folder."));
-                    return;
-                }
-                const api::Id id = targetTrackId != 0 ? targetTrackId : m_store.allocateLocalId();
-                const QString ext = safeExtension(stagedAudioPath, probed.codec);
-                const QString prefix = id < 0 ? QStringLiteral("local-") + QString::number(-id)
-                                              : QStringLiteral("sc-") + QString::number(id);
-                const QString audioFileName =
-                    prefix + u'-' + QUuid::createUuid().toString(QUuid::Id128).first(8) + u'.' + ext;
-                const QString destPath = filesDir + u'/' + audioFileName;
 
-                bool stored = false;
-                if (moveAudio) {
-                    stored = QFile::rename(stagedAudioPath, destPath);
-                    if (!stored) {
-                        stored = QFile::copy(stagedAudioPath, destPath);
-                        QFile::remove(stagedAudioPath);
-                    }
-                } else {
-                    stored = QFile::copy(stagedAudioPath, destPath);
-                }
-                if (!stored) {
-                    failOperation(tr("Could not save the audio file."));
-                    return;
-                }
+        QString newCoverFile;
+        if (!finalCover.isEmpty() && !coversDir.isEmpty() && ensureDirectory(coversDir, 0700)) {
+            const QString candidate =
+                prefix + u'-' + QUuid::createUuid().toString(QUuid::Id128).first(8) + QStringLiteral(".jpg");
+            if (writeFileAtomic(coversDir + u'/' + candidate, finalCover, 0600, Durability::Synced)) {
+                newCoverFile = candidate;
+            }
+        }
+        const qint64 fileBytes = QFileInfo(destPath).size();
 
-                QString coverFileName;
-                if (!finalCover.isEmpty()) {
-                    coverFileName = saveCoverBytes(finalCover, id);
-                } else if (const std::optional<api::LocalSource> existing = m_store.find(id)) {
-                    coverFileName = existing->coverFile;
+        handoff::post(this, [this, serial, id, destPath, audioFileName, newCoverFile, existingCover, coversDir, origin,
+                             sourceUrl, sourceTitle, title, artist, album, fileBytes,
+                             probed = std::move(*probed)] mutable {
+            if (serial != m_opSerial) {
+                QFile::remove(destPath);
+                if (!newCoverFile.isEmpty() && !coversDir.isEmpty()) {
+                    QFile::remove(coversDir + u'/' + newCoverFile);
                 }
+                return;
+            }
 
-                api::LocalSource rec;
-                rec.trackId = id;
-                rec.audioFile = audioFileName;
-                rec.coverFile = std::move(coverFileName);
-                rec.title = !title.trimmed().isEmpty() ? title.trimmed()
-                                                       : (!probed.title.isEmpty() ? probed.title : sourceTitle);
-                rec.artist = !artist.trimmed().isEmpty() ? artist.trimmed() : probed.artist;
-                rec.album = !album.trimmed().isEmpty() ? album.trimmed() : probed.album;
-                rec.durationMs = probed.durationMs;
-                rec.fileBytes = QFileInfo(destPath).size();
-                rec.codec = probed.codec;
-                rec.bitrateKbps = probed.bitrateKbps;
-                rec.origin = origin;
-                rec.sourceUrl = sourceUrl;
-                rec.sourceTitle = sourceTitle;
-                rec.addedAt = QDateTime::currentDateTimeUtc();
-                rec.waveform = std::move(probed.waveform);
+            api::LocalSource rec;
+            rec.trackId = id;
+            rec.audioFile = audioFileName;
+            rec.coverFile = !newCoverFile.isEmpty() ? newCoverFile : existingCover;
+            rec.title =
+                !title.trimmed().isEmpty() ? title.trimmed() : (!probed.title.isEmpty() ? probed.title : sourceTitle);
+            rec.artist = !artist.trimmed().isEmpty() ? artist.trimmed() : probed.artist;
+            rec.album = !album.trimmed().isEmpty() ? album.trimmed() : probed.album;
+            rec.durationMs = probed.durationMs;
+            rec.fileBytes = fileBytes;
+            rec.codec = probed.codec;
+            rec.bitrateKbps = probed.bitrateKbps;
+            rec.origin = origin;
+            rec.sourceUrl = sourceUrl;
+            rec.sourceTitle = sourceTitle;
+            rec.addedAt = QDateTime::currentDateTimeUtc();
+            rec.waveform = std::move(probed.waveform);
 
-                if (const auto savedOk = m_store.upsert(std::move(rec)); !savedOk) {
-                    QFile::remove(destPath);
-                    failOperation(tr("Could not save the local tracks index."));
-                    return;
+            if (const auto savedOk = m_store.upsert(std::move(rec)); !savedOk) {
+                QFile::remove(destPath);
+                if (!newCoverFile.isEmpty() && !coversDir.isEmpty()) {
+                    QFile::remove(coversDir + u'/' + newCoverFile);
                 }
+                failOperation(tr("Could not save the local tracks index."));
+                return;
+            }
 
-                m_busy = false;
-                m_progress = 1.0;
-                m_phaseText.clear();
-                cleanupStaged();
-                Q_EMIT stateChanged();
-                Q_EMIT saved(id);
-                Q_EMIT notice(QStringLiteral("success"),
-                              id > 0 ? tr("Alternative audio source saved.") : tr("Track added to Custom."));
-            },
-            Qt::QueuedConnection);
+            m_busy = false;
+            m_progress = 1.0;
+            m_phaseText.clear();
+            cleanupStaged();
+            Q_EMIT stateChanged();
+            Q_EMIT saved(id);
+            Q_EMIT notice(QStringLiteral("success"),
+                          id > 0 ? tr("Alternative audio source saved.") : tr("Track added to Custom."));
+        });
     });
 }
 

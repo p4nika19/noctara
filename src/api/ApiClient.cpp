@@ -134,7 +134,9 @@ void ApiClient::admit(ApiRequest request, const std::shared_ptr<Subscriber>& sub
     QByteArray key;
     if (request.method == net::Method::Get) {
         key = request.url.toEncoded() + ' ' + Session::digest(token) + ' ' +
-              QByteArray::number(static_cast<int>(request.cache));
+              QByteArray::number(static_cast<int>(request.cache)) + ' ' +
+              QByteArray::number(static_cast<int>(request.auth)) + ' ' + (request.clientId ? "1" : "0") +
+              (request.candidateToken.isEmpty() ? "0" : "1");
         if (const auto existing = m_flights.value(key)) {
             existing->subscribers.push_back(subscriber);
             return;

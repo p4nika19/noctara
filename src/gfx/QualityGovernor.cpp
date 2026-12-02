@@ -50,6 +50,9 @@ QualityGovernor::Verdict QualityGovernor::judge(const FrameWindowStats& stats) c
         }
         return load < m_config.gpuHeadroom ? Verdict::Healthy : Verdict::Neutral;
     }
+    if (stats.intervalP90Ms <= 0.0) {
+        return Verdict::Unknown;
+    }
     const double intervals = stats.intervalP90Ms / stats.budgetMs;
     if (intervals > m_config.intervalOverload) {
         return Verdict::Overloaded;

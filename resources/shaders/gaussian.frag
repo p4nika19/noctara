@@ -19,12 +19,18 @@ void main()
 {
     float s = max(sigma, 0.5);
     float spacing = max(1.0, 3.0 * s / float(kTaps));
+    float invTwoSigma2 = -0.5 / (s * s);
+    vec2 stepDir = direction * spacing;
+    int taps = min(kTaps, int(ceil(4.0 * s / spacing)));
     vec4 sum = texture(source, qt_TexCoord0);
     float total = 1.0;
     for (int i = 1; i <= kTaps; ++i) {
+        if (i > taps) {
+            break;
+        }
         float x = float(i) * spacing;
-        float w = exp(-0.5 * x * x / (s * s));
-        vec2 d = direction * x;
+        float w = exp(x * x * invTwoSigma2);
+        vec2 d = stepDir * float(i);
         sum += (texture(source, qt_TexCoord0 + d) + texture(source, qt_TexCoord0 - d)) * w;
         total += 2.0 * w;
     }

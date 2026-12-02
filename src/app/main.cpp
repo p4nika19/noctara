@@ -386,7 +386,7 @@ int main(int argc, char** argv)
     i18n::Formatter formatter(store, languages);
     const theme::FontFamilies fonts = theme::FontLoader::loadBundled();
     theme::Theme theme(store, fonts);
-    theme.setBlurAvailable(decision.hardware);
+    theme.setBlurAvailable(decision.hardware, decision.liquidGlassAllowed);
     QGuiApplication::setFont(theme.font().body);
 
     // User themes (<config>/themes/*.toml): data only, hot-reloaded; the selected one overrides tokens.

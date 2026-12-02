@@ -29,6 +29,6 @@ void main()
     float d = roundedBoxDistance(p - (box.xy + halfSize), halfSize, r);
     // Smooth, Gaussian-like falloff across the blur extent (tanh approximates erf).
     float s = max(softness, 0.5) * 0.5;
-    float a = 0.5 - 0.5 * tanh(d / s);
+    float a = 0.5 - 0.5 * tanh(clamp(d / s, -10.0, 10.0));
     fragColor = color * (a * qt_Opacity);
 }

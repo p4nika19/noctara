@@ -97,13 +97,14 @@ let player = null;     // the hidden BrowserWindow
 let pageReady = false;
 const pending = [];    // page commands that arrived before the page could take them
 let proxyCredentials = null;
+const triedProxyAuth = new Set();  // prevents infinite 407 loops on bad proxy credentials
 let drmSession = null;
 let resolveConfigured;
 // Resolves once the first "configure" has been applied.
 const configured = new Promise((resolve) => { resolveConfigured = resolve; });
 
 function toPage(message) {
-  if (pageReady && player) {
+  if (pageReady && player && !player.isDestroyed()) {
     player.webContents.send('noctara:command', message);
   } else {
     pending.push(message);
@@ -126,6 +127,7 @@ async function applyNetwork(config) {
   await Promise.all([drmSession.setProxy(proxyConfig), session.defaultSession.setProxy(proxyConfig)]);
   proxyCredentials = proxy.username || proxy.password
     ? { username: proxy.username || '', password: proxy.password || '' } : null;
+  triedProxyAuth.clear();
   await Promise.all([drmSession.closeAllConnections(), session.defaultSession.closeAllConnections()]);
 
   const dns = config.dns || {};
@@ -171,8 +173,17 @@ app.on('login', (event, _webContents, _details, authInfo, callback) => {
   if (!authInfo || !authInfo.isProxy) return;
   event.preventDefault();
   configured.then(() => {
-    if (proxyCredentials) callback(proxyCredentials.username, proxyCredentials.password);
-    else callback();
+    if (!proxyCredentials) {
+      callback();
+      return;
+    }
+    const key = `${authInfo.host || ''}:${authInfo.port || 0}|${authInfo.realm || ''}|${proxyCredentials.username}`;
+    if (triedProxyAuth.has(key)) {
+      callback();  // already tried these credentials and the proxy rejected them
+      return;
+    }
+    triedProxyAuth.add(key);
+    callback(proxyCredentials.username, proxyCredentials.password);
   });
 });
 
@@ -206,7 +217,13 @@ app.whenReady().then(async () => {
   // In-memory partition (no "persist:" prefix): no HTTP cache, cookies or storage on disk.
   drmSession = session.fromPartition('noctara-drm', { cache: false });
   drmSession.webRequest.onBeforeRequest((details, callback) => {
-    const url = new URL(details.url);
+    let url;
+    try {
+      url = new URL(details.url);
+    } catch {
+      callback({ cancel: true });
+      return;
+    }
     // Local: the helper's own page (file), Media Source buffers (blob), key data in playlists (data).
     const local = url.protocol === 'file:' || url.protocol === 'blob:' || url.protocol === 'data:';
     const allowed = local || (url.protocol === 'https:' && ALLOWED_HOSTS.some((host) => host.test(url.hostname)));
@@ -275,10 +292,11 @@ app.whenReady().then(async () => {
     app.exit(1);
   });
   ipcMain.on('noctara:event', (event, message) => {
-    if (event.sender === player.webContents) send(message);
+    if (player && !player.isDestroyed() && event.sender === player.webContents) send(message);
   });
   ipcMain.once('noctara:page-ready', () => {
     pageReady = true;
+    if (!player || player.isDestroyed()) return;
     for (const message of pending.splice(0)) player.webContents.send('noctara:command', message);
   });
   await player.loadFile(path.join(__dirname, 'player.html'));

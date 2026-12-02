@@ -168,6 +168,17 @@ TEST_SUITE("api.parse")
         track = parse::track(R"({"kind":"track","id":1,"duration":9223372036854775808})");
         REQUIRE(track);
         CHECK(track->durationMs == 0);
+
+        const Result<Track> literal = parse::track(QByteArrayLiteral(R"({"kind":"track","id":77,"title":"RO"})"));
+        REQUIRE(literal);
+        CHECK(literal->id == 77);
+        CHECK(literal->title == u"RO");
+        const Result<Waveform> wave = parse::waveform(R"({"height":100,"samples":[-50,0,50,100]})");
+        REQUIRE(wave);
+        REQUIRE(wave->samples.size() == 4);
+        CHECK(static_cast<double>(wave->samples[0]) == doctest::Approx(0.0));
+        CHECK(static_cast<double>(wave->samples[2]) == doctest::Approx(0.5));
+        CHECK(static_cast<double>(wave->samples[3]) == doctest::Approx(1.0));
     }
 
     TEST_CASE("encrypted and snipped transcodings")

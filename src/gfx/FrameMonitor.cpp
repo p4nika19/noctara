@@ -140,9 +140,10 @@ void FrameMonitor::onRendered()
 void FrameMonitor::onSwapped()
 {
     const Clock::time_point now = Clock::now();
-    const bool opening = !m_windowOpen.exchange(true);
+    bool opening = false;
     {
         const std::scoped_lock lock(m_mutex);
+        opening = !std::exchange(m_windowOpen, true);
         if (opening) {
             m_windowStart = now;  // the window starts with the first frame after a pause
         }
@@ -186,21 +187,30 @@ void FrameMonitor::summarise()
     std::vector<double> intervals;
     int frames = 0;
     double elapsed = 0.0;
+    const Clock::time_point now = Clock::now();
     {
         const std::scoped_lock lock(m_mutex);
         gpu.swap(m_gpuMs);
         intervals.swap(m_intervalsMs);
         frames = std::exchange(m_frames, 0);
-        const Clock::time_point now = Clock::now();
         elapsed = std::chrono::duration<double>(now - m_windowStart).count();
         m_windowStart = now;
+        if (frames == 0) {
+            m_windowOpen = false;  // idle: the next frame re-arms the timer
+        }
     }
 
     double refresh = 60.0;
     if (m_window != nullptr && m_window->screen() != nullptr && m_window->screen()->refreshRate() > 1.0) {
         refresh = m_window->screen()->refreshRate();
     }
-    const int cap = m_frameCapFps.load(std::memory_order_relaxed);
+    Clock::time_point lastInput;
+    {
+        const std::scoped_lock lock(m_inputMutex);
+        lastInput = m_lastInput;
+    }
+    const int cap = FramePacer::capFor(m_frameCapFps.load(std::memory_order_relaxed),
+                                       m_interactiveCapFps.load(std::memory_order_relaxed), now - lastInput);
     const double rate = cap > 0 ? std::min(refresh, static_cast<double>(cap)) : refresh;
 
     FrameWindowStats stats;
@@ -213,7 +223,6 @@ void FrameMonitor::summarise()
     Q_EMIT measured(stats, elapsed > 0.0 ? frames / elapsed : 0.0);
 
     if (frames == 0) {
-        m_windowOpen.store(false);  // idle: the next frame re-arms the timer
         return;
     }
     QTimer::singleShot(kWindow, this, &FrameMonitor::summarise);

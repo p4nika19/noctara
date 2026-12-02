@@ -48,7 +48,8 @@ void DnsCache::storeMissing(const QString& host, std::optional<std::chrono::seco
 
 void DnsCache::insert(const QString& host, Entry entry, Clock::time_point now)
 {
-    if (std::cmp_greater_equal(m_entries.size(), m_capacity)) {
+    const QString key = host.toLower();
+    if (!m_entries.contains(key) && std::cmp_greater_equal(m_entries.size(), m_capacity)) {
         // Drop expired entries first; if the cache is still full, the one that expires soonest.
         m_entries.removeIf([now](const auto& item) { return item.value().expires <= now; });
         if (std::cmp_greater_equal(m_entries.size(), m_capacity)) {
@@ -56,7 +57,7 @@ void DnsCache::insert(const QString& host, Entry entry, Clock::time_point now)
             m_entries.erase(victim);
         }
     }
-    m_entries.insert(host.toLower(), std::move(entry));
+    m_entries.insert(key, std::move(entry));
 }
 
 }  // namespace noctara::net

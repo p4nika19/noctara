@@ -45,8 +45,8 @@ public:
     // remembered (<root>/account), so the next start can show its lists before SoundCloud has confirmed who is
     // signed in.
     void setAccount(Id account);
-    [[nodiscard]] Id account() const noexcept { return m_account.load(); }
-    [[nodiscard]] Id lastAccount() const noexcept { return m_lastAccount.load(); }
+    [[nodiscard]] Id account() const noexcept;
+    [[nodiscard]] Id lastAccount() const noexcept;
 
     // Answers on `context`'s thread with nothing when there is no usable snapshot (none, unreadable, another
     // account, or the store is disabled).
@@ -67,8 +67,6 @@ private:
     [[nodiscard]] QString pathFor(Id account, const QString& key) const;
 
     QString m_root;
-    std::atomic<Id> m_account{0};
-    std::atomic<Id> m_lastAccount{0};
     std::shared_ptr<Shared> m_shared;
 };
 

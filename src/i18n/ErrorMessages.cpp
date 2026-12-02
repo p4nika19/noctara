@@ -134,12 +134,11 @@ QString configIssueMessage(const settings::ConfigIssue& issue)
     if (issue.line > 0 && !issue.key.isEmpty()) {
         //: %1 = explanation, %2 = setting key, %3 = file name, %4 = line number
         return QCoreApplication::translate("Errors", "%1 (%2 in %3, line %4)")
-            .arg(base, issue.key, file)
-            .arg(issue.line);
+            .arg(base, issue.key, file, QString::number(issue.line));
     }
     if (issue.line > 0) {
         //: %1 = explanation, %2 = file name, %3 = line number
-        return QCoreApplication::translate("Errors", "%1 (%2, line %3)").arg(base, file).arg(issue.line);
+        return QCoreApplication::translate("Errors", "%1 (%2, line %3)").arg(base, file, QString::number(issue.line));
     }
     if (!issue.key.isEmpty()) {
         //: %1 = explanation, %2 = setting key or option

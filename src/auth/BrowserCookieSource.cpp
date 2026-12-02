@@ -7,6 +7,7 @@
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
+#include <QDBusPendingCall>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -19,10 +20,12 @@
 #include <QProcessEnvironment>
 #include <QSet>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <libsecret/secret.h>
 #include <limits>
 #include <memory>
@@ -33,6 +36,32 @@
 #include <utility>
 
 namespace noctara::auth {
+
+struct BrowserCookieSource::CancelState {
+    std::atomic<bool> cancelled{false};
+    GCancellable* cancellable = g_cancellable_new();
+
+    CancelState() = default;
+    ~CancelState()
+    {
+        if (cancellable != nullptr) {
+            g_object_unref(cancellable);
+        }
+    }
+    CancelState(const CancelState&) = delete;
+    CancelState& operator=(const CancelState&) = delete;
+    CancelState(CancelState&&) = delete;
+    CancelState& operator=(CancelState&&) = delete;
+
+    void cancel() noexcept
+    {
+        cancelled.store(true, std::memory_order_release);
+        if (cancellable != nullptr) {
+            g_cancellable_cancel(cancellable);
+        }
+    }
+    [[nodiscard]] bool isCancelled() const noexcept { return cancelled.load(std::memory_order_acquire); }
+};
 
 namespace {
 
@@ -311,13 +340,13 @@ void clearError(GError*& error) noexcept
     }
 }
 
-Result<std::optional<QByteArray>> loadItemSecret(SecretService* service, SecretItem* item)
+Result<std::optional<QByteArray>> loadItemSecret(SecretService* service, SecretItem* item, GCancellable* cancellable)
 {
     GError* error = nullptr;
     if (secret_item_get_locked(item) != FALSE) {
         // Shows the desktop's own unlock prompt; the user has just asked for this import.
         GList* objects = g_list_append(nullptr, item);
-        const gint unlocked = secret_service_unlock_sync(service, objects, nullptr, nullptr, &error);
+        const gint unlocked = secret_service_unlock_sync(service, objects, cancellable, nullptr, &error);
         g_list_free(objects);
         clearError(error);
         if (unlocked < 1) {
@@ -325,7 +354,7 @@ Result<std::optional<QByteArray>> loadItemSecret(SecretService* service, SecretI
                         "The keyring holding the browser's Safe Storage password is locked");
         }
     }
-    if (secret_item_load_secret_sync(item, nullptr, &error) == FALSE) {
+    if (secret_item_load_secret_sync(item, cancellable, &error) == FALSE) {
         clearError(error);
         return fail(ErrorCode::PermissionDenied, "Could not read the browser's Safe Storage password from the keyring");
     }
@@ -346,17 +375,20 @@ Result<std::optional<QByteArray>> loadItemSecret(SecretService* service, SecretI
 // Chromium stores the password with a schema whose name and attributes differ between browsers and versions, but
 // always labels it "<name> Safe Storage" (the label yt-dlp and browser_cookie3 match too). libsecret cannot look
 // an item up by label, so the default collection is scanned.
-Result<std::optional<QByteArray>> secretServicePassword(const QString& keyringName)
+Result<std::optional<QByteArray>> secretServicePassword(const QString& keyringName, GCancellable* cancellable)
 {
+    if (cancellable != nullptr && g_cancellable_is_cancelled(cancellable) != FALSE) {
+        return fail(ErrorCode::Cancelled, "Browser cookie import cancelled");
+    }
     const QByteArray label = (keyringName + QStringLiteral(" Safe Storage")).toUtf8();
     GError* error = nullptr;
-    const GObjectPtr<SecretService> service(secret_service_get_sync(SECRET_SERVICE_OPEN_SESSION, nullptr, &error));
+    const GObjectPtr<SecretService> service(secret_service_get_sync(SECRET_SERVICE_OPEN_SESSION, cancellable, &error));
     clearError(error);
     if (!service) {
         return std::nullopt;  // no Secret Service on this desktop
     }
     const GObjectPtr<SecretCollection> collection(secret_collection_for_alias_sync(
-        service.get(), SECRET_COLLECTION_DEFAULT, SECRET_COLLECTION_LOAD_ITEMS, nullptr, &error));
+        service.get(), SECRET_COLLECTION_DEFAULT, SECRET_COLLECTION_LOAD_ITEMS, cancellable, &error));
     clearError(error);
     if (!collection) {
         return std::nullopt;
@@ -365,14 +397,14 @@ Result<std::optional<QByteArray>> secretServicePassword(const QString& keyringNa
         // A locked collection hides its item labels (gnome-keyring keeps them encrypted, KeePassXC lists no items),
         // so unlock it first with the desktop's own prompt; the user has just asked for this import.
         GList* objects = g_list_append(nullptr, collection.get());
-        const gint unlocked = secret_service_unlock_sync(service.get(), objects, nullptr, nullptr, &error);
+        const gint unlocked = secret_service_unlock_sync(service.get(), objects, cancellable, nullptr, &error);
         g_list_free(objects);
         clearError(error);
         if (unlocked < 1) {
             return fail(ErrorCode::PermissionDenied,
                         "The keyring holding the browser's Safe Storage password is locked");
         }
-        if (secret_collection_load_items_sync(collection.get(), nullptr, &error) == FALSE) {
+        if (secret_collection_load_items_sync(collection.get(), cancellable, &error) == FALSE) {
             clearError(error);
             return fail(ErrorCode::PermissionDenied, "Could not list the items of the unlocked keyring");
         }
@@ -388,7 +420,7 @@ Result<std::optional<QByteArray>> secretServicePassword(const QString& keyringNa
         g_free(itemLabel);
 #pragma clang diagnostic pop
         if (matches) {
-            password = loadItemSecret(service.get(), item);
+            password = loadItemSecret(service.get(), item, cancellable);
             break;
         }
     }
@@ -399,8 +431,12 @@ Result<std::optional<QByteArray>> secretServicePassword(const QString& keyringNa
 // KWallet's own D-Bus API (org.kde.KWallet), which Chromium uses on KDE Plasma (--password-store=kwallet5/6):
 // the entry "<name> Safe Storage" in the folder "<name> Keys" of the network wallet. Read-only: unlike Chromium,
 // a missing entry is never created.
-Result<std::optional<QByteArray>> kwalletPassword(const QString& keyringName)
+Result<std::optional<QByteArray>> kwalletPassword(const QString& keyringName,
+                                                  const BrowserCookieSource::CancelState* cancel)
 {
+    if (cancel != nullptr && cancel->isCancelled()) {
+        return fail(ErrorCode::Cancelled, "Browser cookie import cancelled");
+    }
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (!bus.isConnected() || bus.interface() == nullptr) {
         return std::nullopt;
@@ -409,6 +445,9 @@ Result<std::optional<QByteArray>> kwalletPassword(const QString& keyringName)
     const QStringList activatable = daemon->activatableServiceNames().value();
     for (const auto& [service, path] :
          {std::pair{"org.kde.kwalletd6", "/modules/kwalletd6"}, std::pair{"org.kde.kwalletd5", "/modules/kwalletd5"}}) {
+        if (cancel != nullptr && cancel->isCancelled()) {
+            return fail(ErrorCode::Cancelled, "Browser cookie import cancelled");
+        }
         const QString serviceName = QString::fromLatin1(service);
         if (!daemon->isServiceRegistered(serviceName).value() && !activatable.contains(serviceName)) {
             continue;
@@ -418,14 +457,28 @@ Result<std::optional<QByteArray>> kwalletPassword(const QString& keyringName)
             QDBusMessage message = QDBusMessage::createMethodCall(
                 serviceName, QString::fromLatin1(path), QStringLiteral("org.kde.KWallet"), QString::fromLatin1(method));
             message.setArguments(arguments);
-            const QDBusMessage reply = bus.call(message, QDBus::Block, timeout);
+            if (cancel == nullptr) {
+                const QDBusMessage reply = bus.call(message, QDBus::Block, timeout);
+                return reply.type() == QDBusMessage::ReplyMessage ? reply.arguments().value(0) : QVariant();
+            }
+            const QDBusPendingCall pending = bus.asyncCall(message, timeout);
+            while (!pending.isFinished()) {
+                if (cancel->isCancelled()) {
+                    return QVariant();
+                }
+                QThread::msleep(20);
+            }
+            const QDBusMessage reply = pending.reply();
             return reply.type() == QDBusMessage::ReplyMessage ? reply.arguments().value(0) : QVariant();
         };
         if (!call("isEnabled", {}).toBool()) {
-            return std::nullopt;
+            continue;
         }
         const QString wallet = call("networkWallet", {}).toString();
         const QVariant opened = call("open", {wallet, qlonglong{0}, application}, kWalletOpenTimeoutMs);
+        if (cancel != nullptr && cancel->isCancelled()) {
+            return fail(ErrorCode::Cancelled, "Browser cookie import cancelled");
+        }
         if (!opened.isValid() || opened.toInt() < 0) {
             return fail(ErrorCode::PermissionDenied,
                         "KWallet did not open the wallet holding the Safe Storage password");
@@ -470,6 +523,9 @@ public:
         for (const char* suffix : {"-wal", "-shm", "-journal"}) {
             const QString sidecar = source + QString::fromLatin1(suffix);
             if (QFileInfo::exists(sidecar) && !QFile::copy(sidecar, m_path + QString::fromLatin1(suffix))) {
+                if (!QFileInfo::exists(sidecar)) {
+                    continue;  // transient journal checkpointed and removed by the running browser
+                }
                 m_result = fail(ErrorCode::IoError, "Could not copy the browser cookie database journal");
                 return;
             }
@@ -767,9 +823,8 @@ template <class T, class Callback> void deliver(QFuture<T> future, QObject* cont
     future.then(context, [callback = std::move(callback)](T result) mutable { callback(std::move(result)); });
 }
 
-}  // namespace
-
-Result<std::optional<QByteArray>> chromiumSafeStoragePassword(const BrowserProfile& profile)
+Result<std::optional<QByteArray>> chromiumSafeStoragePasswordWithCancel(const BrowserProfile& profile,
+                                                                        const BrowserCookieSource::CancelState* cancel)
 {
     if (profile.keyringName.isEmpty()) {
         return std::nullopt;
@@ -777,9 +832,14 @@ Result<std::optional<QByteArray>> chromiumSafeStoragePassword(const BrowserProfi
     // Chromium picks KWallet on KDE Plasma and the Secret Service elsewhere; ask the likely store first.
     const bool kde = qEnvironmentVariable("XDG_CURRENT_DESKTOP").contains(QStringLiteral("KDE"), Qt::CaseInsensitive);
     std::optional<Error> failure;
+    GCancellable* cancellable = cancel != nullptr ? cancel->cancellable : nullptr;
     for (const bool useKWallet : {kde, !kde}) {
-        Result<std::optional<QByteArray>> password =
-            useKWallet ? kwalletPassword(profile.keyringName) : secretServicePassword(profile.keyringName);
+        if (cancel != nullptr && cancel->isCancelled()) {
+            return fail(ErrorCode::Cancelled, "Browser cookie import cancelled");
+        }
+        Result<std::optional<QByteArray>> password = useKWallet
+                                                         ? kwalletPassword(profile.keyringName, cancel)
+                                                         : secretServicePassword(profile.keyringName, cancellable);
         if (!password) {
             failure = password.error();
             continue;
@@ -794,9 +854,23 @@ Result<std::optional<QByteArray>> chromiumSafeStoragePassword(const BrowserProfi
     return std::nullopt;
 }
 
-BrowserCookieSource::BrowserCookieSource(QObject* parent)
-    : BrowserCookieSource(QDir::homePath(), chromiumSafeStoragePassword, parent)
+}  // namespace
+
+Result<std::optional<QByteArray>> chromiumSafeStoragePassword(const BrowserProfile& profile)
 {
+    return chromiumSafeStoragePasswordWithCancel(profile, nullptr);
+}
+
+BrowserCookieSource::BrowserCookieSource(QObject* parent)
+    : QObject(parent)
+    , m_homeDirectory(QDir::homePath())
+    , m_configDirectory(m_homeDirectory + QStringLiteral("/.config"))
+    , m_cancel(std::make_shared<CancelState>())
+    , m_passwords([cancel = m_cancel](const BrowserProfile& profile) {
+        return chromiumSafeStoragePasswordWithCancel(profile, cancel.get());
+    })
+{
+    m_pool.setMaxThreadCount(1);
     const QString xdgConfig = QProcessEnvironment::systemEnvironment().value(QStringLiteral("XDG_CONFIG_HOME"));
     if (!xdgConfig.isEmpty()) {
         m_configDirectory = xdgConfig;
@@ -807,6 +881,7 @@ BrowserCookieSource::BrowserCookieSource(QString homeDirectory, ChromiumPassword
     : QObject(parent)
     , m_homeDirectory(std::move(homeDirectory))
     , m_configDirectory(m_homeDirectory + QStringLiteral("/.config"))
+    , m_cancel(std::make_shared<CancelState>())
     , m_passwords(std::move(passwords))
 {
     m_pool.setMaxThreadCount(1);
@@ -814,6 +889,9 @@ BrowserCookieSource::BrowserCookieSource(QString homeDirectory, ChromiumPassword
 
 BrowserCookieSource::~BrowserCookieSource()
 {
+    if (m_cancel) {
+        m_cancel->cancel();
+    }
     m_pool.waitForDone();
 }
 

@@ -19,10 +19,21 @@ ListView {
     readonly property real rowHeight: Theme.space.rowHeight
     property int dragFrom: -1  // the row being dragged, -1 while none is
     property real dragStart: 0  // where the pointer took it, in content coordinates
+    property real dragAnchorY: 0  // where inside the row the pointer grabbed it
+    property real dragSlotY: 0  // the grabbed delegate's layout y inside contentItem
     property real pointerY: 0  // the pointer, in view coordinates
+    property string dragTitle: ""
+    property string dragSubtitle: ""
+    property string dragThumbnail: ""
+    property bool dragCurrent: false
+    property bool dragProtected: false
+    property bool dragPending: false
     readonly property real dragOffset: dragFrom < 0 ? 0 : pointerY + contentY - dragStart
     readonly property int dragTo: dragFrom < 0 ? -1
                                   : Math.max(0, Math.min(count - 1, dragFrom + Math.round(dragOffset / rowHeight)))
+    // Distance from the grabbed delegate's layout slot to the viewport so cacheBuffer keeps its MouseArea alive.
+    readonly property real dragSpan: dragFrom < 0 ? 0
+        : Math.max(0, contentY - dragSlotY, dragSlotY + rowHeight - (contentY + height))
 
     // How far a row moves aside to make room for the dragged one.
     function shiftFor(index) {
@@ -34,9 +45,17 @@ ListView {
             return rowHeight
         return 0
     }
-    function beginDrag(index, y) {
+    function beginDrag(index, y, anchorY, slotY, meta) {
         pointerY = y
+        dragAnchorY = anchorY
+        dragSlotY = slotY
         dragStart = y + contentY
+        dragTitle = meta ? meta.title : ""
+        dragSubtitle = meta ? meta.subtitle : ""
+        dragThumbnail = meta ? meta.thumbnail : ""
+        dragCurrent = meta ? meta.current : false
+        dragProtected = meta ? meta.protectedMedia : false
+        dragPending = meta ? meta.pending : false
         dragFrom = index
     }
     function moveDrag(y) {
@@ -81,11 +100,15 @@ ListView {
     boundsBehavior: Flickable.StopAtBounds
     // Dragging with the mouse moves rows; the wheel and the scroll bar scroll.
     interactive: dragFrom < 0
-    // The dragged row stays alive however far the list scrolls under it (released, it would drop the drag).
-    cacheBuffer: rowHeight * 6 + (dragFrom >= 0 ? Math.abs(dragOffset) : 0)
+    // The dragged row's MouseArea stays alive however far the list scrolls under it (released, it would drop the
+    // drag); its visual is drawn by dragProxy below so ListView culling never hides it when its original slot scrolls
+    // out of view.
+    cacheBuffer: Math.ceil(rowHeight * 6 + dragSpan)
     model: active ? Player.queue : null
     ScrollBar.vertical: ScrollBar {}
     onCountChanged: {
+        if (dragFrom >= 0)
+            endDrag(false)
         if (shownCount === 0)
             showCurrent()
         shownCount = count
@@ -93,7 +116,11 @@ ListView {
     Connections {
         target: list.model
         // After the view has rebuilt its rows.
-        function onModelReset() { Qt.callLater(list.showCurrent) }
+        function onModelReset() {
+            if (list.dragFrom >= 0)
+                list.endDrag(false)
+            Qt.callLater(list.showCurrent)
+        }
     }
 
     delegate: Item {
@@ -110,9 +137,10 @@ ListView {
         required property var artistId
         required property var trackId
 
-        width: ListView.view.width
+        width: ListView.view ? ListView.view.width : 0
         implicitHeight: list.rowHeight
-        z: dragged ? 2 : 0
+        // While dragged, dragProxy renders the lifted track above the viewport so ListView culling never hides it.
+        opacity: dragged ? 0 : 1
         Accessible.role: Accessible.ListItem
         Accessible.name: pending ? qsTr("Loading") : qsTr("%1, %2").arg(title, subtitle)
 
@@ -121,6 +149,7 @@ ListView {
         // (the queue moves in the same moment, so nothing visibly jumps).
         readonly property real targetShift: list.shiftFor(index)
         property real shift: 0
+        Component.onCompleted: shift = targetShift
         onTargetShiftChanged: {
             if (list.dragFrom < 0) {
                 shiftAnimation.stop()
@@ -141,21 +170,13 @@ ListView {
             duration: Theme.motion.fast
             easing.type: Theme.motion.easingStandard
         }
-        transform: Translate { y: row.dragged ? list.dragOffset : row.shift }
+        transform: Translate { y: row.shift }
 
         // Concentric with the cover, which sits Theme.space.sm inside the row.
         readonly property real rowRadius: Math.min(height / 2, Theme.radius.sm + Theme.space.sm)
-        Rectangle {  // the dragged row lifts off the list
-            anchors.fill: parent
-            radius: row.rowRadius
-            visible: row.dragged
-            color: Theme.colors.solidOverlay
-            border.width: Theme.space.hairline
-            border.color: Theme.colors.edge
-        }
         StateLayer {
             radius: row.rowRadius
-            hovered: area.containsMouse || row.dragged
+            hovered: area.containsMouse
             pressed: area.pressed && !row.dragged
         }
         Rectangle {
@@ -185,21 +206,35 @@ ListView {
                 if (!dragging && list.count > 1 && Math.abs(mouse.y - pressY) >= Application.styleHints.startDragDistance) {
                     dragging = true
                     moved = true
-                    list.beginDrag(row.index, mapToItem(list, mouse.x, pressY).y)
+                    list.beginDrag(row.index, mapToItem(list, mouse.x, pressY).y, pressY, row.y, {
+                        title: row.title,
+                        subtitle: row.subtitle,
+                        thumbnail: row.thumbnail,
+                        current: row.current,
+                        protectedMedia: row.protectedMedia,
+                        pending: row.pending
+                    })
                 }
-                if (dragging)
+                if (dragging) {
+                    if (list.dragFrom !== row.index) {
+                        dragging = false
+                        return
+                    }
                     list.moveDrag(y)
+                }
             }
             onReleased: {
                 if (dragging) {
                     dragging = false
-                    list.endDrag(true)
+                    if (list.dragFrom === row.index)
+                        list.endDrag(true)
                 }
             }
             onCanceled: {
                 if (dragging) {
                     dragging = false
-                    list.endDrag(false)
+                    if (list.dragFrom === row.index)
+                        list.endDrag(false)
                 }
             }
             onClicked: mouse => {
@@ -284,6 +319,82 @@ ListView {
                 text: qsTr("Remove from queue")
                 onClicked: Player.removeQueueItem(row.index)
             }
+        }
+    }
+
+    // Floating visual of the dragged row, parented to the ListView itself (outside contentItem) so Qt's ListView
+    // delegate culling never hides it once its original layout slot scrolls out of the viewport.
+    Item {
+        id: dragProxy
+        objectName: "dragProxy"
+        visible: list.dragFrom >= 0
+        z: 2
+        x: 0
+        y: Math.max(0, Math.min(Math.max(0, list.height - height), list.pointerY - list.dragAnchorY))
+        width: list.width
+        height: list.rowHeight
+
+        readonly property real rowRadius: Math.min(height / 2, Theme.radius.sm + Theme.space.sm)
+
+        Rectangle {
+            anchors.fill: parent
+            radius: dragProxy.rowRadius
+            color: Theme.colors.solidOverlay
+            border.width: Theme.space.hairline
+            border.color: Theme.colors.edge
+        }
+        StateLayer {
+            radius: dragProxy.rowRadius
+            hovered: true
+            pressed: false
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: dragProxy.rowRadius
+            visible: list.dragCurrent
+            color: Qt.rgba(Theme.colors.accent.r, Theme.colors.accent.g, Theme.colors.accent.b, 0.16)
+        }
+        CoverArt {
+            id: proxyArt
+            anchors.left: parent.left
+            anchors.leftMargin: Theme.space.sm
+            anchors.verticalCenter: parent.verticalCenter
+            width: dragProxy.height - Theme.space.sm * 2
+            height: width
+            source: dragProxy.visible ? list.dragThumbnail : ""
+        }
+        Column {
+            anchors.left: proxyArt.right
+            anchors.leftMargin: Theme.space.md
+            anchors.right: proxyGrip.left
+            anchors.rightMargin: Theme.space.sm
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Theme.space.xxs
+            Text {
+                width: parent.width
+                text: list.dragPending ? qsTr("Loading…") : list.dragTitle
+                font: list.dragCurrent ? Theme.font.bodyStrong : Theme.font.body
+                color: list.dragCurrent ? Theme.colors.accent : Theme.colors.textPrimary
+                elide: Text.ElideRight
+                textFormat: Text.PlainText
+            }
+            Text {
+                width: parent.width
+                text: list.dragProtected ? qsTr("%1 · Protected").arg(list.dragSubtitle) : list.dragSubtitle
+                font: Theme.font.caption
+                color: Theme.colors.textSecondary
+                elide: Text.ElideRight
+                textFormat: Text.PlainText
+            }
+        }
+        Icon {
+            id: proxyGrip
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.space.xs + Theme.space.controlHeightSmall + Theme.space.xxs
+            anchors.verticalCenter: parent.verticalCenter
+            name: "grip-vertical"
+            size: Theme.space.iconSizeSmall
+            color: Theme.targetColors.iconSecondary
         }
     }
 }

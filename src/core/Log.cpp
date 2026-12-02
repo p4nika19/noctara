@@ -67,17 +67,40 @@ int warningCount() noexcept
 
 QString redactUrlCredentials(QStringView url)
 {
-    const qsizetype schemeEnd = url.indexOf(u"://");
-    const qsizetype authorityStart = schemeEnd < 0 ? 0 : schemeEnd + 3;
-    qsizetype authorityEnd = url.indexOf(u'/', authorityStart);
-    if (authorityEnd < 0) {
-        authorityEnd = url.size();
+    const auto isAuthorityTerminator = [](QChar ch) noexcept {
+        return ch == u'/' || ch == u'?' || ch == u'#' || ch == u'"' || ch == u'\'' || ch == u',' || ch == u']' ||
+               ch == u')' || ch == u'>' || ch.isSpace();
+    };
+    QString out = url.toString();
+    qsizetype pos = out.indexOf(u"://");
+    if (pos < 0) {
+        qsizetype end = 0;
+        while (end < out.size() && !isAuthorityTerminator(out[end])) {
+            ++end;
+        }
+        const qsizetype at = out.lastIndexOf(u'@', end - 1);
+        if (at >= 0) {
+            out.replace(0, at, redacted());
+        }
+        return out;
     }
-    const qsizetype at = url.lastIndexOf(u'@', authorityEnd - 1);
-    if (at < authorityStart) {
-        return url.toString();
+    while (pos >= 0) {
+        const qsizetype authorityStart = pos + 3;
+        qsizetype authorityEnd = authorityStart;
+        while (authorityEnd < out.size() && !isAuthorityTerminator(out[authorityEnd])) {
+            ++authorityEnd;
+        }
+        if (authorityEnd > authorityStart) {
+            const qsizetype at = out.lastIndexOf(u'@', authorityEnd - 1);
+            if (at >= authorityStart) {
+                const QString replacement = redacted();
+                out.replace(authorityStart, at - authorityStart, replacement);
+                authorityEnd = authorityStart + replacement.size() + (authorityEnd - at);
+            }
+        }
+        pos = out.indexOf(u"://", authorityEnd);
     }
-    return url.left(authorityStart).toString() + redacted() + url.mid(at).toString();
+    return out;
 }
 
 }  // namespace noctara::log

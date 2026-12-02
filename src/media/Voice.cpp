@@ -3,6 +3,8 @@
 #include "core/Handoff.hpp"
 #include "core/Log.hpp"
 
+#include <algorithm>
+#include <limits>
 #include <vector>
 
 namespace noctara::media {
@@ -49,12 +51,16 @@ Voice::~Voice()
 
 std::int64_t Voice::toFrames(std::int64_t ms) const noexcept
 {
-    return ms * m_format.sampleRate / 1000;
+    const __int128 scaled = static_cast<__int128>(ms) * m_format.sampleRate / 1000;
+    return static_cast<std::int64_t>(std::clamp<__int128>(scaled, std::numeric_limits<std::int64_t>::min(),
+                                                          std::numeric_limits<std::int64_t>::max()));
 }
 
 std::int64_t Voice::toMs(std::int64_t frames) const noexcept
 {
-    return frames * 1000 / m_format.sampleRate;
+    const __int128 scaled = static_cast<__int128>(frames) * 1000 / m_format.sampleRate;
+    return static_cast<std::int64_t>(std::clamp<__int128>(scaled, std::numeric_limits<std::int64_t>::min(),
+                                                          std::numeric_limits<std::int64_t>::max()));
 }
 
 void Voice::seek(std::int64_t ms)

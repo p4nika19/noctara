@@ -313,7 +313,9 @@ void NativeBackend::load(const PlaybackSource& source, std::int64_t startMs, boo
 
 void NativeBackend::setNext(const std::optional<PlaybackSource>& source)
 {
-    syncAdvances();
+    if (syncAdvances()) {
+        return;  // advanced() synchronously notified the controller, which will arm the fresh next track
+    }
     if (!source) {
         dropNext();
         return;
@@ -402,10 +404,12 @@ void NativeBackend::seek(std::int64_t ms)
         return;
     }
     m_seekMs = ms;
+    // Hold the current ring BEFORE clearing the mixer's crossfade so the audio thread cannot re-arm fadeLength
+    // or promote m_next in the gap between interrupt() and seek().
+    m_current.voice->seek(ms);
     if (m_mixer) {
         m_mixer->interrupt();
     }
-    m_current.voice->seek(ms);
     if (m_next.voice) {
         // An abandoned crossfade already consumed the start of the next track: it begins again.
         const PcmRing& next = *m_next.voice->ring();

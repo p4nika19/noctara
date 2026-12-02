@@ -76,6 +76,7 @@ private:
     bool m_fetched = false;  // SoundCloud's answer arrived (a late snapshot is then ignored)
     bool m_loading = false;
     int m_error = -1;
+    int m_generation = 0;
 };
 
 // A user page: profile banner and header, bio, external links, spotlight, and tabbed collections loaded on demand.
@@ -183,6 +184,7 @@ private:
     bool m_followingLoaded = false;
     bool m_followersLoaded = false;
     int m_error = -1;
+    int m_generation = 0;
 };
 
 // A track page: its header (artwork, artist, counts, tags, description, waveform), the track itself as a one-row
@@ -279,6 +281,8 @@ private:
     bool m_playlistsLoaded = false;
     bool m_commentsLoaded = false;
     int m_error = -1;
+    int m_generation = 0;
+    int m_waveformGeneration = 0;
 };
 
 }  // namespace noctara::models

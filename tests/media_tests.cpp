@@ -1822,8 +1822,8 @@ TEST_SUITE("media.session")
                                  .positionMs = 61000,
                                  .context = QStringLiteral("Mix")};
         CHECK(SessionState::fromJson(state.toJson()) == state);
-        CHECK(SessionState::fromJson(R"({"version":1,"queue":[3,-1,"x",4],"current":9})").queue ==
-              std::vector<qint64>{3, 4});
+        CHECK(SessionState::fromJson(R"({"version":1,"queue":[3,0,"x",-1,4],"current":9})").queue ==
+              std::vector<qint64>{3, -1, 4});
         CHECK(SessionState::fromJson("{nonsense") == SessionState{});
         CHECK(SessionState::fromJson(R"({"version":1,"volume":7})").volume == doctest::Approx(1.0));
     }

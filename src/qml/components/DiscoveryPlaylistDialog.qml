@@ -14,7 +14,7 @@ Dialog {
 
     function rebuildTracks(selectAll) {
         var list = []
-        var sel = selectAll ? {} : Object.assign({}, selectedMap)
+        var sel = {}
         var count = sourceModel ? sourceModel.count : 0
         for (var i = 0; i < count; ++i) {
             var tId = sourceModel.itemIdAt(i)
@@ -25,7 +25,7 @@ Dialog {
                     artist: sourceModel.artistAt(i),
                     artwork: sourceModel.artworkAt(i)
                 })
-                if (selectAll) {
+                if (selectAll || selectedMap[tId]) {
                     sel[tId] = true
                 }
             }
@@ -235,6 +235,7 @@ Dialog {
                         font: Theme.font.caption
                         color: Theme.colors.textPrimary
                         elide: Text.ElideRight
+                        textFormat: Text.PlainText
                     }
                     Text {
                         width: parent.width
@@ -242,6 +243,7 @@ Dialog {
                         font: Theme.font.eyebrow
                         color: Theme.colors.textSecondary
                         elide: Text.ElideRight
+                        textFormat: Text.PlainText
                     }
                 }
             }

@@ -8,7 +8,7 @@ Item {
     id: root
 
     required property PlaylistDetail detail
-    readonly property string kindLabel: detail.album
+    readonly property string kindLabel: detail && detail.album
         ? (detail.setType === "ep" ? qsTr("EP") : detail.setType === "single" ? qsTr("Single")
                                                 : detail.setType === "compilation" ? qsTr("Compilation") : qsTr("Album"))
         : qsTr("Playlist")
@@ -16,7 +16,7 @@ Item {
     // The search within the playlist's tracks; another playlist in the same page starts without one.
     CollectionFilter {
         id: listFilter
-        source: root.detail.tracks
+        source: root.detail ? root.detail.tracks : null
     }
     onDetailChanged: listFilter.text = ""
 
@@ -24,10 +24,10 @@ Item {
         id: tracksView
         anchors.fill: parent
         model: listFilter.model
-        context: root.detail.title
+        context: root.detail ? root.detail.title : ""
         emptyText: listFilter.active ? qsTr("No tracks in this playlist match “%1”.").arg(listFilter.text.trim())
-                   : root.detail.errorCode >= 0 ? Format.error(root.detail.errorCode)
-                   : (root.detail.loading ? "" : qsTr("This playlist has no tracks."))
+                   : root.detail && root.detail.errorCode >= 0 ? Format.error(root.detail.errorCode)
+                   : (!root.detail || root.detail.loading ? "" : qsTr("This playlist has no tracks."))
         header: Item {
             width: ListView.view ? ListView.view.width : 0
             height: headerRow.height + Theme.space.xl
@@ -53,7 +53,7 @@ Item {
                         id: playlistCover
                         anchors.fill: parent
                         radius: Theme.radius.lg
-                        source: root.detail.artwork
+                        source: root.detail ? root.detail.artwork : ""
                     }
                 }
                 Column {
@@ -67,7 +67,7 @@ Item {
                     }
                     Text {
                         width: parent.width
-                        text: root.detail.title
+                        text: root.detail ? root.detail.title : ""
                         font: Theme.font.headline
                         color: Theme.colors.textPrimary
                         wrapMode: Text.Wrap
@@ -78,7 +78,7 @@ Item {
                     }
                     Text {
                         width: parent.width
-                        text: root.detail.owner
+                        text: root.detail ? root.detail.owner : ""
                         font: Theme.font.bodyStrong
                         color: ownerArea.containsMouse ? Theme.colors.accent : Theme.colors.textSecondary
                         elide: Text.ElideRight
@@ -88,12 +88,12 @@ Item {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: if (root.detail.ownerId > 0) Window.window.openUser(root.detail.ownerId)
+                            onClicked: if (root.detail && root.detail.ownerId > 0) Window.window.openUser(root.detail.ownerId)
                         }
                     }
                     Text {
                         width: parent.width
-                        text: Format.revision < 0 ? "" : [
+                        text: Format.revision < 0 || !root.detail ? "" : [
                             root.detail.trackCount > 0 ? qsTr("%n track(s)", "", root.detail.trackCount) : "",
                             root.detail.duration > 0 ? Format.duration(root.detail.duration) : "",
                             root.detail.likes !== undefined ? qsTr("%1 likes").arg(Format.count(root.detail.likes)) : "",
@@ -112,32 +112,32 @@ Item {
                             iconName: "play"
                             text: qsTr("Play")
                             enabled: (listFilter.model ? listFilter.model.count : 0) > 0
-                            onClicked: Player.playCollection(listFilter.model, 0, root.detail.title)
+                            onClicked: if (root.detail) Player.playCollection(listFilter.model, 0, root.detail.title)
                         }
                         IconButton {
                             iconName: "shuffle"
                             text: qsTr("Shuffle")
                             enabled: (listFilter.model ? listFilter.model.count : 0) > 0
-                            onClicked: Player.shufflePlay(listFilter.model, root.detail.title)
+                            onClicked: if (root.detail) Player.shufflePlay(listFilter.model, root.detail.title)
                         }
                         IconButton {
                             iconName: "external-link"
                             text: qsTr("Open on SoundCloud")
-                            enabled: root.detail.permalink.length > 0
-                            onClicked: App.openLink(root.detail.permalink)
+                            enabled: root.detail !== null && root.detail.permalink.length > 0
+                            onClicked: if (root.detail) App.openLink(root.detail.permalink)
                         }
                         IconButton {
                             iconName: "copy"
                             text: qsTr("Copy link")
-                            enabled: root.detail.permalink.length > 0
-                            onClicked: {
+                            enabled: root.detail !== null && root.detail.permalink.length > 0
+                            onClicked: if (root.detail) {
                                 App.copyText(root.detail.permalink)
                                 App.showToast("info", qsTr("Link copied."), "", "")
                             }
                         }
                         FilterField {
                             width: Math.min(implicitWidth, parent.width)
-                            visible: root.detail.tracks.count > 1 || listFilter.active
+                            visible: (root.detail && root.detail.tracks ? root.detail.tracks.count > 1 : false) || listFilter.active
                             filter: listFilter
                             prompt: qsTr("Search in this playlist")
                             onSummoned: tracksView.view.positionViewAtBeginning()

@@ -70,8 +70,16 @@ Item {
 
     function commit(newValue) {
         const error = SettingsUi.setValue(row.key, newValue)
-        if (error.length > 0)
+        if (error.length > 0) {
             App.showToast("warning", error, "", "")
+            return false
+        }
+        return true
+    }
+
+    ListView.onReused: {
+        if (control.item && control.item.recording !== undefined)
+            control.item.recording = false
     }
 
     Column {
@@ -136,12 +144,17 @@ Item {
                 Item {
                     width: parent.width
                     height: Math.max(labelFlow.height, valueLabel.implicitHeight)
+                    TextMetrics {
+                        id: labelMetrics
+                        font: Theme.font.bodyStrong
+                        text: row.label
+                    }
                     Flow {
                         id: labelFlow
                         width: parent.width - (valueLabel.visible ? valueLabel.implicitWidth + Theme.space.md : 0)
                         spacing: Theme.space.sm
                         Text {
-                            width: Math.min(implicitWidth, parent.width)
+                            width: Math.min(Math.ceil(labelMetrics.advanceWidth), parent.width)
                             text: row.label
                             font: Theme.font.bodyStrong
                             color: Theme.colors.textPrimary
@@ -314,13 +327,31 @@ Item {
         Row {
             spacing: Theme.space.sm
             TextField {
+                id: numField
                 implicitWidth: 140 * Theme.scale
                 monospace: true
-                text: String(row.value)
                 inputMethodHints: Qt.ImhDigitsOnly
                 validator: IntValidator { bottom: row.minimum; top: row.maximum }
                 Accessible.name: row.label
-                onEditingFinished: if (acceptableInput && Number(text) !== Number(row.value)) row.commit(Number(text))
+                function syncText() {
+                    const expected = String(row.value)
+                    if (text !== expected)
+                        text = expected
+                }
+                Component.onCompleted: syncText()
+                Connections {
+                    target: row
+                    function onValueChanged() { numField.syncText() }
+                    function onKeyChanged() { numField.syncText() }
+                }
+                onEditingFinished: {
+                    if (!acceptableInput) {
+                        syncText()
+                    } else if (Number(text) !== Number(row.value)) {
+                        if (!row.commit(Number(text)))
+                            syncText()
+                    }
+                }
             }
             // The unit (MB, s, Mbit/s): the field alone does not say what the number means.
             Text {
@@ -342,18 +373,37 @@ Item {
     Component {
         id: textControl
         TextField {
-            text: row.value
+            id: strField
             placeholderText: qsTr("Default")
             Accessible.name: row.label
-            onEditingFinished: if (text !== row.value) row.commit(text)
+            function syncText() {
+                const expected = String(row.value ?? "")
+                if (text !== expected)
+                    text = expected
+            }
+            Component.onCompleted: syncText()
+            Connections {
+                target: row
+                function onValueChanged() { strField.syncText() }
+                function onKeyChanged() { strField.syncText() }
+            }
+            onEditingFinished: {
+                if (text !== row.value && !row.commit(text))
+                    syncText()
+            }
         }
     }
     Component {
         id: shortcutControl
         ShortcutRecorder {
+            id: recorder
             value: row.value
             Accessible.name: row.label
             onPicked: sequence => row.commit(sequence)
+            Connections {
+                target: row
+                function onKeyChanged() { recorder.recording = false }
+            }
         }
     }
     Component {
@@ -370,10 +420,24 @@ Item {
     Component {
         id: listControl
         TextField {
-            text: (row.value || []).join(", ")
+            id: listField
             placeholderText: qsTr("Comma-separated values")
             Accessible.name: row.label
-            onEditingFinished: row.commit(text.split(",").map(s => s.trim()).filter(s => s.length > 0))
+            function syncText() {
+                const expected = (row.value || []).join(", ")
+                if (text !== expected)
+                    text = expected
+            }
+            Component.onCompleted: syncText()
+            Connections {
+                target: row
+                function onValueChanged() { listField.syncText() }
+                function onKeyChanged() { listField.syncText() }
+            }
+            onEditingFinished: {
+                if (!row.commit(text.split(",").map(s => s.trim()).filter(s => s.length > 0)))
+                    syncText()
+            }
         }
     }
 }

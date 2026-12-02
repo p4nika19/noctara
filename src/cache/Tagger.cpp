@@ -101,29 +101,33 @@ void setText(TagLib::ID3v2::Tag& tag, const char* id, const QString& value)
     tag.addFrame(frame.release());  // the tag takes ownership
 }
 
-void applyId3(TagLib::MPEG::File& file, const TagData& tags)
+Result<void> applyId3(TagLib::MPEG::File& file, const TagData& tags)
 {
-    TagLib::ID3v2::Tag& tag = *file.ID3v2Tag(true);
-    setText(tag, "TIT2", tags.title);
-    setText(tag, "TPE1", tags.artist);
-    setText(tag, "TALB", tags.album);
-    setText(tag, "TCON", tags.genre);
-    setText(tag, "TDRC", tags.date);
-    tag.removeFrames("WOAF");
+    TagLib::ID3v2::Tag* tag = file.ID3v2Tag(true);
+    if (tag == nullptr) {
+        return fail(ErrorCode::Unsupported, "TagLib could not create an ID3v2 tag");
+    }
+    setText(*tag, "TIT2", tags.title);
+    setText(*tag, "TPE1", tags.artist);
+    setText(*tag, "TALB", tags.album);
+    setText(*tag, "TCON", tags.genre);
+    setText(*tag, "TDRC", tags.date);
+    tag->removeFrames("WOAF");
     if (!tags.permalink.isEmpty()) {
         auto url = std::make_unique<TagLib::ID3v2::UrlLinkFrame>(TagLib::ByteVector("WOAF"));
         url->setUrl(toTag(tags.permalink.toString()));
-        tag.addFrame(url.release());
+        tag->addFrame(url.release());
     }
-    tag.removeFrames("APIC");
+    tag->removeFrames("APIC");
     if (!tags.cover.isEmpty()) {
         auto picture = std::make_unique<TagLib::ID3v2::AttachedPictureFrame>();
         picture->setTextEncoding(TagLib::String::UTF8);
         picture->setMimeType(toTag(tags.coverMime));
         picture->setType(TagLib::ID3v2::AttachedPictureFrame::FrontCover);
         picture->setPicture(toBytes(tags.cover));
-        tag.addFrame(picture.release());
+        tag->addFrame(picture.release());
     }
+    return {};
 }
 
 void setItem(TagLib::MP4::Tag& tag, const char* key, const QString& value)
@@ -135,23 +139,27 @@ void setItem(TagLib::MP4::Tag& tag, const char* key, const QString& value)
     }
 }
 
-void applyMp4(TagLib::MP4::File const& file, const TagData& tags)
+Result<void> applyMp4(TagLib::MP4::File const& file, const TagData& tags)
 {
-    TagLib::MP4::Tag& tag = *file.tag();
-    setItem(tag, "\251nam", tags.title);
-    setItem(tag, "\251ART", tags.artist);
-    setItem(tag, "\251alb", tags.album);
-    setItem(tag, "\251gen", tags.genre);
-    setItem(tag, "\251day", tags.date);
-    setItem(tag, kMp4UrlItem, tags.permalink.toString());
+    TagLib::MP4::Tag* tag = file.tag();
+    if (tag == nullptr) {
+        return fail(ErrorCode::Unsupported, "TagLib returned no MP4 tag");
+    }
+    setItem(*tag, "\251nam", tags.title);
+    setItem(*tag, "\251ART", tags.artist);
+    setItem(*tag, "\251alb", tags.album);
+    setItem(*tag, "\251gen", tags.genre);
+    setItem(*tag, "\251day", tags.date);
+    setItem(*tag, kMp4UrlItem, tags.permalink.toString());
     if (tags.cover.isEmpty()) {
-        tag.removeItem("covr");
+        tag->removeItem("covr");
     } else {
         const auto format = tags.coverMime == u"image/png" ? TagLib::MP4::CoverArt::PNG : TagLib::MP4::CoverArt::JPEG;
         TagLib::MP4::CoverArtList covers;
         covers.append(TagLib::MP4::CoverArt(format, toBytes(tags.cover)));
-        tag.setItem("covr", covers);
+        tag->setItem("covr", covers);
     }
+    return {};
 }
 
 void setField(TagLib::Ogg::XiphComment& comment, const char* key, const QString& value)
@@ -185,17 +193,29 @@ Result<void> apply(TagLib::File& file, Container container, const TagData& tags)
     bool saved = false;
     if (container == Container::Mpeg) {
         auto& mpeg = dynamic_cast<TagLib::MPEG::File&>(file);
-        applyId3(mpeg, tags);
+        if (auto applied = applyId3(mpeg, tags); !applied) {
+            return applied;
+        }
         // Only ID3v2.4: an ID3v1 or APE tag (outside the payload) would just duplicate it.
         saved = mpeg.save(TagLib::MPEG::File::ID3v2, TagLib::File::StripOthers, TagLib::ID3v2::v4);
     } else if (container == Container::Mp4) {
-        applyMp4(dynamic_cast<TagLib::MP4::File&>(file), tags);
+        if (auto applied = applyMp4(dynamic_cast<TagLib::MP4::File&>(file), tags); !applied) {
+            return applied;
+        }
         saved = file.save();
     } else if (const auto* opus = dynamic_cast<TagLib::Ogg::Opus::File*>(&file)) {
-        applyXiph(*opus->tag(), tags);
+        TagLib::Ogg::XiphComment* comment = opus->tag();
+        if (comment == nullptr) {
+            return fail(ErrorCode::Unsupported, "TagLib returned no Opus tag");
+        }
+        applyXiph(*comment, tags);
         saved = file.save();
     } else if (const auto* vorbis = dynamic_cast<TagLib::Vorbis::File*>(&file)) {
-        applyXiph(*vorbis->tag(), tags);
+        TagLib::Ogg::XiphComment* comment = vorbis->tag();
+        if (comment == nullptr) {
+            return fail(ErrorCode::Unsupported, "TagLib returned no Vorbis tag");
+        }
+        applyXiph(*comment, tags);
         saved = file.save();
     }
     if (!saved) {
@@ -235,21 +255,25 @@ TagData tagDataFor(const TrackInfo& info, const QByteArray& cover, const QString
 
 Result<void> writeTags(const QString& path, const TagData& tags, const QByteArray& expectedPayload, FileOps& ops)
 {
-    const Result<QByteArray> original = readWholeFile(path);
-    if (!original) {
-        return std::unexpected(original.error());
-    }
-    const Container container =
-        detectContainer(QByteArrayView(*original).first(std::min<qsizetype>(16, original->size())));
-    if (container == Container::Unknown) {
-        return fail(ErrorCode::Unsupported, "container cannot be tagged without remuxing");
-    }
-    const Result<QByteArray> before = payloadHash(*original);
-    if (!before) {
-        return std::unexpected(before.error());
-    }
-    if (!expectedPayload.isEmpty() && *before != expectedPayload) {
-        return fail(ErrorCode::Corrupt, "audio payload differs from the recorded hash");
+    Container container = Container::Unknown;
+    QByteArray before;
+    {
+        const Result<QByteArray> original = readWholeFile(path);
+        if (!original) {
+            return std::unexpected(original.error());
+        }
+        container = detectContainer(QByteArrayView(*original).first(std::min<qsizetype>(16, original->size())));
+        if (container == Container::Unknown) {
+            return fail(ErrorCode::Unsupported, "container cannot be tagged without remuxing");
+        }
+        const Result<QByteArray> hash = payloadHash(*original);
+        if (!hash) {
+            return std::unexpected(hash.error());
+        }
+        if (!expectedPayload.isEmpty() && *hash != expectedPayload) {
+            return fail(ErrorCode::Corrupt, "audio payload differs from the recorded hash");
+        }
+        before = *hash;
     }
 
     const QString temp = path + QStringLiteral(".tagging");
@@ -281,7 +305,7 @@ Result<void> writeTags(const QString& path, const TagData& tags, const QByteArra
         }
     }
     const Result<QByteArray> after = payloadHashOfFile(temp);
-    if (!after || *after != *before) {
+    if (!after || *after != before) {
         discard();
         return fail(ErrorCode::Corrupt, "tagging changed the audio payload");
     }
@@ -342,6 +366,9 @@ Result<TagData> readTags(const QString& path)
         }
     } else if (const auto* mp4 = dynamic_cast<TagLib::MP4::File*>(file.get())) {
         const TagLib::MP4::Tag* tag = mp4->tag();
+        if (tag == nullptr) {
+            return tags;
+        }
         const auto text = [tag](const char* key) {
             const TagLib::MP4::Item item = tag->item(key);
             return item.isValid() && !item.toStringList().isEmpty() ? fromTag(item.toStringList().front()) : QString();

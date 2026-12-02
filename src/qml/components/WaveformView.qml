@@ -40,7 +40,7 @@ Item {
         anchors.fill: parent
         samples: root.samples
         progress: root.shownProgress
-        hoverProgress: area.containsMouse && !area.pressed ? area.mouseX / width : -1
+        hoverProgress: area.containsMouse && !area.pressed && width > 0 ? area.mouseX / width : -1
         storedRanges: root.storedRanges
         playedColor: root.tones.waveformPlayed
         unplayedColor: root.tones.waveformUnplayed
@@ -59,6 +59,8 @@ Item {
         cursorShape: Qt.PointingHandCursor
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         onPressed: mouse => {
+            if (width <= 0)
+                return
             if (mouse.button === Qt.RightButton) {
                 root.menuRequested(Math.max(0, Math.min(1, mouse.x / width)), Qt.point(mouse.x, mouse.y))
                 return
@@ -66,7 +68,7 @@ Item {
             fraction = Math.max(0, Math.min(1, mouse.x / width))
         }
         onPositionChanged: mouse => {
-            if (pressed)
+            if (pressed && width > 0)
                 fraction = Math.max(0, Math.min(1, mouse.x / width))
         }
         onReleased: mouse => {
@@ -89,7 +91,7 @@ Item {
         Text {
             id: hoverTime
             anchors.centerIn: parent
-            text: Format.revision >= 0
+            text: Format.revision >= 0 && root.width > 0
                   ? Format.duration((area.pressed ? area.fraction : area.mouseX / root.width) * root.duration) : ""
             font: Theme.font.numeric
             color: Theme.colors.textPrimary

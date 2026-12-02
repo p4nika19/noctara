@@ -27,8 +27,8 @@ Column {
                 Accessible.role: Accessible.RadioButton
                 Accessible.name: modelData
                 Accessible.checked: selected
-                Keys.onSpacePressed: root.picked(modelData)
-                Keys.onReturnPressed: root.picked(modelData)
+                Keys.onSpacePressed: { hex.text = modelData; root.picked(modelData) }
+                Keys.onReturnPressed: { hex.text = modelData; root.picked(modelData) }
 
                 // Selected: a dark gap then a light ring, as in the design reference.
                 Rectangle {
@@ -56,7 +56,7 @@ Column {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: root.picked(swatch.modelData)
+                    onClicked: { hex.text = swatch.modelData; root.picked(swatch.modelData) }
                 }
             }
         }
@@ -75,10 +75,23 @@ Column {
             id: hex
             implicitWidth: 150 * Theme.scale
             monospace: true
-            text: root.value
             placeholderText: qsTr("Hex color")
             validator: RegularExpressionValidator { regularExpression: /#[0-9a-fA-F]{6}/ }
-            onEditingFinished: if (acceptableInput) root.picked(text.toLowerCase())
+            function syncText() {
+                if (text !== root.value)
+                    text = root.value
+            }
+            Component.onCompleted: syncText()
+            Connections {
+                target: root
+                function onValueChanged() { hex.syncText() }
+            }
+            onEditingFinished: {
+                if (acceptableInput)
+                    root.picked(text.toLowerCase())
+                else
+                    syncText()
+            }
         }
     }
 }

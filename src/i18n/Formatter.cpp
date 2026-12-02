@@ -30,7 +30,7 @@ QString twoDigits(qint64 value)
 QString compactMantissa(const QLocale& locale, double value)
 {
     const double rounded = std::round(value * 10.0) / 10.0;
-    if (rounded >= 100.0) {
+    if (std::abs(rounded) >= 100.0) {
         return locale.toString(static_cast<qint64>(std::llround(value)));
     }
     if (std::fmod(rounded, 1.0) == 0.0) {
@@ -81,7 +81,7 @@ QString Formatter::number(qint64 value) const
 QString Formatter::count(qint64 value) const
 {
     const QLocale& locale = m_languages.locale();
-    const qint64 magnitude = std::llabs(value);
+    const quint64 magnitude = value < 0 ? static_cast<quint64>(-(value + 1)) + 1ULL : static_cast<quint64>(value);
     if (!m_settings.boolValue(settings::keys::CompactNumbers) || magnitude < 1000) {
         return locale.toString(value);
     }

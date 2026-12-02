@@ -4,43 +4,14 @@
 #include "media/Decoder.hpp"
 #include "media/StreamSource.hpp"
 
-#include <QFile>
 #include <QFileInfo>
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <memory>
 
-extern "C" {
-#include <libavcodec/avcodec.h>
-#include <libavformat/avformat.h>
-#include <libavutil/dict.h>
-}
-
 namespace noctara::media {
-
-namespace {
-
-struct FormatCloser {
-    void operator()(AVFormatContext* ctx) const noexcept
-    {
-        if (ctx != nullptr) {
-            avformat_close_input(&ctx);
-        }
-    }
-};
-
-QString dictValue(const AVDictionary* dict, const char* key)
-{
-    if (dict == nullptr) {
-        return {};
-    }
-    const AVDictionaryEntry* entry = av_dict_get(dict, key, nullptr, 0);
-    return entry != nullptr && entry->value != nullptr ? cache::sanitizeTagText(QString::fromUtf8(entry->value))
-                                                       : QString();
-}
-
-}  // namespace
 
 Result<ProbedAudio> probeAudioFile(const QString& path, bool computeWaveform, const std::stop_token& stop,
                                    int waveformBins)
@@ -50,36 +21,21 @@ Result<ProbedAudio> probeAudioFile(const QString& path, bool computeWaveform, co
     }
     installFfmpegLogging();
 
-    AVFormatContext* raw = nullptr;
-    const QByteArray encodedPath = QFile::encodeName(path);
-    if (avformat_open_input(&raw, encodedPath.constData(), nullptr, nullptr) < 0 || raw == nullptr) {
-        return fail(ErrorCode::Unsupported, "cannot open audio file");
-    }
-    const std::unique_ptr<AVFormatContext, FormatCloser> fmt(raw);
-    if (avformat_find_stream_info(fmt.get(), nullptr) < 0) {
-        return fail(ErrorCode::Unsupported, "cannot read stream info");
-    }
-    const int streamIdx = av_find_best_stream(fmt.get(), AVMEDIA_TYPE_AUDIO, -1, -1, nullptr, 0);
-    if (streamIdx < 0) {
-        return fail(ErrorCode::Unsupported, "no audio stream in file");
+    // Open once through StreamSource + Decoder (custom AVIO with io_open refused), so playlist/container formats
+    // like M3U8/DASH/ffconcat can never bypass Noctara's network/proxy/cache layers and files are not probed twice.
+    constexpr int kProbeRate = 16000;
+    StreamSource source(path, stop);
+    Result<std::unique_ptr<Decoder>> decoder = Decoder::open(source, AudioFormat{kProbeRate, 1});
+    if (!decoder) {
+        return std::unexpected(decoder.error());
     }
 
     ProbedAudio result;
-    const AVStream* stream = fmt->streams[streamIdx];
-    if (stream->codecpar != nullptr) {
-        if (const char* name = avcodec_get_name(stream->codecpar->codec_id); name != nullptr) {
-            result.codec = QString::fromLatin1(name);
-        }
-        const std::int64_t rate = stream->codecpar->bit_rate > 0 ? stream->codecpar->bit_rate : fmt->bit_rate;
-        if (rate > 0) {
-            result.bitrateKbps = static_cast<int>((rate + 500) / 1000);
-        }
-    }
-    // AV_NOPTS_VALUE is INT64_MIN, so `> 0` already excludes unset durations.
-    if (fmt->duration > 0) {
-        result.durationMs = fmt->duration / (AV_TIME_BASE / 1000);
-    } else if (stream->duration > 0 && stream->time_base.den > 0) {
-        result.durationMs = av_rescale_q(stream->duration, stream->time_base, AVRational{1, 1000});
+    const StreamMetadata& meta = (*decoder)->metadata();
+    result.codec = meta.codec;
+    result.bitrateKbps = meta.bitrateKbps;
+    if (const std::optional<std::int64_t> ms = (*decoder)->durationMs(); ms && *ms > 0) {
+        result.durationMs = *ms;
     }
 
     // Tags: TagLib first (handles ID3, MP4, Vorbis + embedded cover), with FFmpeg container metadata as fallback
@@ -92,26 +48,13 @@ Result<ProbedAudio> probeAudioFile(const QString& path, bool computeWaveform, co
         result.coverMime = tags->coverMime;
     }
     if (result.title.isEmpty()) {
-        result.title = dictValue(fmt->metadata, "title");
+        result.title = cache::sanitizeTagText(meta.title);
     }
     if (result.artist.isEmpty()) {
-        result.artist = dictValue(fmt->metadata, "artist");
+        result.artist = cache::sanitizeTagText(meta.artist);
     }
     if (result.album.isEmpty()) {
-        result.album = dictValue(fmt->metadata, "album");
-    }
-
-    // Verify decodability and compute peak waveform via our own Decoder (16 kHz mono: fast and accurate).
-    constexpr int kProbeRate = 16000;
-    StreamSource source(path, stop);
-    Result<std::unique_ptr<Decoder>> decoder = Decoder::open(source, AudioFormat{kProbeRate, 1});
-    if (!decoder) {
-        return std::unexpected(decoder.error());
-    }
-    if (result.durationMs <= 0) {
-        if (const std::optional<std::int64_t> ms = (*decoder)->durationMs(); ms && *ms > 0) {
-            result.durationMs = *ms;
-        }
+        result.album = cache::sanitizeTagText(meta.album);
     }
 
     std::vector<float> chunk;
@@ -125,9 +68,12 @@ Result<ProbedAudio> probeAudioFile(const QString& path, bool computeWaveform, co
     }
 
     const int bins = std::clamp(waveformBins, 64, 2400);
-    // Estimate samples per bin when duration is known; otherwise collect coarse chunks and resample at the end.
-    const std::int64_t estimatedFrames =
-        result.durationMs > 0 ? std::max<std::int64_t>(bins, (result.durationMs * kProbeRate) / 1000) : 0;
+    // Estimate samples per bin when duration is known and plausible; otherwise collect coarse chunks and resample.
+    constexpr std::int64_t kMaxEstimatedDurationMs =
+        86'400'000LL * 30;  // 30 days: avoids int64 overflow on corrupt hdr
+    const std::int64_t estimatedFrames = (result.durationMs > 0 && result.durationMs <= kMaxEstimatedDurationMs)
+                                             ? std::max<std::int64_t>(bins, (result.durationMs * kProbeRate) / 1000)
+                                             : 0;
     constexpr int kCoarseBlock = 1024;
     std::vector<float> peaks(estimatedFrames > 0 ? static_cast<std::size_t>(bins) : 0, 0.0F);
     std::vector<float> coarse;

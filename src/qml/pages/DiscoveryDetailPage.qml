@@ -14,8 +14,8 @@ Item {
                                          ? qsTr("The best of SoundCloud just for you. Updated every Monday")
                                          : qsTr("New releases based on your taste. Updated every day")
 
-    Component.onCompleted: Catalog.ensure(kind)
-    onKindChanged: Catalog.ensure(kind)
+    Component.onCompleted: if (kind.length > 0) Catalog.ensure(kind)
+    onKindChanged: if (kind.length > 0) Catalog.ensure(kind)
 
     CollectionFilter {
         id: listFilter

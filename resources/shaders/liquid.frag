@@ -49,34 +49,48 @@ void main()
     float d = roundedBoxDistance(p, halfSize, r);
     float coverage = clamp(0.5 - d, 0.0, 1.0);
 
-    // Outward surface normal from the distance field's gradient.
-    const float e = 0.75;
-    vec2 grad = vec2(roundedBoxDistance(p + vec2(e, 0.0), halfSize, r) - roundedBoxDistance(p - vec2(e, 0.0), halfSize, r),
-                     roundedBoxDistance(p + vec2(0.0, e), halfSize, r) - roundedBoxDistance(p - vec2(0.0, e), halfSize, r));
-    vec2 n = length(grad) > 1e-4 ? normalize(grad) : vec2(0.0);
-
     // 1 at the rim, falling to 0 at `thickness` pixels inside; squared for a lens-like profile.
     float rim = clamp(1.0 + d / max(thickness, 1.0), 0.0, 1.0);
-    float bend = rim * rim;
-
-    // Pull the sample inwards (towards the centre) proportionally to the bend; channels bend differently.
-    vec2 shift = -n * (refraction * bend) / windowSize;
+    vec2 n = vec2(0.0);
     vec3 c;
-    c.r = texture(source, windowUv + shift * (1.0 + dispersion)).r;
-    c.g = texture(source, windowUv + shift).g;
-    c.b = texture(source, windowUv + shift * (1.0 - dispersion)).b;
+    if (rim > 0.0) {
+        // Outward surface normal from the distance field's gradient.
+        const float e = 0.75;
+        vec2 grad = vec2(roundedBoxDistance(p + vec2(e, 0.0), halfSize, r) - roundedBoxDistance(p - vec2(e, 0.0), halfSize, r),
+                         roundedBoxDistance(p + vec2(0.0, e), halfSize, r) - roundedBoxDistance(p - vec2(0.0, e), halfSize, r));
+        n = length(grad) > 1e-4 ? normalize(grad) : vec2(0.0);
+
+        float bend = rim * rim;
+        // Pull the sample inwards (towards the centre) proportionally to the bend; channels bend differently.
+        vec2 shift = -n * (refraction * bend) / max(windowSize, vec2(1.0));
+        c.r = textureLod(source, windowUv + shift * (1.0 + dispersion), 0.0).r;
+        c.g = textureLod(source, windowUv + shift, 0.0).g;
+        c.b = textureLod(source, windowUv + shift * (1.0 - dispersion), 0.0).b;
+    } else {
+        c = textureLod(source, windowUv, 0.0).rgb;
+    }
 
     float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
     c = mix(vec3(luma), c, saturation) + vec3(brightness + grain * noise(qt_TexCoord0 * itemSize));
 
-    float facing = dot(n, lightDir);
-    float band = pow(rim, 3.0);
-    // The highlight is a thin line along the rim, not a patch: on large corner radii the corner faces the
-    // light over a long arc, and a wide band there reads as glare.
-    c += vec3(1.0) * specular * pow(max(facing, 0.0), 8.0) * pow(rim, 8.0);
-    c += vec3(1.0) * fresnel * band * 0.5;
-    c += rimTint.rgb * pow(max(-facing, 0.0), 2.0) * band;
-    c *= 1.0 - rimDarkening * max(-facing, 0.0) * rim;
+    if (rim > 0.0) {
+        float facing = dot(n, lightDir);
+        float posFacing = max(facing, 0.0);
+        float negFacing = max(-facing, 0.0);
+        float pf2 = posFacing * posFacing;
+        float pf4 = pf2 * pf2;
+        float pf8 = pf4 * pf4;
+        float rim2 = rim * rim;
+        float rim4 = rim2 * rim2;
+        float rim8 = rim4 * rim4;
+        float band = rim2 * rim;
+        // The highlight is a thin line along the rim, not a patch: on large corner radii the corner faces the
+        // light over a long arc, and a wide band there reads as glare.
+        c += vec3(1.0) * specular * pf8 * rim8;
+        c += vec3(1.0) * fresnel * band * 0.5;
+        c += rimTint.rgb * (negFacing * negFacing) * band;
+        c *= 1.0 - rimDarkening * negFacing * rim;
+    }
 
     fragColor = vec4(clamp(c, 0.0, 1.0), 1.0) * (coverage * qt_Opacity);
 }

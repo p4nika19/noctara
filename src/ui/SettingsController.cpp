@@ -292,16 +292,22 @@ QString SettingsController::setValue(const QString& key, const QVariant& value)
     }
     // QML numbers arrive as double; integer settings need integral values.
     QVariant candidate = value;
-    if (def->type == settings::Type::Int && candidate.canConvert<double>()) {
-        const double number = candidate.toDouble();
+    if (def->type == settings::Type::Int) {
+        bool ok = false;
+        const double number = candidate.toDouble(&ok);
         // qint64's upper endpoint rounds to 2^63 as a double and must stay excluded.
-        if (!std::isfinite(number) || number < static_cast<double>(std::numeric_limits<qint64>::min()) ||
+        if (!ok || !std::isfinite(number) || number < static_cast<double>(std::numeric_limits<qint64>::min()) ||
             number >= -static_cast<double>(std::numeric_limits<qint64>::min())) {
             return i18n::errorMessage(ErrorCode::ConfigInvalidValue);
         }
         candidate = QVariant::fromValue(static_cast<qint64>(std::llround(number)));
-    } else if (def->type == settings::Type::Real && candidate.canConvert<double>()) {
-        candidate = QVariant::fromValue(candidate.toDouble());
+    } else if (def->type == settings::Type::Real) {
+        bool ok = false;
+        const double number = candidate.toDouble(&ok);
+        if (!ok || !std::isfinite(number)) {
+            return i18n::errorMessage(ErrorCode::ConfigInvalidValue);
+        }
+        candidate = QVariant::fromValue(number);
     } else if (def->type == settings::Type::StringList) {
         candidate = QVariant::fromValue(candidate.toStringList());
     } else if (def->type == settings::Type::Url && candidate.typeId() == QMetaType::QString) {
@@ -368,7 +374,13 @@ void SettingsController::setRowStatus(const QString& key, const QString& status)
         return;
     }
     m_availability.statuses.insert(key, status);
-    refreshModels();
+    for (auto& [id, model] : m_pages) {
+        model->refreshStatus(key);
+    }
+    for (auto& [id, model] : m_subsets) {
+        model->refreshStatus(key);
+    }
+    m_search->refreshStatus(key);
 }
 
 void SettingsController::refreshModels()

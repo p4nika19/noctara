@@ -8,6 +8,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QThreadPool>
 #include <QVariantMap>
 
 #include <functional>
@@ -124,9 +125,11 @@ private:
     QUrl m_probedThumbnailUrl;
     QString m_probedSourceTitle;
     QString m_stagedPreviewCover;
+    QString m_stagedAudioFile;
     std::uint64_t m_opSerial = 0;
     std::stop_source m_stop;
     net::RequestHandle m_thumbRequest;
+    QThreadPool m_pool;
 };
 
 }  // namespace noctara::ui

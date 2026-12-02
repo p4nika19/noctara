@@ -19,6 +19,7 @@ Item {
     readonly property real strength: 0.35 + Theme.glass.glow * 0.65
     readonly property bool animate: Theme.glass.backdropAnimated && Window.window !== null && Window.window.active
                                     && Window.window.visibility !== Window.Minimized
+                                    && Window.window.fullPlayer !== true
 
     function tone(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
     // 0 -> amplitude -> 0 over twice `halfPeriod` ms, eased like InOutSine.
@@ -84,8 +85,8 @@ Item {
             baseY: -420 * root.unit
             tone: Theme.colors.accent
             alpha: (Theme.dark ? 0.6 : 0.22) * root.strength
-            driftX: root.wave(120 * root.unit, 28000)
-            driftY: root.wave(90 * root.unit, 28000)
+            driftX: root.aurora ? root.wave(120 * root.unit, 28000) : 0
+            driftY: root.aurora ? root.wave(90 * root.unit, 28000) : 0
         }
         Pool {
             width: 1000 * root.unit
@@ -94,7 +95,7 @@ Item {
             baseY: root.height * 0.16 - 300 * root.unit
             tone: Theme.colors.accentLight
             alpha: (Theme.dark ? 0.46 : 0.18) * root.strength
-            driftX: root.wave(-110 * root.unit, 34000)
+            driftX: root.aurora ? root.wave(-110 * root.unit, 34000) : 0
         }
         Pool {
             width: 1300 * root.unit
@@ -112,7 +113,7 @@ Item {
             baseY: root.height * 0.2 - 100 * root.unit
             tone: Theme.colors.accent
             alpha: (Theme.dark ? 0.2 : 0.08) * root.strength
-            driftY: root.wave(-70 * root.unit, 22000)
+            driftY: root.aurora ? root.wave(-70 * root.unit, 22000) : 0
         }
     }
 
@@ -121,7 +122,7 @@ Item {
         id: artwork
         anchors.fill: parent
         visible: root.cover
-        readonly property string url: Artwork.hasArtwork
+        readonly property string url: root.cover && Artwork.hasArtwork
                                       ? "image://artwork/" + (Theme.dark ? "dark" : "light") + "/" + Artwork.revision : ""
         property bool front: false
         onUrlChanged: {
@@ -145,7 +146,7 @@ Item {
                 yScale: xScale
             }
         }
-        readonly property real drift: root.wave(0.06, 30000)
+        readonly property real drift: root.cover ? root.wave(0.06, 30000) : 0
         Layer { id: coverA; opacity: artwork.front ? 1 : 0 }
         Layer { id: coverB; opacity: artwork.front ? 0 : 1 }
     }

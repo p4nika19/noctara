@@ -193,12 +193,13 @@ Window {
             run: () => showPlaylistMenu(trackId, contextMenu.origin)
         })
         if (isCurrentPlaylistOwn()) {
+            const playlistId = detail.id
             acts.push({
                 text: qsTr("Remove from playlist"),
                 icon: "x",
                 danger: true,
                 enabled: Account.signedIn && trackId !== 0,
-                run: () => Catalog.removeFromPlaylist(detail.id, trackId)
+                run: () => Catalog.removeFromPlaylist(playlistId, trackId)
             })
         }
         return acts
@@ -424,7 +425,12 @@ Window {
     Shortcut { sequences: ["Volume Down"]; onActivated: Player.volume = Math.max(0, Player.volume - 0.05) }
     Shortcut { sequences: ["Volume Mute"]; onActivated: Player.toggleMute() }
     Shortcut { sequence: "F11"; onActivated: window.toggleFullScreen() }
-    Shortcut { sequence: "Escape"; enabled: window.fullPlayer || window.details.length > 0; onActivated: window.goBack() }
+    Shortcut {
+        sequence: "Escape"
+        enabled: window.cheatSheet || window.fullPlayer || window.appearancePanel || window.queuePanel
+                 || window.details.length > 0
+        onActivated: window.goBack()
+    }
 
     // Closing hides the window in the tray when that is wanted (playback goes on); Quit in the tray ends it.
     onClosing: close => {
@@ -619,19 +625,19 @@ Window {
             }
             Component {
                 id: playlistPage
-                PlaylistPage { detail: Catalog.playlist(window.detail.id) }
+                PlaylistPage { detail: window.detail && window.detail.kind === "playlist" ? Catalog.playlist(window.detail.id) : null }
             }
             Component {
                 id: userPage
-                UserPage { detail: Catalog.user(window.detail.id) }
+                UserPage { detail: window.detail && window.detail.kind === "user" ? Catalog.user(window.detail.id) : null }
             }
             Component {
                 id: trackPage
-                TrackPage { detail: Catalog.track(window.detail.id) }
+                TrackPage { detail: window.detail && window.detail.kind === "track" ? Catalog.track(window.detail.id) : null }
             }
             Component {
                 id: discoveryPage
-                DiscoveryDetailPage { kind: window.detail.id }
+                DiscoveryDetailPage { kind: window.detail && window.detail.kind === "discovery" ? window.detail.id : "" }
             }
         }
     }

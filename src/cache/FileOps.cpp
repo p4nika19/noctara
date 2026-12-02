@@ -12,6 +12,7 @@
 #include <cerrno>
 #include <fcntl.h>
 #include <format>
+#include <limits>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <system_error>
@@ -91,6 +92,12 @@ FileOps& FileOps::posix()
 
 Result<QByteArray> readAt(int fd, std::int64_t offset, std::int64_t size)
 {
+    if (offset < 0 || size < 0) {
+        return fail(ErrorCode::InvalidArgument, "negative read offset or size");
+    }
+    if (size == 0) {
+        return QByteArray{};
+    }
     QByteArray data(static_cast<qsizetype>(size), Qt::Uninitialized);
     qsizetype done = 0;
     while (done < data.size()) {
@@ -116,6 +123,14 @@ std::int64_t freeDiskSpace(const QString& path)
     struct statvfs info{};
     if (::statvfs(QFile::encodeName(path).constData(), &info) != 0) {
         return -1;
+    }
+    if (info.f_frsize == 0 || info.f_bavail == 0) {
+        return 0;
+    }
+    const auto maxBlocks =
+        static_cast<fsblkcnt_t>(std::numeric_limits<std::int64_t>::max()) / static_cast<fsblkcnt_t>(info.f_frsize);
+    if (info.f_bavail > maxBlocks) {
+        return std::numeric_limits<std::int64_t>::max();
     }
     return static_cast<std::int64_t>(info.f_bavail) * static_cast<std::int64_t>(info.f_frsize);
 }

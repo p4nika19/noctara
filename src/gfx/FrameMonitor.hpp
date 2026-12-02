@@ -70,7 +70,6 @@ private:
     QPointer<QQuickWindow> m_window;
     std::atomic<int> m_frameCapFps{0};
     std::atomic<int> m_interactiveCapFps{0};
-    std::atomic<bool> m_windowOpen{false};
 
     // Render thread only.
     FramePacer m_pacer;
@@ -82,6 +81,7 @@ private:
     Clock::time_point m_lastInput;           // guarded by m_inputMutex
 
     std::mutex m_mutex;
+    bool m_windowOpen = false;          // guarded by m_mutex
     std::vector<double> m_gpuMs;        // guarded by m_mutex
     std::vector<double> m_intervalsMs;  // guarded by m_mutex
     int m_frames = 0;                   // guarded by m_mutex

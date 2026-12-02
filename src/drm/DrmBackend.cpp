@@ -40,7 +40,7 @@ std::optional<std::int64_t> milliseconds(const QJsonValue& value)
     }
     const double number = value.toDouble();
     constexpr double limit = 9223372036854775808.0;  // 2^63; int64_t's upper bound is one below this
-    if (!std::isfinite(number) || number < -limit || number >= limit) {
+    if (!std::isfinite(number) || number < 0.0 || number >= limit) {
         return std::nullopt;
     }
     return static_cast<std::int64_t>(number);
@@ -134,6 +134,8 @@ void DrmBackend::play()
         return;
     }
     if (m_opening) {
+        m_host.setBusy(true);
+        setState(BackendState::Loading);
         return;  // the load will start playing
     }
     if (!m_loaded || m_state == BackendState::Failed || m_state == BackendState::Ended) {
@@ -153,7 +155,7 @@ void DrmBackend::pause()
     if (m_loaded) {
         (void)m_host.send(QJsonObject{{QStringLiteral("type"), QStringLiteral("pause")}});
     }
-    if (m_state == BackendState::Playing) {
+    if (m_state == BackendState::Playing || m_state == BackendState::Loading) {
         setState(BackendState::Paused);
     }
     setBuffering(false);

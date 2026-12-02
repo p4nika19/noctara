@@ -296,23 +296,34 @@ Result<void> LocalSourceStore::upsert(LocalSource source)
     if (source.fileBytes <= 0 && !m_root.isEmpty()) {
         source.fileBytes = QFileInfo(filesDir() + u'/' + source.audioFile).size();
     }
+    const Id previousNextId = m_nextLocalId;
     if (source.trackId < 0 && source.trackId <= m_nextLocalId) {
         m_nextLocalId = source.trackId - 1;
     }
     // Remove replaced files if an existing entry changed filenames.
     QString oldAudio;
     QString oldCover;
+    std::optional<LocalSource> previous;
     if (const auto existing = m_sources.constFind(source.trackId); existing != m_sources.cend()) {
-        if (existing->audioFile != source.audioFile && isSafeFileName(existing->audioFile)) {
-            oldAudio = filesDir() + u'/' + existing->audioFile;
-        }
-        if (existing->coverFile != source.coverFile && isSafeFileName(existing->coverFile)) {
-            oldCover = coversDir() + u'/' + existing->coverFile;
+        previous = *existing;
+        if (!m_root.isEmpty()) {
+            if (existing->audioFile != source.audioFile && isSafeFileName(existing->audioFile)) {
+                oldAudio = filesDir() + u'/' + existing->audioFile;
+            }
+            if (existing->coverFile != source.coverFile && isSafeFileName(existing->coverFile)) {
+                oldCover = coversDir() + u'/' + existing->coverFile;
+            }
         }
     }
     const Id id = source.trackId;
     m_sources.insert(id, std::move(source));
     if (auto saved = save(); !saved) {
+        m_nextLocalId = previousNextId;
+        if (previous) {
+            m_sources.insert(id, std::move(*previous));
+        } else {
+            m_sources.remove(id);
+        }
         return saved;
     }
     if (!oldAudio.isEmpty()) {
@@ -336,9 +347,10 @@ Result<void> LocalSourceStore::updateMetadata(Id trackId, const QString& title, 
     if (newCoverFile && !newCoverFile->isEmpty() && !isSafeFileName(*newCoverFile)) {
         return fail(ErrorCode::InvalidArgument, "invalid local cover name");
     }
+    LocalSource previous = *it;
     QString oldCover;
     if (newCoverFile && *newCoverFile != it->coverFile) {
-        if (isSafeFileName(it->coverFile)) {
+        if (!m_root.isEmpty() && isSafeFileName(it->coverFile)) {
             oldCover = coversDir() + u'/' + it->coverFile;
         }
         it->coverFile = *newCoverFile;
@@ -347,6 +359,7 @@ Result<void> LocalSourceStore::updateMetadata(Id trackId, const QString& title, 
     it->artist = artist.trimmed();
     it->album = album.trimmed();
     if (auto saved = save(); !saved) {
+        *it = std::move(previous);
         return saved;
     }
     if (!oldCover.isEmpty()) {
@@ -365,6 +378,9 @@ Result<void> LocalSourceStore::remove(Id trackId)
     }
     const QString audio = audioPath(trackId);
     const QString cover = coverPath(trackId);
+    LocalSource previousSource = *it;
+    auto previousLikes = m_likedLocals;
+    auto previousPlaylists = m_playlistLocals;
     m_sources.erase(it);
 
     bool likesTouched = false;
@@ -380,6 +396,9 @@ Result<void> LocalSourceStore::remove(Id trackId)
         }
     }
     if (auto saved = save(); !saved) {
+        m_sources.insert(trackId, std::move(previousSource));
+        m_likedLocals = std::move(previousLikes);
+        m_playlistLocals = std::move(previousPlaylists);
         return saved;
     }
     if (!audio.isEmpty()) {
@@ -523,6 +542,21 @@ std::vector<Id> LocalSourceStore::playlistLocalIds(Id playlistId) const
         }
     }
     return out;
+}
+
+std::int64_t LocalSourceStore::playlistLocalDurationMs(Id playlistId) const noexcept
+{
+    std::int64_t total = 0;
+    const auto it = m_playlistLocals.constFind(playlistId);
+    if (it == m_playlistLocals.cend()) {
+        return 0;
+    }
+    for (const Id localId : *it) {
+        if (const auto src = m_sources.constFind(localId); src != m_sources.cend() && src->durationMs > 0) {
+            total += src->durationMs;
+        }
+    }
+    return total;
 }
 
 void LocalSourceStore::setYtDlpCookies(const QString& browser, const QString& file)

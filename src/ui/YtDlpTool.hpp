@@ -96,7 +96,7 @@ private:
         QString tempConfigFile;  // 0600 file holding authenticated proxy option; removed when process exits
     };
 
-    [[nodiscard]] ProxyArgs buildProxyArgs(const QString& tempDir) const;
+    [[nodiscard]] Result<ProxyArgs> buildProxyArgs(const QString& tempDir) const;
     [[nodiscard]] QStringList buildCookieArgs() const;
     [[nodiscard]] static QStringList buildJsRuntimeArgs();
     void cleanupProcess();
@@ -122,7 +122,8 @@ private:
     QString m_probeThumbStem;
     QByteArray m_stdoutBuf;
     QByteArray m_stderrBuf;
-    QByteArray m_progressLineBuf;
+    QByteArray m_stdoutProgressBuf;
+    QByteArray m_stderrProgressBuf;
 };
 
 }  // namespace noctara::ui

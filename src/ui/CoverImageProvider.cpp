@@ -3,16 +3,18 @@
 #include "api/LocalSources.hpp"
 
 #include "cache/ImageCache.hpp"
+#include "core/Handoff.hpp"
 
 #include <QFileInfo>
 #include <QImageReader>
 #include <QPainter>
-#include <QPointer>
 #include <QThreadPool>
 #include <QUrl>
 
 #include <algorithm>
 #include <atomic>
+#include <memory>
+#include <mutex>
 
 namespace noctara::ui {
 
@@ -21,6 +23,26 @@ namespace {
 // Finishes exactly once: with the image, with an error, or when the engine cancels it.
 class CoverResponse : public QQuickImageResponse {
 public:
+    struct Mailbox {
+        std::mutex mutex;
+        CoverResponse* target = nullptr;
+        std::atomic<bool> cancelled{false};
+    };
+
+    CoverResponse() { m_mailbox->target = this; }
+    ~CoverResponse() override
+    {
+        const std::scoped_lock lock(m_mailbox->mutex);
+        m_mailbox->target = nullptr;
+        m_mailbox->cancelled.store(true, std::memory_order_relaxed);
+    }
+    CoverResponse(const CoverResponse&) = delete;
+    CoverResponse& operator=(const CoverResponse&) = delete;
+    CoverResponse(CoverResponse&&) = delete;
+    CoverResponse& operator=(CoverResponse&&) = delete;
+
+    [[nodiscard]] std::shared_ptr<Mailbox> mailbox() const { return m_mailbox; }
+
     void deliver(QImage image)
     {
         if (claim()) {
@@ -40,6 +62,7 @@ public:
     // it leaks and the cache's answer later targets an object whose image-loader thread is gone.
     void cancel() override
     {
+        m_mailbox->cancelled.store(true, std::memory_order_relaxed);
         if (claim()) {
             m_error = QStringLiteral("cancelled");  // never shown: the engine ignores a cancelled response
             Q_EMIT finished();
@@ -54,10 +77,47 @@ public:
 private:
     bool claim() noexcept { return !m_finished.exchange(true); }
 
+    std::shared_ptr<Mailbox> m_mailbox = std::make_shared<Mailbox>();
     std::atomic<bool> m_finished{false};  // deliver()/failed() and cancel() may run on different threads
     QImage m_image;
     QString m_error;
 };
+
+void postDeliver(const std::shared_ptr<CoverResponse::Mailbox>& mailbox, QImage image)
+{
+    const std::scoped_lock lock(mailbox->mutex);
+    if (mailbox->target == nullptr || mailbox->cancelled.load(std::memory_order_relaxed)) {
+        return;
+    }
+    handoff::post(mailbox->target, [mailbox, image = std::move(image)] mutable {
+        CoverResponse* target = nullptr;
+        {
+            const std::scoped_lock inner(mailbox->mutex);
+            target = mailbox->target;
+        }
+        if (target != nullptr) {
+            target->deliver(std::move(image));
+        }
+    });
+}
+
+void postFailed(const std::shared_ptr<CoverResponse::Mailbox>& mailbox, QString reason)
+{
+    const std::scoped_lock lock(mailbox->mutex);
+    if (mailbox->target == nullptr || mailbox->cancelled.load(std::memory_order_relaxed)) {
+        return;
+    }
+    handoff::post(mailbox->target, [mailbox, reason = std::move(reason)] mutable {
+        CoverResponse* target = nullptr;
+        {
+            const std::scoped_lock inner(mailbox->mutex);
+            target = mailbox->target;
+        }
+        if (target != nullptr) {
+            target->failed(reason);
+        }
+    });
+}
 
 }  // namespace
 
@@ -124,36 +184,62 @@ QQuickImageResponse* CoverImageProvider::requestImageResponse(const QString& id,
     const QUrl url(QUrl::fromPercentEncoding(encoded.toUtf8()));
     if (url.isLocalFile()) {
         const QString localPath = url.toLocalFile();
-        const bool allowed =
-            m_localSources != nullptr && (m_localSources->ownsCoverFile(localPath) ||
-                                          (!m_localSources->tmpDir().isEmpty() &&
-                                           QFileInfo(localPath).canonicalFilePath().startsWith(
-                                               QFileInfo(m_localSources->tmpDir()).canonicalFilePath() + u'/')));
+        bool allowed = false;
+        if (m_localSources != nullptr) {
+            if (m_localSources->ownsCoverFile(localPath)) {
+                allowed = true;
+            } else if (!m_localSources->tmpDir().isEmpty()) {
+                const QString tmpBase = QFileInfo(m_localSources->tmpDir()).canonicalFilePath();
+                const QString target = QFileInfo(localPath).canonicalFilePath();
+                allowed = !tmpBase.isEmpty() && !target.isEmpty() && target.startsWith(tmpBase + u'/');
+            }
+        }
         if (!allowed) {
             response->failed(QStringLiteral("local cover path not allowed"));
             return response;
         }
-        const QPointer<CoverResponse> guard(response);
-        QThreadPool::globalInstance()->start([guard, localPath, fraction, maskBox] {
+        const auto mailbox = response->mailbox();
+        QThreadPool::globalInstance()->start([mailbox, localPath, requestedSize, fraction, maskBox] {
+            if (mailbox->cancelled.load(std::memory_order_relaxed)) {
+                return;
+            }
             QImageReader reader(localPath);
             reader.setAutoTransform(true);
-            const QImage image = reader.read();
-            if (guard) {
-                if (!image.isNull()) {
-                    guard->deliver(maskedCover(image, fraction, maskBox));
-                } else {
-                    guard->failed(QStringLiteral("could not decode local cover"));
+            const QSize native = reader.size();
+            if (requestedSize.isValid() && !requestedSize.isEmpty() && native.isValid() && !native.isEmpty()) {
+                const QSize scaled = native.scaled(requestedSize, Qt::KeepAspectRatioByExpanding);
+                if (scaled.width() < native.width() && scaled.height() < native.height()) {
+                    reader.setScaledSize(scaled);
                 }
+            }
+            const QImage image = reader.read();
+            if (mailbox->cancelled.load(std::memory_order_relaxed)) {
+                return;
+            }
+            if (!image.isNull()) {
+                postDeliver(mailbox, maskedCover(image, fraction, maskBox));
+            } else {
+                postFailed(mailbox, QStringLiteral("could not decode local cover"));
             }
         });
         return response;
     }
-    m_cache.request(url, requestedSize, response, [response, fraction, maskBox](Result<QImage> image) {
-        if (image) {
-            response->deliver(maskedCover(*image, fraction, maskBox));
-        } else {
+    const auto mailbox = response->mailbox();
+    m_cache.request(url, requestedSize, response, [response, mailbox, fraction, maskBox](Result<QImage> image) {
+        if (!image) {
             response->failed(QString::fromStdString(image.error().describe()));
+            return;
         }
+        if (fraction <= 0.0) {
+            response->deliver(std::move(*image));
+            return;
+        }
+        QThreadPool::globalInstance()->start([mailbox, source = std::move(*image), fraction, maskBox] {
+            if (mailbox->cancelled.load(std::memory_order_relaxed)) {
+                return;
+            }
+            postDeliver(mailbox, maskedCover(source, fraction, maskBox));
+        });
     });
     return response;
 }

@@ -37,7 +37,7 @@ FocusScope {
                               (showQueue ? width * 0.42 : width * 0.5))
         return Math.max(160 * Theme.scale, room * (Layout.fullPlayerArt === "large" ? 1 : 0.75))
     }
-    readonly property real progress: Player.duration > 0 ? Math.min(1, Player.position / Player.duration) : 0
+    readonly property real progress: root.visible && Player.duration > 0 ? Math.min(1, Player.position / Player.duration) : 0
     // 0 closed … 1 open; drives the scrim, the content fade and the cover flight.
     property real shown: open ? 1 : 0
     Behavior on shown { NumberAnimation { duration: Theme.motion.slow; easing.type: Theme.motion.easingEmphasized } }
@@ -57,7 +57,7 @@ FocusScope {
     }
     Image {
         anchors.fill: parent
-        source: Artwork.hasArtwork ? "image://artwork/" + (Theme.dark ? "dark" : "light") + "/" + Artwork.revision : ""
+        source: root.visible && Artwork.hasArtwork ? "image://artwork/" + (Theme.dark ? "dark" : "light") + "/" + Artwork.revision : ""
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
         cache: false
@@ -116,7 +116,7 @@ FocusScope {
         color: Theme.colors.textTertiary
         textFormat: Text.PlainText
         elide: Text.ElideRight
-        width: Math.min(implicitWidth, parent.width - topBar.width - Theme.space.xl * 3)
+        width: Math.max(0, parent.width - topBar.width - Theme.space.xl * 3)
     }
 
     Item {
@@ -161,7 +161,7 @@ FocusScope {
                     horizontalAlignment: Text.AlignHCenter
                     text: Player.title
                     font: Theme.font.headline
-                    color: titleArea.containsMouse ? Theme.colors.accent : Theme.colors.textPrimary
+                    color: titleArea.enabled && titleArea.containsMouse ? Theme.colors.accent : Theme.colors.textPrimary
                     wrapMode: Text.Wrap
                     maximumLineCount: 2
                     elide: Text.ElideRight
@@ -169,9 +169,9 @@ FocusScope {
                     MouseArea {
                         id: titleArea
                         anchors.centerIn: parent
-                        width: Math.min(parent.width, parent.implicitWidth)
+                        width: Math.min(parent.width, parent.contentWidth)
                         height: parent.height
-                        enabled: Player.hasTrack
+                        enabled: Player.hasTrack && Number(Player.trackId) > 0
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
@@ -186,17 +186,18 @@ FocusScope {
                     text: Player.errorCode >= 0 ? Format.error(Player.errorCode) : Player.artist
                     font: Theme.font.subtitle
                     color: Player.errorCode >= 0 ? Theme.colors.warning
-                                                 : (artistArea.containsMouse ? Theme.colors.accent : Theme.colors.textSecondary)
+                                                 : (artistArea.enabled && artistArea.containsMouse ? Theme.colors.accent : Theme.colors.textSecondary)
                     elide: Text.ElideRight
                     textFormat: Text.PlainText
                     MouseArea {
                         id: artistArea
                         anchors.centerIn: parent
-                        width: Math.min(parent.width, parent.implicitWidth)
+                        width: Math.min(parent.width, parent.contentWidth)
                         height: parent.height
+                        enabled: Player.hasTrack && Player.errorCode < 0 && Player.artistId > 0
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: if (Player.artistId > 0) {
+                        onClicked: {
                             root.closeRequested()
                             Window.window.openUser(Player.artistId)
                         }
@@ -217,8 +218,9 @@ FocusScope {
                     horizontalAlignment: Text.AlignRight
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
-                    text: Format.revision >= 0 ? Format.duration(waveform.dragging ? waveform.shownProgress * Player.duration
-                                                                                   : Player.position) : ""
+                    text: root.visible && Format.revision >= 0
+                          ? Format.duration(waveform.dragging ? waveform.shownProgress * Player.duration
+                                                              : Player.position) : ""
                     font: Theme.font.numeric
                     color: Theme.colors.textSecondary
                 }

@@ -31,8 +31,15 @@ QString allowedValues(const Definition& def)
 
 QString displayValue(const Definition& def, const QVariant& value)
 {
+    if (def.type == Type::StringList) {
+        QStringList items = value.toStringList();
+        for (QString& item : items) {
+            item = log::redactUrlCredentials(item);
+        }
+        return formatTomlValue(def, items);
+    }
     QString text = formatTomlValue(def, value);
-    if (def.type == Type::Url || def.type == Type::String || def.type == Type::StringList) {
+    if (def.type == Type::Url || def.type == Type::String) {
         text = log::redactUrlCredentials(text);
     }
     return text;

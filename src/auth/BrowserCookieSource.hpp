@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 
 namespace noctara::auth {
@@ -67,6 +68,8 @@ Result<std::optional<QByteArray>> chromiumSafeStoragePassword(const BrowserProfi
 // tests never touch the user's actual browser profiles or keyring.
 class BrowserCookieSource final : public QObject, public IBrowserCookieSource {
 public:
+    struct CancelState;
+
     explicit BrowserCookieSource(QObject* parent = nullptr);
     BrowserCookieSource(QString homeDirectory, ChromiumPasswordProvider passwords, QObject* parent = nullptr);
     ~BrowserCookieSource() override;
@@ -77,6 +80,7 @@ public:
 private:
     QString m_homeDirectory;
     QString m_configDirectory;
+    std::shared_ptr<CancelState> m_cancel;
     ChromiumPasswordProvider m_passwords;
     QThreadPool m_pool;
 };

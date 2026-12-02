@@ -89,6 +89,7 @@ public:
     bool removeLocalFromPlaylist(Id playlistId, Id localTrackId);
     [[nodiscard]] std::vector<Entry> playlistLocalEntries(Id playlistId) const;
     [[nodiscard]] std::vector<Id> playlistLocalIds(Id playlistId) const;
+    [[nodiscard]] std::int64_t playlistLocalDurationMs(Id playlistId) const noexcept;
 
     // Optional YouTube authentication method for yt-dlp (never stores cookie secrets: only browser id or file path).
     [[nodiscard]] const QString& ytDlpCookiesBrowser() const noexcept { return m_ytDlpCookiesBrowser; }

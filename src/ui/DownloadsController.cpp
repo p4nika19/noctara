@@ -45,7 +45,7 @@ DownloadsController::DownloadsController(cache::CacheService& cache, api::IApiCl
     });
     if (m_catalog != nullptr) {
         connect(m_catalog, &CatalogController::likedChanged, this, [this] {
-            if (m_localSources != nullptr && !m_localSources->allSources().empty()) {
+            if (m_localSources != nullptr && m_localSources->count() > 0) {
                 rebuildAll();
             } else {
                 rebuildLiked();

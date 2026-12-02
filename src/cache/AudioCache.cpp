@@ -81,10 +81,25 @@ std::optional<std::int64_t> contentRangeTotal(const QByteArray& header, std::int
     if (space < 0 || dash < 0 || slash < 0) {
         return std::nullopt;
     }
-    first = header.sliced(space + 1, dash - space - 1).trimmed().toLongLong();
-    bool ok = false;
-    const std::int64_t total = header.sliced(slash + 1).trimmed().toLongLong(&ok);
-    return ok ? std::optional(total) : std::optional<std::int64_t>(-1);
+    if (header.first(space).trimmed().compare("bytes", Qt::CaseInsensitive) != 0) {
+        return std::nullopt;
+    }
+    bool firstOk = false;
+    const std::int64_t parsedFirst = header.sliced(space + 1, dash - space - 1).trimmed().toLongLong(&firstOk);
+    if (!firstOk || parsedFirst < 0) {
+        return std::nullopt;
+    }
+    first = parsedFirst;
+    const QByteArray totalToken = header.sliced(slash + 1).trimmed();
+    if (totalToken == "*") {
+        return std::int64_t{-1};
+    }
+    bool totalOk = false;
+    const std::int64_t total = totalToken.toLongLong(&totalOk);
+    if (!totalOk || total < 0) {
+        return std::nullopt;
+    }
+    return total;
 }
 
 // Rebuilds the piece map of a finished progressive file (after tagging changed its layout).
@@ -147,8 +162,7 @@ struct AudioCache::Live {
     QUrl url;
     bool urlRefreshed = false;
     bool resolving = false;
-    bool refreshPending = false;
-    std::vector<std::function<void(Live&)>> afterUrl;
+    std::function<void(Live&)> afterUrl;
     std::optional<HlsPlaylist> sourcePlaylist;  // with the server's (signed) segment URLs
     std::optional<Fetch> fetch;
     int resumeAt = 0;
@@ -289,8 +303,12 @@ void AudioReader::request(int piece)
 
 AudioReader::Piece AudioReader::tryRead(int piece)
 {
+    if (piece < 0) {
+        return {Status::Failed, {}, Error{ErrorCode::InvalidArgument, "negative piece"}};
+    }
     const PieceKey key{m_entry->id, m_generation->id, static_cast<std::uint32_t>(piece)};
     if (std::optional<QByteArray> hit = m_memory.find(key)) {
+        m_requested.store(-1, std::memory_order_relaxed);
         return {Status::Ready, std::move(*hit), {}};
     }
     std::shared_ptr<UniqueFd> fd;
@@ -341,6 +359,7 @@ AudioReader::Piece AudioReader::tryRead(int piece)
         }();
         if (data && data->size() == size && checksum(*data) == sum) {
             m_memory.insert(key, *data);
+            m_requested.store(-1, std::memory_order_relaxed);
             return {Status::Ready, std::move(*data), {}};
         }
         // Evicted from RAM (RAM-only entries), truncated or corrupt on disk: drop the piece and fetch it again.
@@ -351,6 +370,7 @@ AudioReader::Piece AudioReader::tryRead(int piece)
         if (m_generation != m_entry->current) {
             return {Status::Failed, {}, Error{ErrorCode::ContentChanged, "the stored file changed"}};
         }
+        m_requested.store(-1, std::memory_order_relaxed);
     }
     request(piece);
     return {Status::Pending, {}, {}};
@@ -368,6 +388,7 @@ Result<QByteArray> AudioReader::read(int piece, const std::stop_token& stop, std
             return std::unexpected(std::move(result.error));
         }
         if (stop.stop_requested()) {
+            m_requested.store(-1, std::memory_order_relaxed);
             return fail(ErrorCode::Cancelled, "read cancelled");
         }
         if (std::chrono::steady_clock::now() >= deadline) {
@@ -384,6 +405,12 @@ Result<QByteArray> AudioReader::read(int piece, const std::stop_token& stop, std
 Result<QByteArray> AudioReader::readBytes(std::int64_t offset, std::int64_t size, const std::stop_token& stop,
                                           std::chrono::milliseconds timeout)
 {
+    if (offset < 0 || size < 0) {
+        return fail(ErrorCode::InvalidArgument, "negative offset or size");
+    }
+    if (size == 0) {
+        return QByteArray{};
+    }
     QByteArray out;
     out.reserve(static_cast<qsizetype>(size));
     std::int64_t position = offset;
@@ -430,6 +457,7 @@ AudioCache::AudioCache(net::INetworkTransport& transport, MemoryTier& memory, Fi
 AudioCache::~AudioCache()
 {
     m_mailbox->close();
+    waitTagJobs();
     for (auto it = m_live.cbegin(); it != m_live.cend(); ++it) {
         cancelFetch(**it);
         if ((*it)->doomed) {
@@ -439,8 +467,17 @@ AudioCache::~AudioCache()
     flush();
 }
 
+void AudioCache::waitTagJobs()
+{
+    QList<QFuture<void>> jobs = std::exchange(m_tagJobs, {});
+    for (QFuture<void>& job : jobs) {
+        job.waitForFinished();
+    }
+}
+
 void AudioCache::setLayout(std::optional<CacheLayout> layout)
 {
+    waitTagJobs();
     flush();
     for (const auto& live : std::as_const(m_live)) {
         cancelFetch(*live);
@@ -465,6 +502,9 @@ void AudioCache::setLayout(std::optional<CacheLayout> layout)
 
 void AudioCache::setConfig(const AudioCacheConfig& config)
 {
+    if (m_config.diskEnabled != config.diskEnabled) {
+        m_retired.clear();
+    }
     m_config = config;
     if (m_indexLoaded && m_config.diskEnabled) {
         evictFor(0, {});
@@ -502,8 +542,14 @@ void AudioCache::loadIndex()
         for (const QByteArray& line : index->sliced(kIndexHeader.size()).split('\n')) {
             const QList<QByteArray> f = line.split(' ');
             if (f.size() == 8 && f[0].size() == 32) {
-                record(f[0], f[1].toLongLong(), f[2].toLongLong(), f[3] == "1", undash(f[4]), undash(f[5]),
-                       QUrl::fromEncoded(undash(f[6])), QUrl::fromEncoded(undash(f[7])));
+                bool okBytes = false;
+                bool okAccess = false;
+                const std::int64_t bytes = f[1].toLongLong(&okBytes);
+                const std::int64_t access = f[2].toLongLong(&okAccess);
+                if (okBytes && okAccess && bytes >= 0) {
+                    record(f[0], bytes, access, f[3] == "1", undash(f[4]), undash(f[5]),
+                           QUrl::fromEncoded(undash(f[6])), QUrl::fromEncoded(undash(f[7])));
+                }
             }
         }
     } else {
@@ -610,6 +656,9 @@ void AudioCache::openOnThread(const TrackInfo& info, const UrlProvider& urls,
         const auto created = std::make_shared<Live>();
         created->entry = std::move(*entry);
         l = m_live.insert(name, created)->get();
+        if (!created->entry->dir.isEmpty()) {
+            m_ledger.pin(name);
+        }
     } else {
         EntryState& entry = *l->entry;
         bool changed = false;
@@ -748,7 +797,15 @@ Result<void> AudioCache::loadStored(EntryState& entry, const TrackInfo& fresh)
             map = PieceMap::progressive(stored.contentLength);
         } else {
             // Pieces the file cannot hold were never written (crash before the data reached the disk).
-            const int count = map->pieceCount() < 0 ? map->pieceAt(fileSize) + 1 : map->pieceCount();
+            int count = map->pieceCount();
+            if (count < 0) {
+                count = map->pieceAt(fileSize) + 1;
+                for (const auto& [first, last] : map->ranges()) {
+                    if (last > first) {
+                        count = std::max(count, map->pieceAt(last - 1) + 1);
+                    }
+                }
+            }
             for (int piece = 0; piece < count; ++piece) {
                 if (map->has(piece) && map->pieceOffset(piece) + map->pieceSize(piece) > fileSize) {
                     map->unmark(piece);
@@ -818,8 +875,11 @@ void AudioCache::resetStored(EntryState& entry, const char* reason)
         }
         removeTree(path(entry.dir, "seg"));
         writeSidecar(entry);
-        m_ledger.upsert(entry.name, directorySize(entry.dir), accessStamp());
-        m_entryComplete.insert(entry.name, false);
+        const Live* l = live(entry.name);
+        if (l == nullptr || !l->doomed) {
+            m_ledger.upsert(entry.name, directorySize(entry.dir), accessStamp());
+            m_entryComplete.insert(entry.name, false);
+        }
         scheduleFlush(entry.name);
     }
 }
@@ -831,8 +891,7 @@ void AudioCache::readerOpened(Live& live, std::uint64_t readerId, bool backgroun
         live.foreground.insert(readerId);
     }
     m_memory.setActive(live.entry->id, true);
-    if (!live.entry->dir.isEmpty()) {
-        m_ledger.pin(live.entry->name);
+    if (!live.entry->dir.isEmpty() && !live.doomed) {
         m_ledger.touch(live.entry->name, accessStamp());
     }
     bool complete = false;
@@ -861,8 +920,7 @@ void AudioCache::readerClosed(const QByteArray& name, std::uint64_t readerId)
     }
     l->readers.remove(readerId);
     l->foreground.remove(readerId);
-    if (!l->entry->dir.isEmpty()) {
-        m_ledger.unpin(name);
+    if (!l->entry->dir.isEmpty() && !l->doomed) {
         m_ledger.touch(name, accessStamp());
         scheduleFlush(name);
     }
@@ -886,6 +944,9 @@ void AudioCache::retire(const QByteArray& name)
     const std::shared_ptr<EntryState> entry = l->entry;
     const bool doomed = l->doomed;
     m_live.remove(name);
+    if (!doomed && !entry->dir.isEmpty()) {
+        m_ledger.unpin(name);
+    }
     if (doomed) {
         removeEntryFiles(name);
         m_memory.dropEntry(entry->id);
@@ -904,6 +965,9 @@ void AudioCache::retire(const QByteArray& name)
 
 void AudioCache::want(const QByteArray& name, int piece)
 {
+    if (piece < 0) {
+        return;
+    }
     Live* l = live(name);
     if (l == nullptr) {
         return;
@@ -1015,12 +1079,13 @@ void AudioCache::withUrl(Live& live, bool refresh, std::function<void(Live&)> th
         then(live);
         return;
     }
-    live.afterUrl.push_back(std::move(then));
-    if (live.resolving) {
+    if (!live.urls) {
+        live.afterUrl = nullptr;
+        failWaiters(live, Error{ErrorCode::Offline, "no stream URL available"});
         return;
     }
-    if (!live.urls) {
-        failWaiters(live, Error{ErrorCode::Offline, "no stream URL available"});
+    live.afterUrl = std::move(then);
+    if (live.resolving) {
         return;
     }
     live.resolving = true;
@@ -1032,19 +1097,15 @@ void AudioCache::withUrl(Live& live, bool refresh, std::function<void(Live&)> th
                 return;
             }
             l->resolving = false;
-            const auto pending = std::exchange(l->afterUrl, {});
+            const auto pending = std::exchange(l->afterUrl, nullptr);
             if (!url || !url->isValid()) {
                 cache->failWaiters(*l, url ? Error{ErrorCode::NotFound, "empty stream URL"} : url.error());
                 cache->retire(name);
                 return;
             }
             l->url = *url;
-            if (!l->readers.isEmpty()) {  // all closed meanwhile: nobody needs the download any more
-                for (const auto& then : pending) {
-                    if (Live* again = cache->live(name)) {
-                        then(*again);
-                    }
-                }
+            if (!l->readers.isEmpty() && pending) {  // all closed meanwhile: nobody needs the download any more
+                pending(*l);
             }
             cache->retire(name);
         });
@@ -1161,8 +1222,13 @@ void AudioCache::onProgressiveResponse(const QByteArray& name, std::uint64_t fet
         }
     }
     if (changed) {
-        resetStored(entry, "the server sent different media");
-        continueFill(*l);
+        if (l->tagging) {
+            cancelFetch(*l);
+            l->resetAfterTagging = true;
+        } else {
+            resetStored(entry, "the server sent different media");
+            continueFill(*l);
+        }
         return;
     }
     if (sidecar) {
@@ -1184,6 +1250,7 @@ void AudioCache::onProgressiveData(const QByteArray& name, std::uint64_t fetchId
         fetch.skip -= dropped;
     }
     fetch.buffer.append(incoming);
+    qsizetype consumed = 0;
     while (true) {
         std::int64_t size = 0;
         bool stop = false;
@@ -1193,15 +1260,16 @@ void AudioCache::onProgressiveData(const QByteArray& name, std::uint64_t fetchId
             size = map.contentLength() < 0 ? map.chunkSize() : map.pieceSize(fetch.next);
             stop = size <= 0;
         }
-        if (stop || fetch.buffer.size() < size) {
+        if (stop || fetch.buffer.size() - consumed < size) {
             break;
         }
         const int piece = fetch.next++;
-        storePiece(*l, piece, fetch.buffer.first(static_cast<qsizetype>(size)));
+        const QByteArray pieceData(fetch.buffer.constData() + consumed, static_cast<qsizetype>(size));
+        consumed += static_cast<qsizetype>(size);
+        storePiece(*l, piece, pieceData);
         if (!live(name) || !l->fetch || l->fetch->id != fetchId) {
             return;  // finalized and retired, or reset
         }
-        fetch.buffer.remove(0, static_cast<qsizetype>(size));
         bool done = fetch.end >= 0 && fetch.next >= fetch.end;
         {
             const std::scoped_lock lock(l->entry->mutex);
@@ -1209,12 +1277,16 @@ void AudioCache::onProgressiveData(const QByteArray& name, std::uint64_t fetchId
         }
         if (done) {
             // The run is complete (the rest is stored already): stop this request, go on elsewhere.
+            fetch.buffer.remove(0, consumed);
             l->resumeAt = fetch.next;
             cancelFetch(*l);
             l->retries = 0;
             continueFill(*l);
             return;
         }
+    }
+    if (consumed > 0) {
+        fetch.buffer.remove(0, consumed);
     }
 }
 
@@ -1296,6 +1368,10 @@ void AudioCache::onFetchFinished(const QByteArray& name, std::uint64_t fetchId, 
         }
         l->fetch.reset();
         if (lengthKnown) {
+            if (l->tagging) {
+                l->resetAfterTagging = true;
+                return;
+            }
             resetStored(*l->entry, "range not satisfiable");
         } else {
             writeSidecar(*l->entry);
@@ -1470,7 +1546,7 @@ void AudioCache::fetchPlaylist(Live& live)
 
 void AudioCache::launchSegment(Live& live, int piece)
 {
-    if (!live.sourcePlaylist || piece >= live.sourcePlaylist->pieceCount()) {
+    if (piece < 0 || !live.sourcePlaylist || piece >= live.sourcePlaylist->pieceCount()) {
         return;
     }
     const HlsSegment& segment = live.sourcePlaylist->piece(piece);
@@ -1500,7 +1576,7 @@ void AudioCache::launchSegment(Live& live, int piece)
 
 bool AudioCache::reserveSpace(Live& live, std::int64_t bytes)
 {
-    if (live.entry->dir.isEmpty() || live.doomed || !m_config.diskEnabled) {
+    if (live.entry->dir.isEmpty() || live.doomed || live.tagging || !m_config.diskEnabled) {
         return false;
     }
     if (m_ledger.totalBytes() + bytes > m_config.diskBudget) {
@@ -1577,6 +1653,8 @@ void AudioCache::storePiece(Live& live, int piece, const QByteArray& data)
             m_diskStalled = written.error().code == ErrorCode::NoSpace;
         }
     }
+    // Insert into RAM before marking PieceMap present so concurrent readers never miss RAM on a marked piece.
+    m_memory.insert(PieceKey{entry.id, entry.current->id, static_cast<std::uint32_t>(piece)}, data);
     {
         const std::scoped_lock lock(entry.mutex);
         entry.current->map.mark(piece, static_cast<std::uint32_t>(size), sum);
@@ -1584,10 +1662,11 @@ void AudioCache::storePiece(Live& live, int piece, const QByteArray& data)
     }
     if (!onDisk && !entry.dir.isEmpty()) {
         live.volatilePieces.insert(piece);
+    } else if (onDisk) {
+        live.volatilePieces.remove(piece);
     }
     live.retries = 0;           // progress: a flaky connection may keep resuming
     live.urlRefreshed = false;  // and the URL that delivered it may expire again later
-    m_memory.insert(PieceKey{entry.id, entry.current->id, static_cast<std::uint32_t>(piece)}, data);
     entry.changed.notify_all();
     if (onDisk) {
         scheduleFlush(entry.name);
@@ -1712,23 +1791,29 @@ void AudioCache::maybeTag(Live& live)
     const std::uint32_t generation = entry.current->id;
     const QByteArray name = entry.name;
     const QByteArray expected = info.payloadHash;
-    (void)QtConcurrent::run([file, tags, expected, ops, mailbox = m_mailbox, cache = this, name, generation] {
-        Result<PieceMap> outcome = [&] -> Result<PieceMap> {
-            if (auto written = writeTags(file, tags, expected, *ops); !written) {
-                return std::unexpected(written.error());
-            }
-            return mapOfFile(file);
-        }();
-        mailbox->post([cache, name, generation, outcome = std::move(outcome)] mutable {
-            cache->onTagged(name, generation, std::move(outcome));
-        });
-    });
+    const std::weak_ptr<Live> token = m_live.value(name);
+    m_tagJobs.removeIf([](const QFuture<void>& job) { return job.isFinished(); });
+    m_tagJobs.append(
+        QtConcurrent::run([file, tags, expected, ops, mailbox = m_mailbox, cache = this, name, token, generation] {
+            Result<PieceMap> outcome = [&] -> Result<PieceMap> {
+                if (auto written = writeTags(file, tags, expected, *ops); !written) {
+                    return std::unexpected(written.error());
+                }
+                return mapOfFile(file);
+            }();
+            mailbox->post([cache, name, token, generation, outcome = std::move(outcome)] mutable {
+                cache->onTagged(name, token, generation, std::move(outcome));
+            });
+        }));
 }
 
-void AudioCache::onTagged(const QByteArray& name, std::uint32_t generation, Result<PieceMap> map)
+void AudioCache::onTagged(const QByteArray& name, const std::weak_ptr<Live>& token, std::uint32_t generation,
+                          Result<PieceMap> map)
 {
+    m_tagJobs.removeIf([](const QFuture<void>& job) { return job.isFinished(); });
+    const std::shared_ptr<Live> owner = token.lock();
     Live* l = live(name);
-    if (l == nullptr) {
+    if (l == nullptr || owner.get() != l) {
         return;
     }
     l->tagging = false;
@@ -1739,12 +1824,14 @@ void AudioCache::onTagged(const QByteArray& name, std::uint32_t generation, Resu
         sameGeneration = entry.current->id == generation;
     }
     if (!map) {
-        if (map.error().code == ErrorCode::Unsupported) {
-            const std::scoped_lock lock(entry.mutex);
-            entry.info.taggedFor = l->tagAttemptFor;  // sidecar only for this container
-        } else {
-            l->tagFailedFor = l->tagAttemptFor;  // the same pass would fail the same way
-            qCInfo(lcCache) << "tagging skipped, the entry is unchanged:" << map.error().describe();
+        if (sameGeneration) {
+            if (map.error().code == ErrorCode::Unsupported) {
+                const std::scoped_lock lock(entry.mutex);
+                entry.info.taggedFor = l->tagAttemptFor;  // sidecar only for this container
+            } else {
+                l->tagFailedFor = l->tagAttemptFor;  // the same pass would fail the same way
+                qCInfo(lcCache) << "tagging skipped, the entry is unchanged:" << map.error().describe();
+            }
         }
     } else if (sameGeneration && !entry.dir.isEmpty()) {
         // The file was rewritten: readers opened from now on use the new layout; open readers keep the old file.
@@ -1759,7 +1846,7 @@ void AudioCache::onTagged(const QByteArray& name, std::uint32_t generation, Resu
     }
     writeSidecar(entry);
     persistMap(entry);
-    if (!entry.dir.isEmpty()) {  // empty: the cache moved while tagging
+    if (!entry.dir.isEmpty() && !l->doomed) {  // empty: the cache moved while tagging
         m_ledger.upsert(name, directorySize(entry.dir), accessStamp());
     }
     scheduleFlush({});
@@ -1783,14 +1870,15 @@ void AudioCache::fetchCovers(Live& live)
         const std::scoped_lock lock(entry.mutex);
         info = entry.info;
     }
+    const std::weak_ptr<Live> token = m_live.value(entry.name);
     const auto request = [&](const QUrl& url, bool thumb) {
         net::Request r;
         r.url = url;
         r.cache = net::CacheMode::Bypass;
         ++live.coverFetches;
         net::Callbacks callbacks;
-        callbacks.onFinished = [this, name = entry.name, thumb](Result<net::Response> result) {
-            storeCover(name, thumb, std::move(result));
+        callbacks.onFinished = [this, name = entry.name, token, thumb](Result<net::Response> result) {
+            storeCover(name, token, thumb, std::move(result));
         };
         m_transport.send(std::move(r), this, std::move(callbacks));
     };
@@ -1802,10 +1890,12 @@ void AudioCache::fetchCovers(Live& live)
     }
 }
 
-void AudioCache::storeCover(const QByteArray& name, bool thumb, Result<net::Response> result)
+void AudioCache::storeCover(const QByteArray& name, const std::weak_ptr<Live>& token, bool thumb,
+                            Result<net::Response> result)
 {
+    const std::shared_ptr<Live> owner = token.lock();
     Live* l = live(name);
-    if (l == nullptr) {
+    if (l == nullptr || owner.get() != l) {
         return;
     }
     --l->coverFetches;
@@ -1976,14 +2066,20 @@ void AudioCache::removeTrack(const QString& trackId)
     for (const TrackInfo& info : cachedTracks()) {
         if (info.key.trackId == trackId) {
             const QByteArray name = info.key.name();
+            m_retired.remove(name);
             if (Live* l = live(name)) {
                 l->doomed = true;
+                m_ledger.remove(name);
+                m_entryComplete.remove(name);
+                m_entryCovers.remove(name);
+                m_memory.dropEntry(l->entry->id);
             } else {
                 removeEntryFiles(name);
             }
         }
     }
     collectCovers();
+    scheduleFlush({});
     Q_EMIT usageChanged();
 }
 

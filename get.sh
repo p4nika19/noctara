@@ -52,7 +52,12 @@ done
 # --- An existing installation ---------------------------------------------------------------------------------------
 
 installed=
-for prefix in ${PREFIX:+"$PREFIX"} "$HOME/.local" /usr/local /usr; do
+if [[ -n $PREFIX ]]; then
+    prefixes=("${PREFIX%/}")
+else
+    prefixes=("$HOME/.local" /usr/local /usr)
+fi
+for prefix in "${prefixes[@]}"; do
     [[ -f $prefix/lib/noctara/manifest ]] && { installed=$prefix; break; }
 done
 
@@ -92,10 +97,10 @@ if ! command -v git >/dev/null; then
     for pm in "pacman -S --needed --noconfirm" "dnf install -y" "zypper --non-interactive install" \
               "apt-get install -y" "xbps-install -Sy" "apk add"; do
         command -v "${pm%% *}" >/dev/null || continue
-        if (( ASSUME_YES )) || { (: < /dev/tty) 2>/dev/null && printf '%s [Y/n] ' "$(say "Install git with: $pm git?" "Установить git командой: $pm git?")" > /dev/tty \
-                                   && read -r answer < /dev/tty && [[ -z $answer || $answer =~ ^[YyДд] ]]; }; then
+        if (( ${#sudo[@]} > 0 )) && { (( ASSUME_YES )) || { (: < /dev/tty) 2>/dev/null && printf '%s [Y/n] ' "$(say "Install git with: $pm git?" "Установить git командой: $pm git?")" > /dev/tty \
+                                   && read -r answer < /dev/tty && [[ -z $answer || $answer =~ ^[YyДд] ]]; }; }; then
             # shellcheck disable=SC2086 # the command is a word list on purpose
-            "${sudo[@]}" ${pm} git
+            "${sudo[@]}" ${pm} git || true
         fi
         break
     done
@@ -110,8 +115,16 @@ if [[ -d $SOURCE/.git && $(git -C "$SOURCE" config --get remote.origin.url 2>/de
     git -C "$SOURCE" checkout --quiet --force FETCH_HEAD
     git -C "$SOURCE" clean --quiet -fdx -e build -e .xmake
 else
-    if [[ -e $SOURCE ]]; then
-        [[ -d $SOURCE/.git || -z $(ls -A "$SOURCE" 2>/dev/null) ]] \
+    if [[ -e $SOURCE || -L $SOURCE ]]; then
+        is_noctara_checkout=0
+        if [[ -d $SOURCE && ! -L $SOURCE ]]; then
+            if [[ -d $SOURCE/.git && -f $SOURCE/xmake.lua && -f $SOURCE/src/app/main.cpp ]]; then
+                is_noctara_checkout=1
+            elif [[ -r $SOURCE ]] && [[ -z $(ls -A "$SOURCE") ]]; then
+                is_noctara_checkout=1
+            fi
+        fi
+        (( is_noctara_checkout )) \
             || die "$SOURCE exists and is not a Noctara checkout; move it away or set NOCTARA_SOURCE_DIR." \
                    "$SOURCE существует и это не исходники Noctara; уберите его или задайте NOCTARA_SOURCE_DIR."
         rm -rf -- "$SOURCE"

@@ -6,6 +6,7 @@
 #include "net/CurlSupport.hpp"
 #include "net/DnsCache.hpp"
 #include "net/DnsMessage.hpp"
+#include "net/DnsUpstream.hpp"
 #include "net/NetworkConfig.hpp"
 #include "net/ProxyRules.hpp"
 #include "net/Redaction.hpp"
@@ -176,6 +177,17 @@ TEST_SUITE("net.dns.message")
             hex("0001 8380 0001 0000 0000 0000 03617069 0474657374 00 0001 0001"), "api.test", dns::RecordType::A);
         REQUIRE(truncated);
         CHECK(truncated->truncated);
+
+        // Non-IN class (Chaos = 0x0003) A record must be ignored rather than accepted as an IN address.
+        const auto nonIn = dns::decodeResponse(hex("0001 8180 0001 0001 0000 0000 03617069 0474657374 00 0001 0001"
+                                                   "c00c 0001 0003 0000003c 0004 c000020a"),
+                                               "api.test", dns::RecordType::A);
+        REQUIRE(nonIn);
+        CHECK(nonIn->addresses.empty());
+
+        // Plaintext HTTP DoH to localhost is forbidden when a non-loopback bootstrap IP is configured.
+        CHECK(net::dohUrlAllowed(QUrl(QStringLiteral("http://localhost/dns-query")), {}, true));
+        CHECK_FALSE(net::dohUrlAllowed(QUrl(QStringLiteral("http://localhost/dns-query")), {ip("1.1.1.1")}, true));
     }
 }
 

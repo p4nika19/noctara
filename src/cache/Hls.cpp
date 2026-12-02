@@ -51,7 +51,7 @@ bool parseByteRange(QByteArrayView text, std::int64_t previousEnd, HlsSegment& s
     const qsizetype at = text.indexOf('@');
     bool ok = false;
     segment.rangeLength = (at < 0 ? text : text.first(at)).toLongLong(&ok);
-    if (!ok || segment.rangeLength < 0) {
+    if (!ok || segment.rangeLength <= 0) {
         return false;
     }
     if (at >= 0) {
@@ -159,8 +159,12 @@ Result<HlsPlaylist> parseHls(QByteArrayView text, const QUrl& base)
             endList = true;
         } else if (line.startsWith("#EXT-X-MAP:")) {
             const QByteArrayView list = line.sliced(11);
+            const QByteArray uri = attribute(list, "URI");
+            if (uri.isEmpty()) {
+                return fail(ErrorCode::ParseError, "EXT-X-MAP missing URI");
+            }
             HlsSegment init;
-            init.url = base.resolved(QUrl::fromEncoded(attribute(list, "URI")));
+            init.url = base.resolved(QUrl::fromEncoded(uri));
             if (const QByteArray range = attribute(list, "BYTERANGE");
                 !range.isEmpty() && !parseByteRange(range, 0, init)) {
                 return fail(ErrorCode::ParseError, "bad EXT-X-MAP byte range");

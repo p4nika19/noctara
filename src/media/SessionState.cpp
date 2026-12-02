@@ -40,7 +40,7 @@ SessionState SessionState::fromJson(const QByteArray& json)
     state.shuffle = object.value(QStringLiteral("shuffle")).toBool();
     state.repeat = repeatFromName(object.value(QStringLiteral("repeat")).toString());
     for (const QJsonValue id : object.value(QStringLiteral("queue")).toArray()) {
-        if (id.isDouble() && id.toInteger() > 0 && state.queue.size() < kMaxQueue) {
+        if (id.isDouble() && id.toInteger() != 0 && state.queue.size() < kMaxQueue) {
             state.queue.push_back(id.toInteger());
         }
     }

@@ -148,6 +148,7 @@ T.Popup {
                         color: entry.modelData.danger ? Theme.colors.danger : Theme.colors.textPrimary
                         opacity: entry.modelData.dimmed ? 0.45 : (entry.available ? 1 : 0.45)
                         elide: Text.ElideRight
+                        textFormat: Text.PlainText
                         Component.onCompleted: list.widest = Math.max(list.widest, x + implicitWidth + (badge.visible ? badge.width + Theme.space.md : 0) + Theme.space.xl * 2)
                     }
                     Rectangle {

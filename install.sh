@@ -13,6 +13,9 @@
 # apt (Debian, Ubuntu, Mint), xbps (Void), apk (Alpine), emerge (Gentoo, printed only).
 set -euo pipefail
 
+CLEANUP=()
+trap '(( ${#CLEANUP[@]} )) && rm -rf -- "${CLEANUP[@]}"' EXIT
+
 SOURCE_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 PREFIX="$HOME/.local"
 DEPS=1
@@ -252,6 +255,10 @@ qt_dir() {
     dirname "$("$qmake" -query QT_HOST_BINS)"
 }
 
+xmake_ver() {
+    xmake --version 2>/dev/null | sed -nE 's/.*v([0-9]+\.[0-9]+\.[0-9]+).*/\1/p; T; q' || true
+}
+
 check_toolchain() {
     local problems=() qmake qtversion clang_version xmake_version probe
     command -v clang++ >/dev/null || problems+=("clang (C++ compiler, $MIN_CLANG or newer)")
@@ -260,7 +267,7 @@ check_toolchain() {
     command -v git >/dev/null || problems+=("git")
 
     if command -v xmake >/dev/null; then
-        xmake_version=$(xmake --version 2>/dev/null | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n1 | tr -d v)
+        xmake_version=$(xmake_ver)
         version_at_least "${xmake_version:-0}" "$MIN_XMAKE" || problems+=("xmake $MIN_XMAKE or newer (found ${xmake_version:-?})")
     else
         problems+=("xmake $MIN_XMAKE or newer")
@@ -294,6 +301,7 @@ check_toolchain() {
     if command -v clang++ >/dev/null; then
         clang_version=$(clang++ -dumpversion 2>/dev/null | cut -d. -f1)
         probe=$(mktemp -d)
+        CLEANUP+=("$probe")
         printf 'ok' > "$probe/data.txt"
         cat > "$probe/probe.cpp" <<'CPP'
 #include <toml++/toml.hpp>
@@ -330,7 +338,7 @@ CPP
 step "Installing Noctara into $PREFIX" "Установка Noctara в $PREFIX"
 [[ $(uname -m) == x86_64 ]] || die "Noctara is built for x86_64 only for now (this is $(uname -m))." \
                                    "Пока Noctara собирается только для x86_64 (здесь $(uname -m))."
-if [[ $OS_ID == alpine ]] || ldd --version 2>&1 | grep -qi musl; then
+if [[ $OS_ID == alpine || $(ldd --version 2>&1 || true) == *[Mm][Uu][Ss][Ll]* ]]; then
     warn "Protected (Go+) tracks need glibc: on musl systems they will not play." \
          "Защищённым (Go+) трекам нужна glibc: в системах с musl они воспроизводиться не будут."
 fi
@@ -339,8 +347,7 @@ fi
 
 # xmake is missing from some repositories (openSUSE, Void) and too old in others (Debian 13, Ubuntu 24.04): xmake's own
 # installer puts a current one into ~/.local/bin.
-if ! command -v xmake >/dev/null \
-    || ! version_at_least "$(xmake --version 2>/dev/null | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n1 | tr -d v)" "$MIN_XMAKE"; then
+if ! command -v xmake >/dev/null || ! version_at_least "$(xmake_ver)" "$MIN_XMAKE"; then
     warn "xmake $MIN_XMAKE or newer is needed and your repositories do not have it." \
          "Нужен xmake $MIN_XMAKE или новее, а в ваших репозиториях его нет."
     if ask "Install it into ~/.local/bin with xmake's own installer (curl -fsSL https://xmake.io/shget.text | bash)?" \
@@ -364,11 +371,13 @@ cd "$SOURCE_DIR"
 # ThinLTO links through clang's LLVMgold plugin, which some distributions package separately: without it, no LTO.
 LTO=y
 lto_probe=$(mktemp -d)
+CLEANUP+=("$lto_probe")
 printf 'int main() { return 0; }\n' > "$lto_probe/lto.cpp"
 clang++ -flto=thin -fuse-ld=mold -o "$lto_probe/lto" "$lto_probe/lto.cpp" >/dev/null 2>&1 || LTO=n
 rm -rf "$lto_probe"
 # Built for this machine (--march=native) and without -Werror: another compiler version may warn about new things.
 configure_log=$(mktemp)
+CLEANUP+=("$configure_log")
 if ! xmake f -y -m release --qt="$QT_DIR" --march=native --lto="$LTO" --release_werror=n > "$configure_log" 2>&1; then
     cat "$configure_log" >&2
     rm -f "$configure_log"
@@ -379,16 +388,35 @@ xmake build -y -j "$JOBS" noctara || die "The build failed (see above)." "Сбо
 
 step "Copying files" "Копирование файлов"
 INSTALL=()
-if [[ ! -w $PREFIX && -d $PREFIX ]] || [[ ! -d $PREFIX && ! -w $(dirname "$PREFIX") ]]; then
+check_dir=$PREFIX
+while [[ ! -e $check_dir && $check_dir != / && $check_dir != . ]]; do
+    check_dir=$(dirname "$check_dir")
+done
+if [[ ! -w $check_dir ]]; then
     (( ${#SUDO[@]} )) || die "$PREFIX is not writable and sudo is missing." "$PREFIX недоступен для записи, а sudo нет."
     INSTALL=("${SUDO[@]}")
 fi
 LIBDIR="$PREFIX/lib/noctara"
 SHARE="$PREFIX/share"
 staging=$(mktemp -d)
-trap 'rm -rf "$staging"' EXIT
+CLEANUP+=("$staging")
 # The desktop entry starts the installed binary by its full path: ~/.local/bin is not in every desktop's PATH.
-sed "s|^Exec=noctara|Exec=$PREFIX/bin/noctara|" resources/app/noctara.desktop > "$staging/noctara.desktop"
+desktop_exec="$PREFIX/bin/noctara"
+if [[ $desktop_exec =~ [[:space:]\"\'\\\$\`\&\|\;\(\)\<\>\*\?\~] ]]; then
+    desktop_exec=${desktop_exec//\\/\\\\}
+    desktop_exec=${desktop_exec//\"/\\\"}
+    desktop_exec=${desktop_exec//\$/\\\$}
+    desktop_exec=${desktop_exec//\`/\\\`}
+    desktop_exec="\"$desktop_exec\""
+fi
+desktop_exec=${desktop_exec//%/%%}
+while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $line == Exec=noctara ]]; then
+        printf 'Exec=%s\n' "$desktop_exec"
+    else
+        printf '%s\n' "$line"
+    fi
+done < resources/app/noctara.desktop > "$staging/noctara.desktop"
 revision=$(git -C "$SOURCE_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)
 cat > "$staging/manifest" <<EOF
 $PREFIX/bin/noctara

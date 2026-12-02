@@ -7,6 +7,8 @@
 
 #include <QCoreApplication>
 
+#include <algorithm>
+
 namespace noctara::ui {
 
 namespace {
@@ -70,6 +72,20 @@ void SettingsModel::refreshAll()
 {
     if (!m_rows.empty()) {
         Q_EMIT dataChanged(index(0), index(count() - 1));
+    }
+}
+
+void SettingsModel::refreshStatus(const QString& key)
+{
+    const auto indexOpt = m_store.schema().indexOf(key.toStdString());
+    if (!indexOpt) {
+        return;
+    }
+    const auto it = std::ranges::find(m_rows, *indexOpt);
+    if (it != m_rows.end()) {
+        const auto row = static_cast<int>(it - m_rows.begin());
+        const QModelIndex idx = index(row);
+        Q_EMIT dataChanged(idx, idx, {StatusRole});
     }
 }
 

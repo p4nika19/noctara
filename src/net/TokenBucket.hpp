@@ -16,6 +16,7 @@ public:
     {
         m_rate = std::max<std::int64_t>(bytesPerSecond, 0);
         m_tokens = burst();
+        m_remainder = 0;
         m_last = now;
     }
     [[nodiscard]] bool limited() const noexcept { return m_rate > 0; }
@@ -57,14 +58,18 @@ private:
         const std::int64_t untilFull = m_rate > 0 ? (burst() - m_tokens) * 1'000'000 / m_rate + 1 : 0;
         if (m_rate > 0 && elapsed >= untilFull) {
             m_tokens = burst();
+            m_remainder = 0;
         } else {
-            m_tokens = std::min(burst(), m_tokens + m_rate * elapsed / 1'000'000);
+            const std::int64_t total = m_remainder + m_rate * elapsed;
+            m_tokens = std::min(burst(), m_tokens + total / 1'000'000);
+            m_remainder = m_tokens == burst() ? 0 : total % 1'000'000;
         }
         m_last = now;
     }
 
     std::int64_t m_rate = 0;
     std::int64_t m_tokens = 0;
+    std::int64_t m_remainder = 0;
     Clock::time_point m_last{};
 };
 

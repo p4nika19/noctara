@@ -246,13 +246,36 @@ Result<std::unique_ptr<Decoder>> Decoder::open(StreamSource& source, AudioFormat
     std::optional<std::int64_t> duration;
     if (format->duration > 0) {
         duration = av_rescale(format->duration, 1000, AV_TIME_BASE);
+    } else if (stream->duration > 0 && stream->time_base.den > 0) {
+        duration = av_rescale_q(stream->duration, stream->time_base, AVRational{1, 1000});
     }
+    StreamMetadata metadata;
+    if (stream->codecpar != nullptr) {
+        if (const char* name = avcodec_get_name(stream->codecpar->codec_id); name != nullptr) {
+            metadata.codec = QString::fromLatin1(name);
+        }
+        const std::int64_t rate = stream->codecpar->bit_rate > 0 ? stream->codecpar->bit_rate : format->bit_rate;
+        if (rate > 0) {
+            metadata.bitrateKbps = static_cast<int>(std::min<std::int64_t>((rate + 500) / 1000, 1'000'000));
+        }
+    }
+    const auto dict = [raw = format->metadata](const char* key) -> QString {
+        if (raw == nullptr) {
+            return {};
+        }
+        const AVDictionaryEntry* entry = av_dict_get(raw, key, nullptr, 0);
+        return entry != nullptr && entry->value != nullptr ? QString::fromUtf8(entry->value) : QString();
+    };
+    metadata.title = dict("title");
+    metadata.artist = dict("artist");
+    metadata.album = dict("album");
     const bool segmented = !source.seekable();
     // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): the private constructor is only reachable from here
     std::unique_ptr<Decoder> decoder(new Decoder(std::move(impl), output, start.frame));
     decoder->m_trimTo = start.trimTo;
     decoder->m_usePts = !segmented;
     decoder->m_durationMs = duration;
+    decoder->m_metadata = std::move(metadata);
     return decoder;
 }
 

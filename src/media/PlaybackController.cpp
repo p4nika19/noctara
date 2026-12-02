@@ -927,13 +927,14 @@ void PlaybackController::seek(qint64 ms)
     if (!hasTrack()) {
         return;
     }
-    ms = std::max<qint64>(ms, 0);
+    constexpr qint64 kMaxSeekMs = std::numeric_limits<qint64>::max() / 1'000'000;
+    ms = std::clamp<qint64>(ms, 0, kMaxSeekMs);
     if (m_duration > 0) {
         ms = std::min(ms, m_duration);  // unknown until a stub is looked up
     }
     if (m_ended) {
         m_ended = false;
-        startCurrent(ms, false);
+        startCurrent(ms, !m_pendingPlay);
     } else if (!m_started) {
         startCurrent(ms, !m_pendingPlay);
     } else {

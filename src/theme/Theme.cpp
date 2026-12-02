@@ -90,12 +90,12 @@ void Theme::onSettingChanged(const QString& key)
     } else if (is(keys::GlowIntensity) || is(keys::GlassOpacity)) {
         updatePalette(0);
         updateGlass();
-    } else if (is(keys::ButtonShape) || is(keys::Density)) {
+    } else if (is(keys::ButtonShape) || is(keys::Density) || is(keys::CornerRadius) ||
+               is(keys::CornerRadiusMultiplier) || is(keys::IconWeight) || is(keys::CoverArtShape)) {
         updateMetrics();
     } else if (is(keys::ColorTransition)) {
         updateMotion();
-    } else if (is(keys::UiScale) || is(keys::CornerRadius) || is(keys::CornerRadiusMultiplier) ||
-               is(keys::IconWeight) || is(keys::CoverArtShape)) {
+    } else if (is(keys::UiScale)) {
         updateMetrics();
         updateFonts();
     } else if (is(keys::FontScale) || is(keys::HeadingFont) || is(keys::BodyFont) || is(keys::MonoFont)) {
@@ -369,7 +369,8 @@ void Theme::updateGlass()
     glass.requestedSurface = m_settings.stringValue(keys::GlassSurface);
     QString surface = glass.requestedSurface;
     if (surface == u"liquid" &&
-        (!glass.blurred || (!m_styleCap.isEmpty() && styleCost(m_styleCap) < styleCost(QStringLiteral("liquid"))))) {
+        (!glass.blurred || !m_liquidGlassAllowed ||
+         (!m_styleCap.isEmpty() && styleCost(m_styleCap) < styleCost(QStringLiteral("liquid"))))) {
         surface = QStringLiteral("frosted");
     }
     glass.surface = surface;
@@ -455,9 +456,13 @@ QVariant Theme::themeValue(std::string_view key) const
     return {};
 }
 
-void Theme::setBlurAvailable(bool available)
+void Theme::setBlurAvailable(bool available, bool liquidGlassAllowed)
 {
+    if (available == m_blurAvailable && liquidGlassAllowed == m_liquidGlassAllowed) {
+        return;
+    }
     m_blurAvailable = available;
+    m_liquidGlassAllowed = liquidGlassAllowed;
     updateGlass();
 }
 

@@ -9,6 +9,7 @@
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
+#include <QPointer>
 #include <QUrl>
 
 #include <limits>
@@ -132,10 +133,10 @@ void MprisService::trackChanged()
     if (m_covers != nullptr && url != m_artFor) {
         m_artFor = url;
         m_artFile.clear();
-        m_covers->request(url, [this, url](const QString& path) {
-            if (url == m_artFor && path != m_artFile) {
-                m_artFile = path;
-                propertiesChanged(kPlayerInterface, {{QStringLiteral("Metadata"), metadata()}});
+        m_covers->request(url, [self = QPointer(this), url](const QString& path) {
+            if (self != nullptr && url == self->m_artFor && path != self->m_artFile) {
+                self->m_artFile = path;
+                self->propertiesChanged(kPlayerInterface, {{QStringLiteral("Metadata"), self->metadata()}});
             }
         });
     }

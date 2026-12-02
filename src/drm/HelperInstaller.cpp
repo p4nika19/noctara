@@ -121,6 +121,17 @@ Result<void> extractZip(const QString& zip, const QString& into)
             name.endsWith("/..")) {
             return fail(ErrorCode::Corrupt, "archive entry outside its folder: " + name.toStdString());
         }
+        if (archive_entry_hardlink(entry) != nullptr) {
+            return fail(ErrorCode::Corrupt, "archive entry contains a hardlink: " + name.toStdString());
+        }
+        if (const char* symlink = archive_entry_symlink(entry); symlink != nullptr) {
+            const QString linkTarget = QFile::decodeName(symlink);
+            const QString resolved =
+                QDir::cleanPath(QFileInfo(folder + u'/' + QFile::decodeName(name)).path() + u'/' + linkTarget);
+            if (QFileInfo(linkTarget).isAbsolute() || (resolved != folder && !resolved.startsWith(folder + u'/'))) {
+                return fail(ErrorCode::Corrupt, "archive symlink escapes its folder: " + name.toStdString());
+            }
+        }
         const QByteArray target = base + name;
         archive_entry_set_pathname(entry, target.constData());
         if (archive_write_header(writer.get(), entry) != ARCHIVE_OK) {
@@ -245,14 +256,16 @@ private:
             request.range = net::ByteRange{.first = m_offset, .last = -1};
         }
         net::Callbacks callbacks;
+        m_responseOk = false;
         callbacks.onResponse = [this](const net::Response& response) {
+            m_responseOk = response.status == 200 || response.status == 206;
             if (response.status == 200 && m_offset > 0) {
                 restartFile();  // the server sent the whole file instead of the rest
             }
         };
         callbacks.onData = [this, artifact](const QByteArray& chunk) {
-            if (m_writeFailed || m_downloadTooLarge) {
-                return;  // callbacks already queued when the transfer was cancelled
+            if (!m_responseOk || m_writeFailed || m_downloadTooLarge) {
+                return;  // callbacks already queued when the transfer was cancelled or failed HTTP status
             }
             if (chunk.size() > artifact.size - m_offset) {
                 m_downloadTooLarge = true;
@@ -285,6 +298,7 @@ private:
         (void)m_file->seek(0);
         m_hash.reset();
         m_offset = 0;
+        m_reported = 0;
     }
 
     void finishDownload(const Artifact& artifact, Result<net::Response> response)
@@ -434,6 +448,7 @@ private:
     std::int64_t m_reported = 0;  // progress last reported at
     std::int64_t m_done = 0;      // bytes of finished files
     std::int64_t m_total = 0;
+    bool m_responseOk = false;
     bool m_writeFailed = false;
     bool m_downloadTooLarge = false;
     bool m_cancelled = false;

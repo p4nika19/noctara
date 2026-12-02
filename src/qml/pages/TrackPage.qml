@@ -10,8 +10,8 @@ Item {
 
     required property TrackDetail detail
     property string tab: "related"
-    readonly property bool current: Player.hasTrack && Player.trackId === String(detail.trackId)
-    readonly property bool liked: Catalog.likedRevision >= 0 && Catalog.isLiked(detail.trackId)
+    readonly property bool current: detail !== null && Player.hasTrack && Player.trackId === String(detail.trackId)
+    readonly property bool liked: detail !== null && Catalog.likedRevision >= 0 && Catalog.isLiked(detail.trackId)
 
     function loadTab() {
         if (!detail)
@@ -30,6 +30,8 @@ Item {
     }
 
     function play() {
+        if (!root.detail)
+            return
         if (root.current)
             Player.playPause()
         else
@@ -67,7 +69,7 @@ Item {
                             id: cover
                             anchors.fill: parent
                             radius: Theme.radius.lg
-                            source: root.detail.artwork
+                            source: root.detail ? root.detail.artwork : ""
                         }
                     }
                     Column {
@@ -84,19 +86,19 @@ Item {
                             }
                             Tag {
                                 anchors.verticalCenter: parent.verticalCenter
-                                visible: root.detail.isPrivate
+                                visible: root.detail !== null && root.detail.isPrivate
                                 text: qsTr("Private")
                             }
                             Tag {
                                 anchors.verticalCenter: parent.verticalCenter
-                                visible: root.detail.preview && !root.detail.protectedMedia
+                                visible: root.detail !== null && root.detail.preview && !root.detail.protectedMedia
                                 text: qsTr("Preview")
                                 tooltip: qsTr("Only a 30-second preview is available to your account.")
                             }
                         }
                         Text {
                             width: parent.width
-                            text: root.detail.title
+                            text: root.detail ? root.detail.title : ""
                             font: Theme.font.headline
                             color: Theme.colors.textPrimary
                             wrapMode: Text.Wrap
@@ -106,23 +108,26 @@ Item {
                             Accessible.role: Accessible.Heading
                         }
                         Text {
-                            width: Math.min(implicitWidth, parent.width)
-                            text: root.detail.artist
+                            width: parent.width
+                            text: root.detail ? root.detail.artist : ""
                             font: Theme.font.bodyStrong
                             color: artistArea.containsMouse ? Theme.colors.accent : Theme.colors.textSecondary
                             elide: Text.ElideRight
                             textFormat: Text.PlainText
                             MouseArea {
                                 id: artistArea
-                                anchors.fill: parent
+                                x: 0
+                                y: 0
+                                width: Math.min(parent.width, parent.contentWidth)
+                                height: parent.height
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: if (root.detail.artistId > 0) Window.window.openUser(root.detail.artistId)
+                                onClicked: if (root.detail && root.detail.artistId > 0) Window.window.openUser(root.detail.artistId)
                             }
                         }
                         Text {
                             width: parent.width
-                            text: Format.revision < 0 ? "" : [
+                            text: Format.revision < 0 || !root.detail ? "" : [
                                 root.detail.genre,
                                 root.detail.album.length > 0 ? qsTr("from %1").arg(root.detail.album) : "",
                                 root.detail.released && !isNaN(root.detail.released) ? Format.date(root.detail.released) : "",
@@ -137,7 +142,7 @@ Item {
                             width: parent.width
                             visible: text.length > 0
                             // Small counts with their plural forms, large ones compact ("26.5K plays").
-                            text: Format.revision < 0 ? "" : [
+                            text: Format.revision < 0 || !root.detail ? "" : [
                                 root.detail.plays === undefined ? ""
                                 : root.detail.plays < 1000 ? qsTr("%n play(s)", "", root.detail.plays)
                                 : qsTr("%1 plays").arg(Format.count(root.detail.plays)),
@@ -162,47 +167,47 @@ Item {
                                 variant: "primary"
                                 iconName: root.current && Player.playing ? "pause" : "play"
                                 text: root.current && Player.playing ? qsTr("Pause") : qsTr("Play")
-                                enabled: root.detail.self.count > 0
+                                enabled: root.detail !== null && root.detail.self.count > 0
                                 onClicked: root.play()
                             }
                             IconButton {
                                 iconName: "heart"
                                 checked: root.liked
                                 text: root.liked ? qsTr("Remove from likes") : qsTr("Like")
-                                enabled: Account.signedIn && root.detail.self.count > 0
-                                onClicked: Catalog.toggleLike(root.detail.trackId)
+                                enabled: Account.signedIn && root.detail !== null && root.detail.self.count > 0
+                                onClicked: if (root.detail) Catalog.toggleLike(root.detail.trackId)
                             }
                             IconButton {
                                 id: addButton
                                 iconName: "plus"
                                 text: qsTr("Add to playlist…")
-                                enabled: Account.signedIn && root.detail.self.count > 0
-                                onClicked: Window.window.showPlaylistMenu(root.detail.trackId,
-                                                                          addButton.mapToItem(null, 0, addButton.height))
+                                enabled: Account.signedIn && root.detail !== null && root.detail.self.count > 0
+                                onClicked: if (root.detail) Window.window.showPlaylistMenu(root.detail.trackId,
+                                                                                          addButton.mapToItem(null, 0, addButton.height))
                             }
                             IconButton {
                                 iconName: "list-start"
                                 text: qsTr("Play next")
-                                enabled: root.detail.self.count > 0
-                                onClicked: Player.enqueueCollection(root.detail.self, 0, true)
+                                enabled: root.detail !== null && root.detail.self.count > 0
+                                onClicked: if (root.detail) Player.enqueueCollection(root.detail.self, 0, true)
                             }
                             IconButton {
                                 iconName: "list-plus"
                                 text: qsTr("Add to queue")
-                                enabled: root.detail.self.count > 0
-                                onClicked: Player.enqueueCollection(root.detail.self, 0, false)
+                                enabled: root.detail !== null && root.detail.self.count > 0
+                                onClicked: if (root.detail) Player.enqueueCollection(root.detail.self, 0, false)
                             }
                             IconButton {
                                 iconName: "external-link"
                                 text: qsTr("Open on SoundCloud")
-                                enabled: root.detail.permalink.length > 0
-                                onClicked: App.openLink(root.detail.permalink)
+                                enabled: root.detail !== null && root.detail.permalink.length > 0
+                                onClicked: if (root.detail) App.openLink(root.detail.permalink)
                             }
                             IconButton {
                                 iconName: "copy"
                                 text: qsTr("Copy link")
-                                enabled: root.detail.permalink.length > 0
-                                onClicked: Window.window.copyLink(root.detail.permalink)
+                                enabled: root.detail !== null && root.detail.permalink.length > 0
+                                onClicked: if (root.detail) Window.window.copyLink(root.detail.permalink)
                             }
                         }
                     }
@@ -210,28 +215,28 @@ Item {
 
                 // The track could not be loaded (offline, removed, private).
                 Row {
-                    visible: root.detail.errorCode >= 0 && root.detail.title.length === 0
+                    visible: root.detail !== null && root.detail.errorCode >= 0 && root.detail.title.length === 0
                     spacing: Theme.space.md
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: Format.revision < 0 ? "" : Format.error(root.detail.errorCode)
+                        text: Format.revision < 0 || !root.detail ? "" : Format.error(root.detail.errorCode)
                         font: Theme.font.body
                         color: Theme.colors.textSecondary
                     }
                     Button {
                         text: qsTr("Try again")
-                        onClicked: root.detail.reload()
+                        onClicked: if (root.detail) root.detail.reload()
                     }
                 }
 
                 WaveformView {
                     width: parent.width
-                    visible: root.detail.waveform.length > 0
+                    visible: root.detail !== null && root.detail.waveform.length > 0
                     implicitHeight: 56 * Theme.scale
-                    samples: root.detail.waveform
+                    samples: root.detail ? root.detail.waveform : []
                     progress: root.current && Player.duration > 0 ? Math.min(1, Player.position / Player.duration) : 0
                     storedRanges: root.current ? Player.cachedRanges : []
-                    duration: root.detail.duration
+                    duration: root.detail ? root.detail.duration : 0
                     barWidth: 3 * Theme.scale
                     // Seeks in the playing track; another track starts from the beginning.
                     onSeekRequested: fraction => {
@@ -244,10 +249,10 @@ Item {
 
                 Flow {
                     width: parent.width
-                    visible: root.detail.tags.length > 0
+                    visible: root.detail !== null && root.detail.tags.length > 0
                     spacing: Theme.space.sm
                     Repeater {
-                        model: root.detail.tags
+                        model: root.detail ? root.detail.tags : []
                         delegate: Tag {
                             required property string modelData
                             text: "#" + modelData
@@ -259,8 +264,8 @@ Item {
                     id: description
                     property bool expanded: false
                     width: parent.width
-                    visible: root.detail.description.length > 0
-                    text: root.detail.description
+                    visible: root.detail !== null && root.detail.description.length > 0
+                    text: root.detail ? root.detail.description : ""
                     font: Theme.font.body
                     color: Theme.colors.textSecondary
                     wrapMode: Text.Wrap
@@ -296,11 +301,11 @@ Item {
     CollectionView {
         anchors.fill: parent
         visible: root.tab !== "comments"
-        model: root.tab === "playlists" ? root.detail.playlists : root.detail.related
+        model: root.detail ? (root.tab === "playlists" ? root.detail.playlists : root.detail.related) : null
         mode: root.tab === "playlists" ? "grid" : "list"
-        context: root.detail.title
+        context: root.detail ? root.detail.title : ""
         emptyText: root.tab === "playlists" ? qsTr("Not in any public playlist.") : qsTr("No related tracks.")
-        header: header
+        header: root.tab !== "comments" ? header : null
     }
 
     ListView {
@@ -315,8 +320,8 @@ Item {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         // Bound by tab, not by visibility, like CollectionView.
-        model: root.tab === "comments" ? root.detail.commentList : null
-        header: header
+        model: root.tab === "comments" && root.detail ? root.detail.commentList : null
+        header: root.tab === "comments" ? header : null
         spacing: Theme.space.md
         property bool atStart: true
         readonly property real headerExtent: headerItem ? headerItem.height : 0
@@ -331,7 +336,7 @@ Item {
             required property string avatar
             required property var at
             required property var position
-            width: ListView.view.width
+            width: ListView.view ? ListView.view.width : 0
             height: Math.max(avatarArt.height, text.implicitHeight)
             Accessible.role: Accessible.ListItem
             Accessible.name: user + ": " + body

@@ -121,10 +121,19 @@ QUrl pickThumbnail(const QJsonObject& obj)
     if (bestAny.isValid() && !bestAnyWebp && bestAnyWidth > 0) {
         return bestAny;
     }
-    if (const QUrl direct(obj.value(QStringLiteral("thumbnail")).toString(), QUrl::StrictMode); direct.isValid()) {
+    if (const QUrl direct(obj.value(QStringLiteral("thumbnail")).toString(), QUrl::StrictMode);
+        direct.isValid() && (direct.scheme() == u"https" || direct.scheme() == u"http")) {
         return direct;
     }
     return bestAny;
+}
+
+int safeRoundBitrate(double abr)
+{
+    if (!std::isfinite(abr) || abr <= 0.0) {
+        return 0;
+    }
+    return static_cast<int>(std::lround(std::clamp(abr, 0.0, 1'000'000.0)));
 }
 
 std::pair<QString, int> pickAudioFormatInfo(const QJsonObject& obj)
@@ -132,8 +141,8 @@ std::pair<QString, int> pickAudioFormatInfo(const QJsonObject& obj)
     // When yt-dlp runs with `-f ... --dump-single-json`, it populates the chosen stream's acodec/abr at top level.
     const QString topCodec = obj.value(QStringLiteral("acodec")).toString();
     const double topAbr = obj.value(QStringLiteral("abr")).toDouble(0.0);
-    if (!topCodec.isEmpty() && topCodec != u"none" && topAbr > 0.0) {
-        return {topCodec.section(u'.', 0, 0), static_cast<int>(std::lround(topAbr))};
+    if (!topCodec.isEmpty() && topCodec != u"none" && std::isfinite(topAbr) && topAbr > 0.0) {
+        return {topCodec.section(u'.', 0, 0), safeRoundBitrate(topAbr)};
     }
 
     QString bestAudioCodec;
@@ -150,8 +159,11 @@ std::pair<QString, int> pickAudioFormatInfo(const QJsonObject& obj)
         }
         const bool audioOnly = vcodec.isEmpty() || vcodec == u"none";
         double abr = f.value(QStringLiteral("abr")).toDouble(0.0);
-        if (abr <= 0.0) {
+        if (!std::isfinite(abr) || abr <= 0.0) {
             abr = f.value(QStringLiteral("tbr")).toDouble(0.0);
+        }
+        if (!std::isfinite(abr) || abr < 0.0) {
+            abr = 0.0;
         }
         if (audioOnly) {
             if (bestAudioCodec.isEmpty() || abr > bestAudioAbr) {
@@ -164,9 +176,9 @@ std::pair<QString, int> pickAudioFormatInfo(const QJsonObject& obj)
         }
     }
     if (!bestAudioCodec.isEmpty()) {
-        return {bestAudioCodec, static_cast<int>(std::lround(bestAudioAbr))};
+        return {bestAudioCodec, safeRoundBitrate(bestAudioAbr)};
     }
-    return {bestMuxedCodec, static_cast<int>(std::lround(bestMuxedAbr))};
+    return {bestMuxedCodec, safeRoundBitrate(bestMuxedAbr)};
 }
 
 QString extractYtDlpError(const QByteArray& stderrData)
@@ -405,7 +417,7 @@ QStringList YtDlpTool::buildCookieArgs() const
     return {};
 }
 
-YtDlpTool::ProxyArgs YtDlpTool::buildProxyArgs(const QString& tempDir) const
+Result<YtDlpTool::ProxyArgs> YtDlpTool::buildProxyArgs(const QString& tempDir) const
 {
     ProxyArgs out;
     if (!m_proxyProvider) {
@@ -429,15 +441,18 @@ YtDlpTool::ProxyArgs YtDlpTool::buildProxyArgs(const QString& tempDir) const
     authUrl.setPassword(proxy.manual.password);
     const QString dir = tempDir.isEmpty() ? m_toolsDir : tempDir;
     if (dir.isEmpty() || !ensureDirectory(dir)) {
-        return out;
+        return fail(ErrorCode::IoError, "could not create directory for yt-dlp proxy config");
     }
     const QString cfgPath =
         dir + QStringLiteral("/ytdlp-proxy-") + QUuid::createUuid().toString(QUuid::Id128) + QStringLiteral(".conf");
-    const QByteArray content = QByteArray("--proxy ") + authUrl.toEncoded() + '\n';
-    if (writeFileAtomic(cfgPath, content, 0600, Durability::Atomic)) {
-        out.args << QStringLiteral("--config-location") << cfgPath;
-        out.tempConfigFile = cfgPath;
+    QByteArray encoded = authUrl.toEncoded();
+    encoded.replace('\'', "%27");
+    const QByteArray content = QByteArray("--proxy '") + encoded + "'\n";
+    if (!writeFileAtomic(cfgPath, content, 0600, Durability::Atomic)) {
+        return fail(ErrorCode::IoError, "could not write yt-dlp proxy config");
     }
+    out.args << QStringLiteral("--config-location") << cfgPath;
+    out.tempConfigFile = cfgPath;
     return out;
 }
 
@@ -591,8 +606,12 @@ void YtDlpTool::probe(const QUrl& url, const std::function<void(Result<YouTubeMe
         done(fail(ErrorCode::NotFound, "yt-dlp is not installed"));
         return;
     }
-    const ProxyArgs proxy = buildProxyArgs(m_toolsDir);
-    m_proxyTempFile = proxy.tempConfigFile;
+    const Result<ProxyArgs> proxy = buildProxyArgs(m_toolsDir);
+    if (!proxy) {
+        done(std::unexpected(proxy.error()));
+        return;
+    }
+    m_proxyTempFile = proxy->tempConfigFile;
     const QStringList jsArgs = buildJsRuntimeArgs();
     const bool hasJsRuntime = !jsArgs.isEmpty();
 
@@ -605,7 +624,8 @@ void YtDlpTool::probe(const QUrl& url, const std::function<void(Result<YouTubeMe
         m_probeThumbStem = thumbStem;
     }
 
-    QStringList args = proxy.args;
+    QStringList args{QStringLiteral("--ignore-config")};
+    args << proxy->args;
     args << jsArgs;
     args << buildCookieArgs();
     args << QStringLiteral("-f") << QString(kAudioFormatSelector) << QStringLiteral("--dump-single-json")
@@ -706,7 +726,8 @@ void YtDlpTool::probe(const QUrl& url, const std::function<void(Result<YouTubeMe
                 meta.album = obj.value(QStringLiteral("album")).toString().trimmed();
                 const double durSec = obj.value(QStringLiteral("duration")).toDouble(0.0);
                 if (durSec > 0.0 && std::isfinite(durSec)) {
-                    meta.durationMs = static_cast<std::int64_t>(std::llround(durSec * 1000.0));
+                    const double clampedMs = std::min(durSec * 1000.0, 1e15);
+                    meta.durationMs = static_cast<std::int64_t>(std::llround(clampedMs));
                 }
                 meta.thumbnailUrl = pickThumbnail(obj);
                 meta.thumbnailFile = std::move(downloadedThumb);
@@ -731,13 +752,18 @@ void YtDlpTool::downloadAudio(const QUrl& url, const QString& tempDir, const QSt
         done(std::unexpected(created.error()));
         return;
     }
-    const ProxyArgs proxy = buildProxyArgs(tempDir);
-    m_proxyTempFile = proxy.tempConfigFile;
+    const Result<ProxyArgs> proxy = buildProxyArgs(tempDir);
+    if (!proxy) {
+        done(std::unexpected(proxy.error()));
+        return;
+    }
+    m_proxyTempFile = proxy->tempConfigFile;
     const QStringList jsArgs = buildJsRuntimeArgs();
     const bool hasJsRuntime = !jsArgs.isEmpty();
 
     const QString outputTemplate = tempDir + u'/' + stem + QStringLiteral(".%(ext)s");
-    QStringList args = proxy.args;
+    QStringList args{QStringLiteral("--ignore-config")};
+    args << proxy->args;
     args << jsArgs;
     args << buildCookieArgs();
     args << QStringLiteral("-f") << QString(kAudioFormatSelector) << QStringLiteral("--no-playlist")
@@ -751,17 +777,18 @@ void YtDlpTool::downloadAudio(const QUrl& url, const QString& tempDir, const QSt
     m_process = proc;
     m_stdoutBuf.clear();
     m_stderrBuf.clear();
-    m_progressLineBuf.clear();
+    m_stdoutProgressBuf.clear();
+    m_stderrProgressBuf.clear();
 
-    const auto parseProgress = [this](const QByteArray& chunk) {
-        m_progressLineBuf += chunk;
+    const auto parseProgress = [this](QByteArray& buffer, const QByteArray& chunk) {
+        buffer += chunk;
         while (true) {
-            const qsizetype nl = m_progressLineBuf.indexOf('\n');
+            const qsizetype nl = buffer.indexOf('\n');
             if (nl < 0) {
                 break;
             }
-            const QByteArray line = m_progressLineBuf.first(nl).trimmed();
-            m_progressLineBuf.remove(0, nl + 1);
+            const QByteArray line = buffer.first(nl).trimmed();
+            buffer.remove(0, nl + 1);
             if (!line.startsWith("NOCTARA_PROG|")) {
                 continue;
             }
@@ -786,11 +813,11 @@ void YtDlpTool::downloadAudio(const QUrl& url, const QString& tempDir, const QSt
     };
 
     connect(proc, &QProcess::readyReadStandardOutput, this,
-            [proc, parseProgress] { parseProgress(proc->readAllStandardOutput()); });
+            [this, proc, parseProgress] { parseProgress(m_stdoutProgressBuf, proc->readAllStandardOutput()); });
     connect(proc, &QProcess::readyReadStandardError, this, [this, proc, parseProgress] {
         const QByteArray chunk = proc->readAllStandardError();
         m_stderrBuf += chunk;
-        parseProgress(chunk);
+        parseProgress(m_stderrProgressBuf, chunk);
     });
     connect(proc, &QProcess::errorOccurred, this, [this, proc, done](QProcess::ProcessError) {
         if (m_process != proc) {
@@ -873,7 +900,8 @@ void YtDlpTool::cleanupProcess()
     }
     m_stdoutBuf.clear();
     m_stderrBuf.clear();
-    m_progressLineBuf.clear();
+    m_stdoutProgressBuf.clear();
+    m_stderrProgressBuf.clear();
 }
 
 }  // namespace noctara::ui

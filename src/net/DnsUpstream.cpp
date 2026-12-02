@@ -72,6 +72,9 @@ public:
 private:
     void start(const Endpoint& server)
     {
+        if (!m_done) {
+            return;
+        }
         const SocketAddress address = toSocketAddress(server);
         const int family = server.address.family() == AddressFamily::V4 ? AF_INET : AF_INET6;
         const auto type = static_cast<unsigned>(m_tcp ? SOCK_STREAM : SOCK_DGRAM) |
@@ -247,9 +250,9 @@ void ServerUpstream::attempt(std::size_t serverIndex, bool tcp, const QByteArray
                 attempt(serverIndex, true, name, type, callback);
                 return;
             }
-            const bool serverFailure =
-                response && (response->rcode == dns::Rcode::ServFail || response->rcode == dns::Rcode::Refused);
-            if (response && !serverFailure && !response->truncated) {
+            const bool usableRcode =
+                response && (response->rcode == dns::Rcode::NoError || response->rcode == dns::Rcode::NxDomain);
+            if (usableRcode && !response->truncated) {
                 callback(UpstreamAnswer{std::move(*response), serverName});
                 return;
             }
@@ -276,10 +279,10 @@ bool dohUrlAllowed(const QUrl& url, const std::vector<IpAddress>& bootstrap, boo
     if (const auto literal = IpAddress::parse(url.host())) {
         return literal->isLocal();
     }
-    if (url.host().compare(u"localhost", Qt::CaseInsensitive) == 0) {
-        return true;
+    if (!bootstrap.empty()) {
+        return std::ranges::all_of(bootstrap, &IpAddress::isLocal);
     }
-    return !bootstrap.empty() && std::ranges::all_of(bootstrap, &IpAddress::isLocal);
+    return url.host().compare(u"localhost", Qt::CaseInsensitive) == 0;
 }
 
 DohUpstream::DohUpstream(QUrl url, std::vector<IpAddress> addresses, DohSender sender, QObject* parent)
@@ -308,6 +311,11 @@ void DohUpstream::query(const QByteArray& name, dns::RecordType type, UpstreamCa
             auto response = dns::decodeResponse(*raw, name, type);
             if (!response || response->truncated) {
                 callback(fail(ErrorCode::DohInvalidResponse, response ? "truncated" : response.error().describe()));
+                return;
+            }
+            if (response->rcode != dns::Rcode::NoError && response->rcode != dns::Rcode::NxDomain) {
+                callback(fail(ErrorCode::DohUnreachable,
+                              std::format("DNS rcode {}", static_cast<unsigned>(response->rcode))));
                 return;
             }
             callback(UpstreamAnswer{std::move(*response), server});

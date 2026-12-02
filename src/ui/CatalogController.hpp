@@ -150,6 +150,8 @@ private:
     QList<qint64> m_recentTracks;
     QSet<api::Id> m_likedIds;              // from the likes list
     QHash<api::Id, bool> m_likeOverrides;  // toggled, SoundCloud's answer pending
+    QHash<api::Id, quint64> m_likeSeq;     // latest toggle sequence per track
+    quint64 m_nextLikeSeq = 0;
     int m_likedRevision = 0;
     struct PlaylistWrite {
         api::Id trackId = 0;

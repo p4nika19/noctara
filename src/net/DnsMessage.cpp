@@ -76,11 +76,18 @@ public:
     // Reads a (possibly compressed) name at the current offset, lower-cased, without trailing dot.
     Result<QByteArray> name() { return nameAt(m_offset, true); }
 
-    // Decodes a name that starts at `at` without moving the reader (used inside record data).
-    Result<QByteArray> nameFrom(qsizetype at)
+    // Decodes a name that starts at `at` and verifies that its unjumped wire representation consumes `expectedBytes`.
+    Result<QByteArray> nameFrom(qsizetype at, qsizetype expectedBytes)
     {
         qsizetype cursor = at;
-        return nameAt(cursor, false);
+        auto decoded = nameAt(cursor, true);
+        if (!decoded) {
+            return decoded;
+        }
+        if (cursor - at != expectedBytes) {
+            return malformed("name length does not match record size");
+        }
+        return decoded;
     }
 
 private:
@@ -117,17 +124,23 @@ private:
                 }
                 break;
             }
-            if (position + 1 + length > m_data.size() || out.size() + length + 1 > 255) {
+            const qsizetype labelLen = length;
+            if (position + 1 + labelLen > m_data.size() || out.size() + labelLen + 1 > 255) {
                 return malformed("name too long");
             }
             if (!out.isEmpty()) {
                 out.append('.');
             }
-            out.append(m_data.sliced(position + 1, length).toByteArray().toLower());
-            position += 1 + length;
-        }
-        if (advance) {
-            m_offset = cursor;
+            const qsizetype base = out.size();
+            out.resize(base + labelLen);
+            for (qsizetype i = 0; i < labelLen; ++i) {
+                char ch = m_data[position + 1 + i];
+                if (ch >= 'A' && ch <= 'Z') {
+                    ch = static_cast<char>(ch - 'A' + 'a');
+                }
+                out[base + i] = ch;
+            }
+            position += 1 + labelLen;
         }
         return out;
     }
@@ -139,6 +152,7 @@ private:
 struct RawRecord {
     QByteArray owner;
     std::uint16_t type = 0;
+    std::uint16_t klass = 0;
     std::uint32_t ttl = 0;
     qsizetype dataOffset = 0;
     QByteArrayView data;
@@ -162,6 +176,7 @@ Result<RawRecord> readRecord(Reader& reader)
     }
     record.owner = std::move(*owner);
     record.type = *type;
+    record.klass = *klass;
     record.ttl = (*ttl & 0x80000000U) != 0 ? 0 : *ttl;  // RFC 2181 §8: values with the top bit set mean zero
     record.data = *data;
     return record;
@@ -182,12 +197,19 @@ Result<QByteArray> encodeQuery(QByteArrayView name, RecordType type, std::uint16
     put16(out, 0);
     put16(out, 0);
     put16(out, 1);  // ARCOUNT: the OPT record
-    for (const QByteArrayView label : QByteArray(name.toByteArray()).split('.')) {
+    qsizetype pos = 0;
+    while (true) {
+        const qsizetype dot = name.indexOf('.', pos);
+        const QByteArrayView label = dot < 0 ? name.sliced(pos) : name.sliced(pos, dot - pos);
         if (label.isEmpty() || label.size() > 63) {
             return fail(ErrorCode::InvalidArgument, "DNS: invalid label in query name");
         }
         out.append(static_cast<char>(label.size()));
         out.append(label);
+        if (dot < 0) {
+            break;
+        }
+        pos = dot + 1;
     }
     out.append('\0');
     put16(out, static_cast<std::uint16_t>(type));
@@ -249,20 +271,22 @@ Result<Response> decodeResponse(QByteArrayView message, QByteArrayView name, Rec
     }
 
     std::vector<RawRecord> records;
-    records.reserve(answers);
+    records.reserve(std::min<std::size_t>(answers, static_cast<std::size_t>(message.size() / 11)));
     for (std::uint16_t i = 0; i < answers; ++i) {
         auto record = readRecord(reader);
         if (!record) {
             return std::unexpected(record.error());
         }
-        records.push_back(std::move(*record));
+        if (record->klass == kClassIn) {
+            records.push_back(std::move(*record));
+        }
     }
     for (std::uint16_t i = 0; i < authorities; ++i) {
         auto record = readRecord(reader);
         if (!record) {
             return std::unexpected(record.error());
         }
-        if (record->type != static_cast<std::uint16_t>(RecordType::Soa)) {
+        if (record->klass != kClassIn || record->type != static_cast<std::uint16_t>(RecordType::Soa)) {
             continue;
         }
         // SOA RDATA: MNAME, RNAME, then SERIAL REFRESH RETRY EXPIRE MINIMUM (5 × 32 bit); MINIMUM is last.
@@ -284,7 +308,7 @@ Result<Response> decodeResponse(QByteArrayView message, QByteArrayView name, Rec
         if (alias == records.end()) {
             break;
         }
-        auto target = reader.nameFrom(alias->dataOffset);
+        auto target = reader.nameFrom(alias->dataOffset, alias->data.size());
         if (!target) {
             return std::unexpected(target.error());
         }

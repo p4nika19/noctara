@@ -68,7 +68,9 @@ TextField {
     Shortcut {
         sequence: control.keys
         enabled: control.keys.length > 0 && control.visible && control.enabled && !control.activeFocus
-                 && !(control.Window.window && control.Window.window.fullPlayer === true)
+                 && !(control.Window.window && (control.Window.window.fullPlayer === true
+                                                || control.Window.window.cheatSheet === true
+                                                || control.Window.window.appearancePanel === true))
         onActivated: {
             control.forceActiveFocus(Qt.ShortcutFocusReason)
             control.summoned()

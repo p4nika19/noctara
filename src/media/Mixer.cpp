@@ -20,7 +20,6 @@ float approach(float value, float target, float step)
 Mixer::Mixer(AudioFormat format)
     : m_format(format)
     , m_rampFrames(std::max<std::int64_t>(1, static_cast<std::int64_t>(format.sampleRate) * kRampMs / 1000))
-    , m_a(static_cast<std::size_t>(kBlock * format.channels))
     , m_b(static_cast<std::size_t>(kBlock * format.channels))
 {
 }
@@ -135,6 +134,9 @@ std::int64_t Mixer::pull(float* out, std::int64_t frames)
                 m_fadeLength = left;
             }
         }
+        if (m_fadeLength > 0 && (!m_next || !m_current->finished())) {
+            m_fadeLength = 0;  // seeked or next voice disappeared before crossfade finished
+        }
         if (m_fadeLength > 0) {
             const std::int64_t left = m_current->available();
             const std::int64_t a = m_current->read(
@@ -142,15 +144,25 @@ std::int64_t Mixer::pull(float* out, std::int64_t frames)
             std::fill_n(m_b.begin(), static_cast<std::ptrdiff_t>(a) * m_format.channels, 0.0F);
             (void)m_next->read(std::span(m_b.data(), static_cast<std::size_t>(a) * channels));
             const auto length = static_cast<double>(m_fadeLength);
+            const double startAngle =
+                std::clamp((length - static_cast<double>(left)) / length, 0.0, 1.0) * (std::numbers::pi / 2.0);
+            const double stepAngle = (std::numbers::pi / 2.0) / length;
+            double fadeOut = std::cos(startAngle);
+            double fadeIn = std::sin(startAngle);
+            const double cosStep = std::cos(stepAngle);
+            const double sinStep = std::sin(stepAngle);
             for (std::int64_t i = 0; i < a; ++i) {
-                const double progress = (length - static_cast<double>(left - i)) / length;
-                const auto fadeOut = static_cast<float>(std::cos(progress * std::numbers::pi / 2));
-                const auto fadeIn = static_cast<float>(std::sin(progress * std::numbers::pi / 2));
+                const auto gOut = static_cast<float>(std::clamp(fadeOut, 0.0, 1.0));
+                const auto gIn = static_cast<float>(std::clamp(fadeIn, 0.0, 1.0));
                 float* frame = at(done + i);
                 const float* incoming = m_b.data() + (static_cast<std::size_t>(i) * channels);
                 for (std::size_t c = 0; c < channels; ++c) {
-                    frame[c] = (frame[c] * fadeOut) + (incoming[c] * fadeIn);
+                    frame[c] = (frame[c] * gOut) + (incoming[c] * gIn);
                 }
+                const double nextOut = (fadeOut * cosStep) - (fadeIn * sinStep);
+                const double nextIn = (fadeIn * cosStep) + (fadeOut * sinStep);
+                fadeOut = nextOut;
+                fadeIn = nextIn;
             }
             done += a;
             if (m_current->drained()) {

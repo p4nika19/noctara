@@ -128,6 +128,12 @@ void DrmHost::setNetwork(HelperNetwork network)
 {
     const bool switchesChanged = network.switches != m_network.switches;
     m_network = std::move(network);
+    if (!m_network.blocked && !running() && m_status == Status::Failed &&
+        (m_error.code == ErrorCode::Offline || m_error.code == ErrorCode::ProxyNotConfigured ||
+         m_error.code == ErrorCode::ProtectedNetworkUnsupported)) {
+        m_error = Error{};
+        setStatus(Status::Stopped);
+    }
     if (!running()) {
         return;
     }

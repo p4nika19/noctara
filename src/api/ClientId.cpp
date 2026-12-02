@@ -72,9 +72,9 @@ bool plausible(QStringView id) noexcept
            std::ranges::all_of(id, [](QChar c) { return c.unicode() < 128 && idChar(static_cast<char>(c.unicode())); });
 }
 
-std::optional<QString> find(QByteArrayView text)
+std::optional<QString> find(QByteArrayView text, const QSet<QString>& rejected)
 {
-    if (auto hydrated = fromHydration(text)) {
+    if (auto hydrated = fromHydration(text); hydrated && !rejected.contains(*hydrated)) {
         return hydrated;
     }
     constexpr QByteArrayView kName("client_id");
@@ -84,7 +84,7 @@ std::optional<QString> find(QByteArrayView text)
             continue;
         }
         i = skipQuote(text, skipSpaces(text, i + 1));
-        if (auto id = accept(runAt(text, i))) {
+        if (auto id = accept(runAt(text, i)); id && !rejected.contains(*id)) {
             return id;
         }
     }
@@ -212,7 +212,7 @@ void ClientIdProvider::discover()
                                          "soundcloud.com answered " + std::to_string(response->status)));
                              return;
                          }
-                         if (auto id = clientid::find(response->body); id && !m_rejected.contains(*id)) {
+                         if (auto id = clientid::find(response->body, m_rejected)) {
                              finish(*id);
                              return;
                          }
@@ -240,7 +240,7 @@ void ClientIdProvider::fetchScript()
                              return;
                          }
                          if (response->successful()) {
-                             if (auto id = clientid::find(response->body); id && !m_rejected.contains(*id)) {
+                             if (auto id = clientid::find(response->body, m_rejected)) {
                                  finish(*id);
                                  return;
                              }

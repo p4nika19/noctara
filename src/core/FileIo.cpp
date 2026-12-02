@@ -66,7 +66,12 @@ Result<QByteArray> readWholeFile(const QString& path)
             file.error() == QFileDevice::OpenError && !file.exists() ? ErrorCode::NotFound : ErrorCode::IoError;
         return fail(code, std::format("open '{}': {}", path.toStdString(), file.errorString().toStdString()));
     }
-    return file.readAll();
+    QByteArray data = file.readAll();
+    if (file.error() != QFileDevice::NoError) {
+        return fail(ErrorCode::IoError,
+                    std::format("read '{}': {}", path.toStdString(), file.errorString().toStdString()));
+    }
+    return data;
 }
 
 Result<void> ensureDirectory(const QString& path, mode_t mode)

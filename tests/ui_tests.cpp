@@ -1592,6 +1592,79 @@ Root.Main {
         CHECK(player.property(QStringLiteral("played")).toVariant().toList() == QVariantList{1});
         QTest::mouseMove(window, QPoint(295, 395));
     }
+
+    TEST_CASE("dragged queue row stays visible while auto-scrolling far up and down")
+    {
+        media::PlaybackQueue queue;
+        media::QueueModel model(queue);
+        queue.replace(queueItems(30), 0);
+        model.reload();
+        QQmlEngine::setObjectOwnership(&model, QQmlEngine::CppOwnership);
+        QJSValue player;
+        const WindowHarness harness(R"(Window {
+            width: 300; height: 200; visible: true
+            property Item list: list
+            QueueList { id: list; anchors.fill: parent }
+        })",
+                                    nullptr, [&model, &player](QJSEngine* js) {
+                                        player = js->evaluate(
+                                            QStringLiteral("({ moves: [],"
+                                                           "   moveQueueItem(from, to) { this.moves.push([from, to]) },"
+                                                           "   playQueueItem(index) {} })"));
+                                        player.setProperty(QStringLiteral("queue"), js->newQObject(&model));
+                                        return player;
+                                    });
+        QQuickItem* list = harness.item("list");
+        REQUIRE(test::waitUntil([&] { return list->property("count").toInt() == 30; }));
+        QQuickItem* proxy = list->findChild<QQuickItem*>(QStringLiteral("dragProxy"));
+        REQUIRE(proxy != nullptr);
+        CHECK(proxy->parentItem() == list);
+        CHECK_FALSE(proxy->isVisible());
+
+        QQuickWindow* window = harness.window.get();
+        const auto moves = [&] {
+            return player.property(QStringLiteral("moves")).toVariant().toList();
+        };
+
+        // 1. Scroll near the bottom, grab a row and drag it up past multiple viewports to index 0.
+        const double rowH = list->property("rowHeight").toDouble();
+        list->setProperty("contentY", 22.0 * rowH);
+        REQUIRE(test::waitUntil([&] { return list->property("contentY").toDouble() >= 20.0 * rowH; }));
+        QTest::mousePress(window, Qt::LeftButton, {}, QPoint(100, 140));
+        for (int y = 136; y >= 4; y -= 6) {
+            QTest::mouseMove(window, QPoint(100, y));
+        }
+        const int draggedFrom = list->property("dragFrom").toInt();
+        REQUIRE(draggedFrom >= 20);
+        REQUIRE(test::waitUntil([&] { return list->property("dragTo").toInt() == 0; }, 4000));
+        CHECK(list->property("dragFrom").toInt() == draggedFrom);
+        CHECK(proxy->isVisible());
+        CHECK(proxy->y() >= 0.0);
+        CHECK(proxy->y() + proxy->height() <= list->height() + 0.5);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, QPoint(100, 4));
+        CHECK(list->property("dragFrom").toInt() == -1);
+        CHECK_FALSE(proxy->isVisible());
+        REQUIRE(moves().size() == 1);
+        CHECK(moves().front().toList() == QVariantList{draggedFrom, 0});
+
+        // 2. From the top, grab row 0 and drag down past multiple viewports.
+        list->setProperty("contentY", 0.0);
+        QTest::mousePress(window, Qt::LeftButton, {}, QPoint(100, 20));
+        for (int y = 26; y <= 196; y += 6) {
+            QTest::mouseMove(window, QPoint(100, y));
+        }
+        REQUIRE(list->property("dragFrom").toInt() == 0);
+        REQUIRE(test::waitUntil([&] { return list->property("dragTo").toInt() >= 15; }, 4000));
+        CHECK(list->property("dragFrom").toInt() == 0);
+        CHECK(proxy->isVisible());
+        CHECK(proxy->y() >= 0.0);
+        CHECK(proxy->y() + proxy->height() <= list->height() + 0.5);
+        const int landed = list->property("dragTo").toInt();
+        QTest::mouseRelease(window, Qt::LeftButton, {}, QPoint(100, 196));
+        CHECK(list->property("dragFrom").toInt() == -1);
+        REQUIRE(moves().size() == 2);
+        CHECK(moves().back().toList() == QVariantList{0, landed});
+    }
 }
 
 namespace {

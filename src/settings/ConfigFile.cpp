@@ -282,9 +282,17 @@ Result<void> ConfigFile::resetToDefaults()
     }
     m_unknownToml.clear();
     m_fileUnparseable = false;
+    m_fileVersion = Schema::kConfigVersion;
     m_store.replaceLayer(Layer::User, {});
-    m_lastContent = render();
-    return writeFileAtomic(m_userPath, m_lastContent);
+    const QByteArray content = render();
+    Result<void> written = writeFileAtomic(m_userPath, content);
+    if (written) {
+        m_lastContent = content;
+        m_retrySave = false;
+    } else {
+        m_retrySave = true;
+    }
+    return written;
 }
 
 Result<ConfigIssues> ConfigFile::importFrom(const QString& path)
@@ -303,6 +311,7 @@ Result<ConfigIssues> ConfigFile::importFrom(const QString& path)
         return fail(issue.code, issue.logText().toStdString());
     }
     ++m_ioGeneration;
+    m_fileVersion = loaded.parsed.version;
     m_unknownToml = loaded.parsed.unknownToml;
     m_store.replaceLayer(Layer::User, loaded.parsed.values);
     scheduleSave();

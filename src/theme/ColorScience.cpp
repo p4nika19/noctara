@@ -101,20 +101,23 @@ Srgb toSrgbGamutMapped(OkLch color) noexcept
 {
     color.L = clamp01(color.L);
     color.C = std::max(0.0, color.C);
-    if (const LinearRgb linear = toLinear(toOkLab(color)); inGamut(linear)) {
+    const double radians = color.h / kDegPerRad;
+    const double cosH = std::cos(radians);
+    const double sinH = std::sin(radians);
+    if (const LinearRgb linear = toLinear(OkLab{color.L, color.C * cosH, color.C * sinH}); inGamut(linear)) {
         return clamp(toSrgb(linear));
     }
     double low = 0.0;
     double high = color.C;
     for (int i = 0; i < 24; ++i) {
         const double mid = (low + high) / 2.0;
-        if (inGamut(toLinear(toOkLab(OkLch{color.L, mid, color.h})))) {
+        if (inGamut(toLinear(OkLab{color.L, mid * cosH, mid * sinH}))) {
             low = mid;
         } else {
             high = mid;
         }
     }
-    return clamp(toSrgb(toLinear(toOkLab(OkLch{color.L, low, color.h}))));
+    return clamp(toSrgb(toLinear(OkLab{color.L, low * cosH, low * sinH})));
 }
 
 double relativeLuminance(Srgb color) noexcept

@@ -9,6 +9,7 @@
 #include "net/DnsUpstream.hpp"
 #include "net/NetworkMonitor.hpp"
 #include "settings/Keys.hpp"
+#include "settings/SettingsStore.hpp"
 #include "ui/SettingsController.hpp"
 
 #include <QClipboard>
@@ -73,9 +74,15 @@ NetworkController::NetworkController(net::NetworkService& service, net::NetworkM
     , m_service(service)
     , m_monitor(monitor)
     , m_secrets(secrets)
+    , m_languages(languages)
     , m_settingsUi(settingsUi)
 {
     connect(&m_service, &net::NetworkService::configChanged, this, &NetworkController::refresh);
+    connect(&m_settingsUi.store(), &settings::SettingsStore::valueChanged, this, [this](const QString& key) {
+        if (key == latin(keys::TimeFormat)) {
+            Q_EMIT recentRequestsChanged();
+        }
+    });
     if (m_monitor != nullptr) {
         connect(m_monitor, &net::NetworkMonitor::changed, this, [this] {
             m_service.setSystemMetered(m_monitor->metered());
@@ -305,7 +312,7 @@ void NetworkController::saveProxyCredentials(const QString& username, const QStr
         forgetProxyCredentials();
         return;
     }
-    ++m_credentialsGeneration;
+    const quint64 generation = ++m_credentialsGeneration;
     m_username = username;
     m_password = password;
     m_service.setProxyCredentials(username, password);
@@ -313,7 +320,10 @@ void NetworkController::saveProxyCredentials(const QString& username, const QStr
         QJsonDocument(QJsonObject{{QStringLiteral("username"), username}, {QStringLiteral("password"), password}})
             .toJson(QJsonDocument::Compact);
     m_secrets.write(QString::fromLatin1(kCredentialsKey), tr("Noctara proxy credentials"), secret, this,
-                    [this](const Result<void>& result) {
+                    [this, generation](const Result<void>& result) {
+                        if (generation != m_credentialsGeneration) {
+                            return;
+                        }
                         Q_EMIT credentialsChanged();
                         if (!result || !m_secrets.persistent()) {
                             Q_EMIT notice(QStringLiteral("warning"),
@@ -331,12 +341,15 @@ void NetworkController::saveProxyCredentials(const QString& username, const QStr
 
 void NetworkController::forgetProxyCredentials()
 {
-    ++m_credentialsGeneration;
+    const quint64 generation = ++m_credentialsGeneration;
     m_username.clear();
     m_password.clear();
     m_service.setProxyCredentials({}, {});
-    m_secrets.remove(QString::fromLatin1(kCredentialsKey), this,
-                     [this](const Result<void>&) { Q_EMIT credentialsChanged(); });
+    m_secrets.remove(QString::fromLatin1(kCredentialsKey), this, [this, generation](const Result<void>&) {
+        if (generation == m_credentialsGeneration) {
+            Q_EMIT credentialsChanged();
+        }
+    });
 }
 
 void NetworkController::testDns()
@@ -427,12 +440,21 @@ QVariantList NetworkController::recentRequests() const
 {
     QVariantList list;
     constexpr qsizetype kShown = 20;
+    const QLocale& locale = m_languages.locale();
+    const QString timeMode = m_settingsUi.store().stringValue(keys::TimeFormat);
+    bool use24h = true;
+    if (timeMode == u"12h") {
+        use24h = false;
+    } else if (timeMode != u"24h") {
+        use24h = !locale.timeFormat(QLocale::ShortFormat).contains(u'A', Qt::CaseInsensitive);
+    }
+    const QString timePattern = use24h ? QStringLiteral("HH:mm:ss") : QStringLiteral("h:mm:ss AP");
     for (const net::RequestRecord& record : m_service.recentRequests()) {
         if (list.size() == kShown) {
             break;
         }
         list.append(QVariantMap{
-            {QStringLiteral("time"), QLocale().toString(record.finishedAt.time(), QStringLiteral("HH:mm:ss"))},
+            {QStringLiteral("time"), locale.toString(record.finishedAt.toLocalTime().time(), timePattern)},
             {QStringLiteral("method"), QString::fromLatin1(record.method)},
             {QStringLiteral("url"), record.url},
             {QStringLiteral("ok"), !record.error && record.status < 400},

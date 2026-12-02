@@ -85,13 +85,24 @@ void GlobalShortcuts::setEnabled(bool enabled, std::vector<Action> actions)
     }
     QDBusConnection bus = QDBusConnection::sessionBus();
     const QString token = QStringLiteral("noctara%1").arg(++m_counter);
-    m_pending = requestPath(token);
+    const QString pendingPath = requestPath(token);
+    m_pending = pendingPath;
     bus.connect(kService, m_pending, kRequest, QStringLiteral("Response"), this,
                 SLOT(onSessionCreated(uint, QVariantMap)));
     QDBusMessage call = QDBusMessage::createMethodCall(kService, kPath, kInterface, QStringLiteral("CreateSession"));
     call << QVariantMap{{QStringLiteral("handle_token"), token},
                         {QStringLiteral("session_handle_token"), QStringLiteral("noctara_session%1").arg(m_counter)}};
-    (void)bus.asyncCall(call);
+    // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): parented, deleted when the reply arrives
+    const auto* watcher = new QDBusPendingCallWatcher(bus.asyncCall(call), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, pendingPath](QDBusPendingCallWatcher* finished) {
+        if (finished->isError() && m_pending == pendingPath) {
+            QDBusConnection::sessionBus().disconnect(kService, pendingPath, kRequest, QStringLiteral("Response"), this,
+                                                     SLOT(onSessionCreated(uint, QVariantMap)));
+            m_pending.clear();
+            qCInfo(lcUi) << "global shortcuts: CreateSession failed:" << finished->error().message();
+        }
+        finished->deleteLater();
+    });
 }
 
 void GlobalShortcuts::onSessionCreated(uint response, const QVariantMap& results)
@@ -105,6 +116,10 @@ void GlobalShortcuts::onSessionCreated(uint response, const QVariantMap& results
         return;
     }
     m_session = results.value(QStringLiteral("session_handle")).toString();
+    if (m_session.isEmpty()) {
+        qCInfo(lcUi) << "global shortcuts: portal returned an empty session handle";
+        return;
+    }
     if (!m_enabled) {
         closeSession();
         return;
@@ -123,13 +138,24 @@ void GlobalShortcuts::bindShortcuts()
         shortcuts.append({action.id, {{QStringLiteral("description"), action.description}}});
     }
     const QString token = QStringLiteral("noctara%1").arg(++m_counter);
-    m_pending = requestPath(token);
+    const QString pendingPath = requestPath(token);
+    m_pending = pendingPath;
     m_bindDirty = false;
     bus.connect(kService, m_pending, kRequest, QStringLiteral("Response"), this, SLOT(onBound(uint, QVariantMap)));
     QDBusMessage call = QDBusMessage::createMethodCall(kService, kPath, kInterface, QStringLiteral("BindShortcuts"));
     call << QVariant::fromValue(QDBusObjectPath(m_session)) << QVariant::fromValue(shortcuts) << QString()
          << QVariantMap{{QStringLiteral("handle_token"), token}};
-    (void)bus.asyncCall(call);
+    // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): parented, deleted when the reply arrives
+    const auto* watcher = new QDBusPendingCallWatcher(bus.asyncCall(call), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, pendingPath](QDBusPendingCallWatcher* finished) {
+        if (finished->isError() && m_pending == pendingPath) {
+            QDBusConnection::sessionBus().disconnect(kService, pendingPath, kRequest, QStringLiteral("Response"), this,
+                                                     SLOT(onBound(uint, QVariantMap)));
+            m_pending.clear();
+            qCInfo(lcUi) << "global shortcuts: BindShortcuts failed:" << finished->error().message();
+        }
+        finished->deleteLater();
+    });
 }
 
 void GlobalShortcuts::onBound(uint response, const QVariantMap& /*results*/)

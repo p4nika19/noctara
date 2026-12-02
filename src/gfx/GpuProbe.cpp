@@ -65,8 +65,16 @@ ProbeResult probeVulkan(DevicePreference preference)
         return result;
     }
     QVulkanFunctions* functions = instance.functions();
+    if (functions == nullptr) {
+        result.error = QStringLiteral("Vulkan instance functions unavailable");
+        return result;
+    }
     uint32_t count = 0;
-    functions->vkEnumeratePhysicalDevices(instance.vkInstance(), &count, nullptr);
+    if (const VkResult enumCount = functions->vkEnumeratePhysicalDevices(instance.vkInstance(), &count, nullptr);
+        enumCount != VK_SUCCESS) {
+        result.error = QStringLiteral("vkEnumeratePhysicalDevices failed (%1)").arg(static_cast<int>(enumCount));
+        return result;
+    }
     result.adapterCount = static_cast<int>(count);
 
     // On hybrid systems pick the physical device by type. Qt's Vulkan backend honours
@@ -74,19 +82,23 @@ ProbeResult probeVulkan(DevicePreference preference)
     if (preference != DevicePreference::Auto && count > 1 &&
         !qEnvironmentVariableIsSet("QT_VK_PHYSICAL_DEVICE_INDEX")) {
         std::vector<VkPhysicalDevice> devices(count);
-        functions->vkEnumeratePhysicalDevices(instance.vkInstance(), &count, devices.data());
-        std::vector<DeviceKind> kinds;
-        for (VkPhysicalDevice device : devices) {
-            VkPhysicalDeviceProperties properties{};
-            functions->vkGetPhysicalDeviceProperties(device, &properties);
-            kinds.push_back(properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? DeviceKind::Integrated
-                            : properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? DeviceKind::Discrete
-                            : properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU          ? DeviceKind::Cpu
-                                                                                            : DeviceKind::Unknown);
-        }
-        result.deviceIndex = preferredDeviceIndex(kinds, preference);
-        if (result.deviceIndex >= 0) {
-            qputenv("QT_VK_PHYSICAL_DEVICE_INDEX", QByteArray::number(result.deviceIndex));
+        const VkResult enumDevices =
+            functions->vkEnumeratePhysicalDevices(instance.vkInstance(), &count, devices.data());
+        if (enumDevices == VK_SUCCESS || enumDevices == VK_INCOMPLETE) {
+            devices.resize(count);
+            std::vector<DeviceKind> kinds;
+            for (VkPhysicalDevice device : devices) {
+                VkPhysicalDeviceProperties properties{};
+                functions->vkGetPhysicalDeviceProperties(device, &properties);
+                kinds.push_back(properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? DeviceKind::Integrated
+                                : properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? DeviceKind::Discrete
+                                : properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU          ? DeviceKind::Cpu
+                                                                                                : DeviceKind::Unknown);
+            }
+            result.deviceIndex = preferredDeviceIndex(kinds, preference);
+            if (result.deviceIndex >= 0) {
+                qputenv("QT_VK_PHYSICAL_DEVICE_INDEX", QByteArray::number(result.deviceIndex));
+            }
         }
     }
 
@@ -206,9 +218,6 @@ QString graphicsStackFingerprint(const QString& root)
         for (const QFileInfo& info : QDir(dir).entryInfoList(libraries, QDir::Files, QDir::Name)) {
             hashFileStat(hash, QFileInfo(info.canonicalFilePath()));
         }
-    }
-    if (const QFileInfo nvidia(root + QStringLiteral("/proc/driver/nvidia/version")); nvidia.exists()) {
-        hashFileStat(hash, nvidia);
     }
     // The GPUs present: a cached Vulkan device index is only valid for the same set of physical devices.
     const QDir drm(root + QStringLiteral("/sys/class/drm"));

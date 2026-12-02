@@ -103,14 +103,7 @@ qint64 PlaylistDetail::trackCount() const
 
 qint64 PlaylistDetail::duration() const
 {
-    qint64 extra = 0;
-    if (m_localSources != nullptr) {
-        for (const api::Entry& entry : m_localSources->playlistLocalEntries(m_id)) {
-            if (const auto* track = std::get_if<api::Track>(&entry.item)) {
-                extra += std::max<qint64>(0, track->durationMs);
-            }
-        }
-    }
+    const qint64 extra = m_localSources != nullptr ? m_localSources->playlistLocalDurationMs(m_id) : 0;
     return m_playlist.durationMs + extra;
 }
 
@@ -132,34 +125,40 @@ bool PlaylistDetail::containsTrack(qint64 trackId) const
 void PlaylistDetail::reload()
 {
     m_request.cancel();
+    const int generation = ++m_generation;
     m_loading = true;
     m_error = -1;
     Q_EMIT changed();
-    m_request = api::fetch(m_client, api::endpoints::playlist(m_id), this, [this](Result<api::Playlist> playlist) {
-        m_loading = false;
-        if (!playlist) {
-            m_error = static_cast<int>(playlist.error().code);
+    m_request =
+        api::fetch(m_client, api::endpoints::playlist(m_id), this, [this, generation](Result<api::Playlist> playlist) {
+            if (generation != m_generation) {
+                return;
+            }
+            m_loading = false;
+            if (!playlist) {
+                m_error = static_cast<int>(playlist.error().code);
+                Q_EMIT changed();
+                return;
+            }
+            m_fetched = true;
+            m_playlist = std::move(*playlist);
+            const bool unchanged =
+                !m_savedTag.isEmpty() && m_savedTag == m_playlist.lastModified && m_tracks.count() > 0;
+            if (!unchanged) {
+                std::vector<api::Entry> entries;
+                entries.reserve(m_playlist.tracks.size());
+                for (const api::Track& track : m_playlist.tracks) {
+                    entries.push_back({.item = track, .at = {}, .repostedBy = std::nullopt});
+                }
+                applyTracksWithOverlay(std::move(entries));
+                if (m_snapshots != nullptr) {
+                    m_tracks.hydrateAll();  // then save() keeps the whole list for next time
+                }
+            } else {
+                refreshLocalOverlay();
+            }
             Q_EMIT changed();
-            return;
-        }
-        m_fetched = true;
-        m_playlist = std::move(*playlist);
-        const bool unchanged = !m_savedTag.isEmpty() && m_savedTag == m_playlist.lastModified && m_tracks.count() > 0;
-        if (!unchanged) {
-            std::vector<api::Entry> entries;
-            entries.reserve(m_playlist.tracks.size());
-            for (const api::Track& track : m_playlist.tracks) {
-                entries.push_back({.item = track, .at = {}, .repostedBy = std::nullopt});
-            }
-            applyTracksWithOverlay(std::move(entries));
-            if (m_snapshots != nullptr) {
-                m_tracks.hydrateAll();  // then save() keeps the whole list for next time
-            }
-        } else {
-            refreshLocalOverlay();
-        }
-        Q_EMIT changed();
-    });
+        });
 }
 
 void PlaylistDetail::save()
@@ -226,10 +225,14 @@ void UserDetail::reload()
 {
     m_request.cancel();
     m_webProfilesRequest.cancel();
+    const int generation = ++m_generation;
     m_loading = true;
     m_error = -1;
     Q_EMIT changed();
-    m_request = api::fetch(m_client, api::endpoints::user(m_id), this, [this](Result<api::User> user) {
+    m_request = api::fetch(m_client, api::endpoints::user(m_id), this, [this, generation](Result<api::User> user) {
+        if (generation != m_generation) {
+            return;
+        }
         m_loading = false;
         if (!user) {
             m_error = static_cast<int>(user.error().code);
@@ -239,8 +242,8 @@ void UserDetail::reload()
         Q_EMIT changed();
     });
     m_webProfilesRequest = api::fetch(m_client, api::endpoints::userWebProfiles(m_id), this,
-                                      [this](Result<std::vector<api::WebProfile>> profiles) {
-                                          if (!profiles) {
+                                      [this, generation](Result<std::vector<api::WebProfile>> profiles) {
+                                          if (generation != m_generation || !profiles) {
                                               return;  // links are optional; the profile renders cleanly without them
                                           }
                                           m_webProfiles = std::move(*profiles);
@@ -385,24 +388,29 @@ TrackDetail::TrackDetail(api::IApiClient& client, api::Id id, int pageSize, QObj
 void TrackDetail::reload()
 {
     m_request.cancel();
+    const int generation = ++m_generation;
     m_loading = true;
     m_error = -1;
     Q_EMIT changed();
-    m_request = api::fetch(m_client, api::endpoints::trackDetail(m_id), this, [this](Result<api::Track> track) {
-        m_loading = false;
-        if (!track) {
-            m_error = static_cast<int>(track.error().code);
+    m_request =
+        api::fetch(m_client, api::endpoints::trackDetail(m_id), this, [this, generation](Result<api::Track> track) {
+            if (generation != m_generation) {
+                return;
+            }
+            m_loading = false;
+            if (!track) {
+                m_error = static_cast<int>(track.error().code);
+                Q_EMIT changed();
+                return;
+            }
+            const bool newWaveform = track->waveformUrl != m_track.waveformUrl;
+            m_track = std::move(*track);
+            m_self.setEntries({{.item = m_track, .at = {}, .repostedBy = std::nullopt}});
             Q_EMIT changed();
-            return;
-        }
-        const bool newWaveform = track->waveformUrl != m_track.waveformUrl;
-        m_track = std::move(*track);
-        m_self.setEntries({{.item = m_track, .at = {}, .repostedBy = std::nullopt}});
-        Q_EMIT changed();
-        if (newWaveform || m_waveform.isEmpty()) {
-            loadWaveform();
-        }
-    });
+            if (newWaveform || m_waveform.isEmpty()) {
+                loadWaveform();
+            }
+        });
     m_related.setSource([id = m_id](int limit) { return api::endpoints::related(id, limit); }, m_pageSize);
     if (m_playlistsLoaded) {
         m_playlistsLoaded = false;
@@ -417,12 +425,13 @@ void TrackDetail::reload()
 void TrackDetail::loadWaveform()
 {
     m_waveformRequest.cancel();
+    const int generation = ++m_waveformGeneration;
     if (m_track.waveformUrl.isEmpty()) {
         return;
     }
     m_waveformRequest = api::fetch(m_client, api::endpoints::waveform(m_track.waveformUrl), this,
-                                   [this](Result<api::Waveform> waveform) {
-                                       if (!waveform) {
+                                   [this, generation](Result<api::Waveform> waveform) {
+                                       if (generation != m_waveformGeneration || !waveform) {
                                            return;  // the page simply shows no waveform
                                        }
                                        m_waveform = QList<float>(waveform->samples.begin(), waveform->samples.end());

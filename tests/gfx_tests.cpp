@@ -393,6 +393,15 @@ TEST_SUITE("gfx.governor")
         stats.intervalP90Ms = stats.budgetMs * 2.0;  // every other frame missed
         governor.feed(stats, 1);
         CHECK(governor.feed(stats, 2) == Tier::Medium);
+
+        // Missing interval samples (intervalP90Ms == 0) must not count as fast and step the tier back up.
+        FrameWindowStats empty;
+        empty.frames = 40;
+        empty.budgetMs = stats.budgetMs;
+        empty.intervalP90Ms = 0.0;
+        CHECK_FALSE(governor.feed(empty, 30).has_value());
+        CHECK_FALSE(governor.feed(empty, 60).has_value());
+        CHECK(governor.tier() == Tier::Medium);
     }
 
     TEST_CASE("deliberate low-rate redraws between animation frames are not slow frames")

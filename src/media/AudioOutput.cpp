@@ -63,15 +63,20 @@ Result<void> QtAudioOutput::start(AudioFormat format, RenderFunction render)
     const bool floatSupported = device.isFormatSupported(toQt(format, QAudioFormat::Float));
     const QAudioFormat::SampleFormat sample = floatSupported ? QAudioFormat::Float : QAudioFormat::Int16;
     m_sink = std::make_unique<QAudioSink>(device, toQt(format, sample));
-    m_sink->setBufferFrameCount(static_cast<qsizetype>(format.sampleRate) * kBufferMs / 1000);
+    const qsizetype bufferFrames = static_cast<qsizetype>(format.sampleRate) * kBufferMs / 1000;
+    m_sink->setBufferFrameCount(bufferFrames);
     if (floatSupported) {
         m_sink->start(
             [render](QSpan<float> out) { render(std::span(out.data(), static_cast<std::size_t>(out.size()))); });
     } else {
-        // Rendered as float, converted here; the scratch buffer only grows on the first callbacks.
-        m_sink->start([render, scratch = std::vector<float>()](QSpan<std::int16_t> out) mutable {
-            scratch.resize(static_cast<std::size_t>(out.size()));
-            render(scratch);
+        // Rendered as float, converted here; pre-allocated to avoid heap allocation on the RT audio callback.
+        std::vector<float> initialScratch(static_cast<std::size_t>(std::max<qsizetype>(bufferFrames, 1024)) *
+                                          static_cast<std::size_t>(format.channels));
+        m_sink->start([render, scratch = std::move(initialScratch)](QSpan<std::int16_t> out) mutable {
+            if (static_cast<std::size_t>(out.size()) > scratch.size()) {
+                scratch.resize(static_cast<std::size_t>(out.size()));
+            }
+            render(std::span(scratch.data(), static_cast<std::size_t>(out.size())));
             constexpr float scale = std::numeric_limits<std::int16_t>::max();
             for (qsizetype i = 0; i < out.size(); ++i) {
                 out[i] =

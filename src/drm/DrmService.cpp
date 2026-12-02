@@ -221,6 +221,7 @@ void DrmService::reinstall(bool direct)
     if (m_installer.running()) {
         return;
     }
+    m_backend.stop();
     m_host.setCommand(std::nullopt);
     const auto startClean = [this, direct] {
         m_installer.install(/*background=*/false, direct, /*clean=*/true);

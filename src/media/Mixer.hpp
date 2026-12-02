@@ -64,8 +64,7 @@ private:
     bool m_paused = false;
     float m_pauseGain = 1.0F;
     float m_fadeIn = 1.0F;   // after a gap
-    std::vector<float> m_a;  // scratch for the current and next voice
-    std::vector<float> m_b;
+    std::vector<float> m_b;  // scratch for the incoming next voice during crossfades
     std::atomic<std::uint64_t> m_advances{0};
     std::atomic<bool> m_ended{false};
     std::atomic<bool> m_silent{false};

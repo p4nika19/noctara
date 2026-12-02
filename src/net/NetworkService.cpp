@@ -29,14 +29,11 @@ public:
     {
         resolver.setConfig(config.dns);
         router.setConfig(config.proxy);
-        transport.setConfig(config.transport);
-        transport.setMetered(metered);
-        if (routingChanged) {
-            if (desktop) {
-                desktop->clearCache();
-            }
-            transport.drainConnections();
+        if (routingChanged && desktop) {
+            desktop->clearCache();
         }
+        transport.setConfig(config.transport, routingChanged);
+        transport.setMetered(metered);
     }
 
     SystemResolver system;
@@ -148,9 +145,9 @@ void NetworkService::onRecord(const RequestRecord& record)
 
 void NetworkService::testDns(QObject* context, std::function<void(std::vector<DnsTestResult>)> callback)
 {
-    auto* channel = new CallbackChannel(context);  // NOLINT(cppcoreguidelines-owning-memory): deleted when done
+    auto channel = std::shared_ptr<CallbackChannel>(new CallbackChannel(context), ChannelDeleter{});
     channel->moveToThread(&m_thread);
-    handoff::post(m_core, [core = m_core, channel, callback = std::move(callback)] {
+    handoff::post(m_core, [core = m_core, channel = std::move(channel), callback = std::move(callback)] {
         const auto hosts = serviceHosts();
         const auto results = std::make_shared<std::vector<DnsTestResult>>(hosts.size());
         const auto remaining = std::make_shared<std::size_t>(hosts.size());
@@ -158,11 +155,10 @@ void NetworkService::testDns(QObject* context, std::function<void(std::vector<Dn
             const QString host = QString::fromLatin1(hosts[i]);
             (*results)[i].host = host;
             (*results)[i].result = fail(ErrorCode::Unknown);
-            core->resolver.resolveFresh(host, [=](Result<Resolution> result) {
+            core->resolver.resolveFresh(host, [channel, callback, results, remaining, i](Result<Resolution> result) {
                 (*results)[i].result = std::move(result);
                 if (--*remaining == 0) {
                     channel->post([callback, results] { callback(*results); });
-                    channel->deleteLater();
                 }
             });
         }
@@ -197,24 +193,22 @@ void NetworkService::testConnection(QObject* context,
 
 void NetworkService::route(const QUrl& url, QObject* context, std::function<void(Result<ProxyRoute>)> callback)
 {
-    auto* channel = new CallbackChannel(context);  // NOLINT(cppcoreguidelines-owning-memory): deleted when done
+    auto channel = std::shared_ptr<CallbackChannel>(new CallbackChannel(context), ChannelDeleter{});
     channel->moveToThread(&m_thread);
-    handoff::post(m_core, [core = m_core, url, channel, callback = std::move(callback)] {
+    handoff::post(m_core, [core = m_core, url, channel = std::move(channel), callback = std::move(callback)] {
         core->router.route(url, [channel, callback](Result<ProxyRoute> route) {
             channel->post([callback, route] { callback(route); });
-            channel->deleteLater();
         });
     });
 }
 
 void NetworkService::resolve(const QString& host, QObject* context, ResolveCallback callback)
 {
-    auto* channel = new CallbackChannel(context);  // NOLINT(cppcoreguidelines-owning-memory): deleted when done
+    auto channel = std::shared_ptr<CallbackChannel>(new CallbackChannel(context), ChannelDeleter{});
     channel->moveToThread(&m_thread);
-    handoff::post(m_core, [core = m_core, host, channel, callback = std::move(callback)] {
+    handoff::post(m_core, [core = m_core, host, channel = std::move(channel), callback = std::move(callback)] {
         core->resolver.resolve(host, [channel, callback](Result<Resolution> result) {
             channel->post([callback, result] { callback(result); });
-            channel->deleteLater();
         });
     });
 }
@@ -226,9 +220,9 @@ void NetworkService::flushDnsCache()
 
 void NetworkService::snapshot(QObject* context, std::function<void(ResolverSnapshot)> callback)
 {
-    auto* channel = new CallbackChannel(context);  // NOLINT(cppcoreguidelines-owning-memory): deleted when done
+    auto channel = std::shared_ptr<CallbackChannel>(new CallbackChannel(context), ChannelDeleter{});
     channel->moveToThread(&m_thread);
-    handoff::post(m_core, [core = m_core, channel, callback = std::move(callback)] {
+    handoff::post(m_core, [core = m_core, channel = std::move(channel), callback = std::move(callback)] {
         const ResolverStats& stats = core->resolver.stats();
         const ResolverSnapshot snapshot{.lookups = stats.lookups,
                                         .cacheHits = stats.cacheHits,
@@ -238,7 +232,6 @@ void NetworkService::snapshot(QObject* context, std::function<void(ResolverSnaps
                                         .cacheSize = static_cast<int>(core->resolver.cacheSize()),
                                         .activeTransfers = core->transport.activeTransfers()};
         channel->post([callback, snapshot] { callback(snapshot); });
-        channel->deleteLater();
     });
 }
 

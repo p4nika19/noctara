@@ -80,6 +80,8 @@ void DnsResolver::rebuild()
     m_cache.setLimits({config.minTtl, config.maxTtl, config.negativeTtl});
     m_upstream.reset();
     m_dohAddresses.clear();
+    m_dohBootstrapInFlight = false;
+    m_dohWaiters.clear();
     if (config.mode == DnsMode::Custom) {
         m_upstream = makeUpstream<ServerUpstream>(config.servers, kServerTimeout);
     } else if (config.mode == DnsMode::Doh && m_dohSender) {
@@ -257,21 +259,33 @@ void DnsResolver::withUpstream(const std::function<void(Result<std::shared_ptr<I
         });
         return;
     }
+    m_dohWaiters.push_back(next);
+    if (m_dohBootstrapInFlight) {
+        return;
+    }
+    m_dohBootstrapInFlight = true;
     ++m_stats.systemLookups;
     const std::uint64_t generation = m_configGeneration;
-    m_system.lookup(m_config.doh.url.host(), [self = QPointer(this), generation, next](auto addresses) {
-        if (self == nullptr) {
+    m_system.lookup(m_config.doh.url.host(), [self = QPointer(this), generation](auto addresses) {
+        if (self == nullptr || generation != self->m_configGeneration) {
             return;
         }
+        self->m_dohBootstrapInFlight = false;
+        const auto waiters = std::exchange(self->m_dohWaiters, {});
+        Result<std::shared_ptr<IDnsUpstream>> outcome = fail(ErrorCode::DohUnreachable, "configuration changed");
         if (!addresses) {
-            next(fail(ErrorCode::DohUnreachable, "DoH server name: " + addresses.error().describe()));
-            return;
+            outcome = fail(ErrorCode::DohUnreachable, "DoH server name: " + addresses.error().describe());
+        } else {
+            if (!self->m_upstream) {
+                self->m_upstream = makeUpstream<DohUpstream>(self->m_config.doh.url, *addresses, self->m_dohSender);
+            }
+            if (self->m_upstream) {
+                outcome = self->m_upstream;
+            }
         }
-        if (generation == self->m_configGeneration && !self->m_upstream) {
-            self->m_upstream = makeUpstream<DohUpstream>(self->m_config.doh.url, *addresses, self->m_dohSender);
+        for (const auto& waiter : waiters) {
+            waiter(outcome);
         }
-        next(self->m_upstream ? Result<std::shared_ptr<IDnsUpstream>>(self->m_upstream)
-                              : fail(ErrorCode::DohUnreachable, "configuration changed"));
     });
 }
 

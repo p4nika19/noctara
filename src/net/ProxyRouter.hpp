@@ -89,7 +89,10 @@ public:
     void route(const QUrl& url, std::function<void(Result<ProxyRoute>)> callback) override;
 
 private:
-    QHash<QString, QString> m_environment;
+    bool m_hasEnvProxy = false;
+    BypassList m_envNoProxy;
+    EnvironmentProxy m_envHttp;
+    EnvironmentProxy m_envHttps;
     IDesktopProxy* m_desktop;
     ProxyConfig m_config;
     BypassList m_bypass;

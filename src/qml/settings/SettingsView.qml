@@ -47,9 +47,23 @@ Item {
             anchors.margins: Math.max(Theme.space.md, sidebar.cornerInset)
             iconName: "search"
             placeholderText: qsTr("Search settings")
-            text: SettingsUi.searchText
             onTextEdited: SettingsUi.searchText = text
-            Keys.onEscapePressed: SettingsUi.searchText = ""
+            function syncText() {
+                if (text !== SettingsUi.searchText)
+                    text = SettingsUi.searchText
+            }
+            Component.onCompleted: syncText()
+            Connections {
+                target: SettingsUi
+                function onSearchTextChanged() { search.syncText() }
+            }
+            Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape && text.length > 0
+            Keys.onEscapePressed: event => {
+                if (text.length > 0) {
+                    SettingsUi.searchText = ""
+                    event.accepted = true
+                }
+            }
         }
 
         ListView {
@@ -74,7 +88,7 @@ Item {
                 id: entry
                 required property var modelData
                 readonly property bool selected: !root.searching && root.category === modelData.id
-                width: ListView.view.width
+                width: ListView.view ? ListView.view.width : 0
                 height: Theme.space.controlHeight + Theme.space.xxs
                 Accessible.role: Accessible.ListItem
                 Accessible.name: modelData.label

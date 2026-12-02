@@ -66,6 +66,7 @@ public:
     void setRows(std::vector<std::size_t> rows);
     void setShowAdvanced(bool show);
     void refreshAll();  // language switch, availability or visibility changes
+    void refreshStatus(const QString& key);
 
     [[nodiscard]] int count() const { return static_cast<int>(m_rows.size()); }
     [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override;

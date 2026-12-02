@@ -6,6 +6,20 @@ let hls = null;
 let current = '';  // id of the loaded track
 let lastPosition = -1;
 let wantPlay = false;  // what Noctara asked for last: play once the stream is ready, or stay paused
+let pendingSeekSec = null;
+let positionTimer = null;
+
+function stopPositionTimer() {
+  if (positionTimer !== null) {
+    clearInterval(positionTimer);
+    positionTimer = null;
+  }
+}
+function startPositionTimer() {
+  if (positionTimer === null) {
+    positionTimer = setInterval(() => { if (!audio.paused) position(); }, 250);
+  }
+}
 
 function emit(message) {
   window.noctara.emit(message);
@@ -17,13 +31,14 @@ function position() {
   if (!current) return;
   const ms = Math.round(audio.currentTime * 1000);
   const durationMs = Number.isFinite(audio.duration) ? Math.round(audio.duration * 1000) : 0;
+  if (pendingSeekSec !== null && ms === 0) return;
   if (ms !== lastPosition) {
     lastPosition = ms;
     emit({ type: 'position', id: current, ms, durationMs });
   }
 }
 function fail(code, detail) {
-  emit({ type: 'error', id: current, code, detail: String(detail || '') });
+  if (current) emit({ type: 'error', id: current, code, detail: String(detail || '') });
 }
 
 // A pause or a new load interrupts a pending play() with an AbortError: that is no failure, and a late
@@ -37,20 +52,30 @@ function playNow() {
 }
 
 function unload() {
+  current = '';
+  lastPosition = -1;
+  pendingSeekSec = null;
+  stopPositionTimer();
   if (hls) {
     hls.destroy();
     hls = null;
   }
   audio.removeAttribute('src');
   audio.load();
-  current = '';
-  lastPosition = -1;
+}
+
+function applyPendingSeek() {
+  if (pendingSeekSec === null || audio.readyState < 1) return;
+  const target = pendingSeekSec;
+  pendingSeekSec = null;
+  audio.currentTime = target;
 }
 
 function load(command) {
   unload();
   current = command.id;
   wantPlay = command.autoplay;
+  pendingSeekSec = command.startMs > 0 ? command.startMs / 1000 : null;
   audio.volume = Math.max(0, Math.min(1, command.volume));
   if (typeof Hls === 'undefined' || !Hls.isSupported()) {
     fail('unsupported', 'Media Source Extensions are not available');
@@ -70,6 +95,8 @@ function load(command) {
       xhr.setRequestHeader('Content-Type', 'application/octet-stream');
     },
     maxBufferLength: 30,
+    maxMaxBufferLength: 60,
+    backBufferLength: 30,
     startPosition: command.startMs > 0 ? command.startMs / 1000 : -1,
   });
   hls.on(Hls.Events.ERROR, (_event, data) => {
@@ -77,23 +104,28 @@ function load(command) {
     const code = data.type === Hls.ErrorTypes.KEY_SYSTEM_ERROR ? 'drm'
       : data.type === Hls.ErrorTypes.NETWORK_ERROR ? 'network' : 'media';
     fail(code, data.details);
+    unload();
   });
   hls.loadSource(command.url);
   hls.attachMedia(audio);
   hls.once(Hls.Events.MANIFEST_PARSED, () => {
+    applyPendingSeek();
     if (wantPlay) playNow();
     else state('paused');
   });
 }
 
-audio.addEventListener('playing', () => state('playing'));
-audio.addEventListener('pause', () => { if (!audio.ended) state('paused'); });
+audio.addEventListener('loadedmetadata', applyPendingSeek);
+audio.addEventListener('playing', () => { startPositionTimer(); state('playing'); });
+audio.addEventListener('pause', () => { stopPositionTimer(); if (!audio.ended) state('paused'); });
 audio.addEventListener('waiting', () => state('buffering'));
-audio.addEventListener('ended', () => { position(); state('ended'); });
+audio.addEventListener('ended', () => { stopPositionTimer(); position(); state('ended'); });
 audio.addEventListener('durationchange', position);
-audio.addEventListener('seeked', position);
-audio.addEventListener('error', () => fail('media', audio.error ? audio.error.message || audio.error.code : 'error'));
-setInterval(() => { if (!audio.paused) position(); }, 250);
+audio.addEventListener('seeked', () => { pendingSeekSec = null; position(); });
+audio.addEventListener('error', () => {
+  if (!current) return;
+  fail('media', audio.error ? audio.error.message || audio.error.code : 'error');
+});
 
 window.noctara.onCommand((command) => {
   switch (command.type) {
@@ -104,7 +136,15 @@ window.noctara.onCommand((command) => {
       if (current && hls) playNow();
       break;
     case 'pause': wantPlay = false; audio.pause(); break;
-    case 'seek': audio.currentTime = command.ms / 1000; position(); break;
+    case 'seek':
+      if (audio.readyState >= 1) {
+        pendingSeekSec = null;
+        audio.currentTime = command.ms / 1000;
+        position();
+      } else {
+        pendingSeekSec = command.ms / 1000;
+      }
+      break;
     case 'volume': audio.volume = Math.max(0, Math.min(1, command.value)); break;
     case 'stop': unload(); break;
     default: break;

@@ -67,7 +67,7 @@ private:
     [[nodiscard]] QVariant belowUserLocked(std::size_t index) const;
     [[nodiscard]] std::size_t requireIndex(std::string_view key) const;
     void eraseUserValues(const std::vector<std::size_t>& indices);
-    void notifyChanges(const std::vector<QVariant>& before);
+    void notifyChanges(const std::vector<std::pair<std::size_t, QVariant>>& changes);
 
     const Schema& m_schema;
     mutable std::shared_mutex m_mutex;

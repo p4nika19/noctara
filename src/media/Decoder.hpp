@@ -2,6 +2,8 @@
 
 #include "core/Error.hpp"
 
+#include <QString>
+
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -22,6 +24,14 @@ struct AudioFormat {
 struct DecoderStart {
     std::int64_t frame = 0;   // stream frame (at the output rate) the source starts at (HLS: its first segment)
     std::int64_t trimTo = 0;  // frames before this one are decoded but dropped (accurate seeking)
+};
+
+struct StreamMetadata {
+    QString codec;
+    int bitrateKbps = 0;
+    QString title;
+    QString artist;
+    QString album;
 };
 
 // FFmpeg demuxing and decoding of one StreamSource, resampled to the output format. The demuxer reads only through
@@ -45,6 +55,7 @@ public:
     [[nodiscard]] std::int64_t position() const noexcept { return m_position; }
     // As the container reports it; nullopt when unknown.
     [[nodiscard]] std::optional<std::int64_t> durationMs() const noexcept { return m_durationMs; }
+    [[nodiscard]] const StreamMetadata& metadata() const noexcept { return m_metadata; }
 
     // Recoverable errors in a row (damaged packets are skipped) before decoding gives up.
     static constexpr int kMaxBadPackets = 32;
@@ -60,6 +71,7 @@ private:
     std::int64_t m_trimTo = 0;
     bool m_usePts = true;  // false for segmented sources, whose timestamps restart or are absolute per segment
     std::optional<std::int64_t> m_durationMs;
+    StreamMetadata m_metadata;
 };
 
 // Routes FFmpeg's own log output into noctara.media (errors only). Called once before the first decoder.

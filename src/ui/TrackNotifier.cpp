@@ -10,6 +10,7 @@
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QPointer>
 #include <QUrl>
 
 namespace noctara::ui {
@@ -43,9 +44,9 @@ void TrackNotifier::trackChanged()
         send(title, artist, {});
         return;
     }
-    m_covers->request(m_player.artworkUrl(), [this, id, title, artist](const QString& path) {
-        if (id == m_player.trackId()) {
-            send(title, artist, path);
+    m_covers->request(m_player.artworkUrl(), [self = QPointer(this), id, title, artist](const QString& path) {
+        if (self && id == self->m_player.trackId()) {
+            self->send(title, artist, path);
         }
     });
 }

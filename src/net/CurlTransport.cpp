@@ -103,6 +103,7 @@ struct Transfer {
     QElapsedTimer clock;
     double dnsMs = 0;
     Response response;
+    std::unique_ptr<QTimer> retryTimer;
     bool finalHeaders = false;
     bool streaming = false;
     bool deliveredData = false;
@@ -196,7 +197,8 @@ private:
         if (timeoutMs < 0) {
             self->m_timer.stop();
         } else {
-            self->m_timer.start(static_cast<int>(timeoutMs));
+            self->m_timer.start(
+                static_cast<int>(std::min<long>(timeoutMs, static_cast<long>(std::numeric_limits<int>::max()))));
         }
         return 0;
     }
@@ -282,7 +284,7 @@ CurlTransport::~CurlTransport()
     m_transfers.clear();
 }
 
-void CurlTransport::setConfig(const TransportConfig& config)
+void CurlTransport::setConfig(const TransportConfig& config, bool forceDrain)
 {
     const bool connectionsChanged =
         config.httpVersion != m_config.httpVersion || config.maxConnections != m_config.maxConnections ||
@@ -290,7 +292,7 @@ void CurlTransport::setConfig(const TransportConfig& config)
         config.caBundle != m_config.caBundle || config.connectTimeout != m_config.connectTimeout;
     const bool bandwidthChanged = config.bandwidthBytesPerSecond != m_config.bandwidthBytesPerSecond;
     m_config = config;
-    if (connectionsChanged) {
+    if (connectionsChanged || forceDrain) {
         drainConnections();
     }
     if (bandwidthChanged) {
@@ -298,10 +300,18 @@ void CurlTransport::setConfig(const TransportConfig& config)
         resumePaused();
     }
     if (config.offline) {
+        std::vector<std::uint64_t> waitingRetry;
         for (auto& [id, transfer] : m_transfers) {
             transfer->abortReason = ErrorCode::Offline;
             transfer->state->cancelled.store(true, std::memory_order_relaxed);
+            if (transfer->retryTimer && transfer->retryTimer->isActive()) {
+                waitingRetry.push_back(id);
+            }
         }
+        for (const std::uint64_t id : waitingRetry) {
+            finish(id, fail(ErrorCode::Offline));
+        }
+        resumePaused();
     }
 }
 
@@ -438,6 +448,10 @@ void CurlTransport::onRouted(std::uint64_t id, Result<ProxyRoute> route)
     if (transfer == nullptr) {
         return;
     }
+    if (transfer->cancelled()) {
+        finish(id, fail(transfer->abortReason.value_or(ErrorCode::Cancelled)));
+        return;
+    }
     if (!route) {
         finish(id, std::unexpected(route.error()));
         return;
@@ -504,9 +518,17 @@ void CurlTransport::onRouted(std::uint64_t id, Result<ProxyRoute> route)
                 return;
             }
             t->dnsMs = static_cast<double>(t->clock.nsecsElapsed()) / 1e6;
+            if (t->cancelled()) {
+                self->finish(id, fail(t->abortReason.value_or(ErrorCode::Cancelled)));
+                return;
+            }
             if (gathered->error) {
                 Result<Response> failure = std::unexpected(*gathered->error);
                 self->record(*t, failure);
+                if (RetryPolicy::retryableError(gathered->error->code) && self->retryAllowed(*t)) {
+                    self->retryLater(*t, std::nullopt);
+                    return;
+                }
                 self->finish(id, std::move(failure));
                 return;
             }
@@ -539,6 +561,7 @@ void CurlTransport::launch(std::uint64_t id, const std::vector<QByteArray>& reso
     setopt(easy, CURLOPT_NOSIGNAL, 1L);
     setopt(easy, CURLOPT_TCP_KEEPALIVE, 1L);
     setopt(easy, CURLOPT_PIPEWAIT, 1L);
+    transfer->errorBuffer[0] = '\0';
     setopt(easy, CURLOPT_ERRORBUFFER, transfer->errorBuffer.data());
     setopt(easy, CURLOPT_USERAGENT, "Noctara/" NOCTARA_VERSION);
     setopt(easy, CURLOPT_HTTP_VERSION, curlHttpVersion(m_config.httpVersion));
@@ -677,6 +700,9 @@ std::size_t CurlTransport::onHeader(char* data, std::size_t size, std::size_t co
         transfer->finalHeaders = false;
         return bytes;
     }
+    if (transfer->finalHeaders) {
+        return bytes;  // ignore trailing headers (HTTP/1.1 chunked or HTTP/2 trailers)
+    }
     if (!line.isEmpty()) {
         const qsizetype colon = line.indexOf(':');
         if (colon > 0) {
@@ -688,9 +714,9 @@ std::size_t CurlTransport::onHeader(char* data, std::size_t size, std::size_t co
     if (response.status < 200) {
         return bytes;  // end of an interim response
     }
-    const bool willRedirect = isRedirect(response.status) && !response.header("location").isEmpty() &&
-                              transfer->redirects < transfer->request.maxRedirects;
-    if (willRedirect) {
+    if (transfer->cancelled() || (isRedirect(response.status) && !response.header("location").isEmpty()) ||
+        (response.status == 407 && transfer->route.proxy) ||
+        (RetryPolicy::retryableStatus(response.status) && transfer->owner->retryAllowed(*transfer))) {
         return bytes;
     }
     transfer->finalHeaders = true;
@@ -717,7 +743,10 @@ int CurlTransport::onResolverStart(void* /*resolverState*/, void* /*reserved*/, 
 
 void CurlTransport::pauseForBandwidth(Transfer& transfer)
 {
-    transfer.paused = true;
+    if (!transfer.paused) {
+        transfer.paused = true;
+        m_paused.push_back(transfer.id);
+    }
     if (!m_refill.isActive()) {
         m_refill.start(m_bandwidth.waitTime(TokenBucket::Clock::now()));
     }
@@ -725,14 +754,11 @@ void CurlTransport::pauseForBandwidth(Transfer& transfer)
 
 void CurlTransport::resumePaused()
 {
-    std::vector<std::uint64_t> paused;
-    for (const auto& [id, transfer] : m_transfers) {
-        if (transfer->paused) {
-            paused.push_back(id);
-        }
-    }
-    for (const std::uint64_t id : paused) {
-        if (Transfer* transfer = find(id); transfer != nullptr && transfer->easy) {
+    const std::size_t count = m_paused.size();
+    for (std::size_t i = 0; i < count && !m_paused.empty(); ++i) {
+        const std::uint64_t id = m_paused.front();
+        m_paused.pop_front();
+        if (Transfer* transfer = find(id); transfer != nullptr && transfer->paused && transfer->easy) {
             transfer->paused = false;
             (void)curl_easy_pause(transfer->easy.get(), CURLPAUSE_CONT);
         }
@@ -748,6 +774,10 @@ bool CurlTransport::retryAllowed(const Transfer& transfer) const
 
 void CurlTransport::detach(Transfer& transfer)
 {
+    if (transfer.retryTimer) {
+        transfer.retryTimer->stop();
+        transfer.retryTimer.reset();
+    }
     CurlSession* session = transfer.session;
     if (session != nullptr) {
         session->remove(transfer);
@@ -848,22 +878,34 @@ void CurlTransport::retryLater(Transfer& transfer, std::optional<std::chrono::se
     const auto delay = policy.delay(transfer.retries, retryAfter, QRandomGenerator::global()->generateDouble());
     ++transfer.retries;
     qCDebug(lcNet).noquote() << "retrying" << redactUrl(transfer.request.url) << "in" << delay.count() << "ms";
-    QTimer::singleShot(delay, this, [this, id = transfer.id] { startAttempt(id); });
+    if (!transfer.retryTimer) {
+        transfer.retryTimer = std::make_unique<QTimer>();
+        transfer.retryTimer->setSingleShot(true);
+        connect(transfer.retryTimer.get(), &QTimer::timeout, this, [this, id = transfer.id] { startAttempt(id); });
+    }
+    transfer.retryTimer->start(delay);
 }
 
 void CurlTransport::followRedirect(Transfer& transfer, const QUrl& target)
 {
     Request& request = transfer.request;
     const int status = transfer.response.status;
-    if (status == 303 || ((status == 301 || status == 302) && request.method == Method::Post)) {
+    if ((status == 303 && request.method != Method::Head) ||
+        ((status == 301 || status == 302) && request.method == Method::Post)) {
         request.method = Method::Get;
         request.body.clear();
+        request.headers.removeIf([](const auto& header) {
+            const QByteArray lower = header.first.toLower();
+            return lower == "content-type" || lower == "content-length";
+        });
     }
     if (target.scheme() != request.url.scheme() || target.host() != request.url.host() ||
         defaultPort(target) != defaultPort(request.url)) {
         // Credentials meant for one origin never travel to another (nor from https down to http).
-        request.headers.removeIf(
-            [](const auto& header) { return header.first == "authorization" || header.first == "cookie"; });
+        request.headers.removeIf([](const auto& header) {
+            const QByteArray lower = header.first.toLower();
+            return lower == "authorization" || lower == "cookie" || lower == "proxy-authorization";
+        });
     }
     request.url = target;
     ++transfer.redirects;

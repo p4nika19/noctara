@@ -30,12 +30,27 @@ std::string keyString(const Definition& def)
 
 Result<QVariant> validateNumber(const Definition& def, const QVariant& candidate)
 {
+    constexpr double kInt64Limit = 9223372036854775808.0;  // 2^63
+    std::optional<qint64> exactInt;
     double number = 0.0;
     switch (candidate.typeId()) {
     case QMetaType::LongLong:
     case QMetaType::Int:
     case QMetaType::UInt:
-    case QMetaType::ULongLong: number = static_cast<double>(candidate.toLongLong()); break;
+        exactInt = candidate.toLongLong();
+        number = static_cast<double>(*exactInt);
+        break;
+    case QMetaType::ULongLong: {
+        const quint64 raw = candidate.toULongLong();
+        if (def.type == Type::Int && raw > static_cast<quint64>(std::numeric_limits<qint64>::max())) {
+            return fail(ErrorCode::ConfigOutOfRange, std::format("{}: integer out of range", def.key));
+        }
+        if (raw <= static_cast<quint64>(std::numeric_limits<qint64>::max())) {
+            exactInt = static_cast<qint64>(raw);
+        }
+        number = static_cast<double>(raw);
+        break;
+    }
     case QMetaType::Double:
     case QMetaType::Float: number = candidate.toDouble(); break;
     default: return fail(ErrorCode::ConfigTypeMismatch, std::format("{}: expected a number", def.key));
@@ -43,7 +58,7 @@ Result<QVariant> validateNumber(const Definition& def, const QVariant& candidate
     if (!std::isfinite(number)) {
         return fail(ErrorCode::ConfigInvalidValue, std::format("{}: value must be finite", def.key));
     }
-    if (def.type == Type::Int && std::trunc(number) != number) {
+    if (def.type == Type::Int && !exactInt && std::trunc(number) != number) {
         return fail(ErrorCode::ConfigTypeMismatch, std::format("{}: expected an integer", def.key));
     }
     if (def.bounded() && (number < def.min || number > def.max)) {
@@ -51,6 +66,12 @@ Result<QVariant> validateNumber(const Definition& def, const QVariant& candidate
                     std::format("{}: {} is outside the range {} .. {}", def.key, number, def.min, def.max));
     }
     if (def.type == Type::Int) {
+        if (exactInt) {
+            return QVariant::fromValue(*exactInt);
+        }
+        if (number < -kInt64Limit || number >= kInt64Limit) {
+            return fail(ErrorCode::ConfigOutOfRange, std::format("{}: integer out of range", def.key));
+        }
         return QVariant::fromValue(static_cast<qint64>(number));
     }
     return QVariant::fromValue(number);

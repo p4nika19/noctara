@@ -7,6 +7,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -218,6 +219,9 @@ struct SnapshotStore::Shared {
     std::mutex mutex;
     std::condition_variable idle;
     int pending = 0;
+    std::atomic<Id> account{0};
+    std::atomic<Id> lastAccount{0};
+    QHash<QString, std::uint64_t> latestSeq;
 };
 
 namespace {
@@ -237,25 +241,35 @@ SnapshotStore::SnapshotStore(QString root)
     : m_root(std::move(root))
     , m_shared(std::make_shared<Shared>())
 {
-    m_lastAccount.store(readRememberedAccount(m_root));
+    m_shared->lastAccount.store(readRememberedAccount(m_root));
+}
+
+Id SnapshotStore::account() const noexcept
+{
+    return m_shared->account.load();
+}
+
+Id SnapshotStore::lastAccount() const noexcept
+{
+    return m_shared->lastAccount.load();
 }
 
 void SnapshotStore::setAccount(Id account)
 {
-    m_account.store(account);
+    m_shared->account.store(account);
     const QString root = this->root();
-    if (account <= 0 || account == m_lastAccount.load() || root.isEmpty()) {
+    if (account <= 0 || account == m_shared->lastAccount.load() || root.isEmpty()) {
         return;
     }
-    m_lastAccount.store(account);
+    m_shared->lastAccount.store(account);
     {
         const std::scoped_lock lock(m_shared->mutex);
         ++m_shared->pending;
     }
     // Writes whatever is current when it runs, under the store's lock: quick changes never land out of order.
-    (void)QtConcurrent::run([this, shared = m_shared, root] {
+    (void)QtConcurrent::run([shared = m_shared, root] {
         const std::scoped_lock lock(shared->mutex);
-        const Id current = m_lastAccount.load();
+        const Id current = shared->lastAccount.load();
         const QString path = root + QStringLiteral("/account");
         if (current > 0 && ensureDirectory(root) &&
             !writeFileAtomic(path, QByteArray::number(current), 0600, Durability::Atomic)) {
@@ -289,9 +303,9 @@ void SnapshotStore::setRoot(QString root)
             return;
         }
         m_root = std::move(root);
-        m_lastAccount.store(readRememberedAccount(m_root));
+        m_shared->lastAccount.store(readRememberedAccount(m_root));
     }
-    setAccount(m_account.load());  // remember the signed-in account in the new root too
+    setAccount(m_shared->account.load());  // remember the signed-in account in the new root too
 }
 
 QString SnapshotStore::pathFor(Id account, const QString& key) const
@@ -300,18 +314,22 @@ QString SnapshotStore::pathFor(Id account, const QString& key) const
     QString name = key.toLower();
     name.replace(unsafe, QStringLiteral("-"));
     const std::scoped_lock lock(m_shared->mutex);
+    if (m_root.isEmpty()) {
+        return {};
+    }
     // One multi-arg pass: chained arg() calls would also replace "%2" and the like inside the root path.
     return QStringLiteral("%1/%2/%3.json").arg(m_root, QString::number(account), name);
 }
 
 void SnapshotStore::load(const QString& key, QObject* context, std::function<void(std::optional<Snapshot>)> done) const
 {
-    const Id account = m_account.load();
-    if (account == 0 || root().isEmpty()) {
+    const Id account = m_shared->account.load();
+    const QString path = account > 0 ? pathFor(account, key) : QString();
+    if (account <= 0 || path.isEmpty()) {
         QMetaObject::invokeMethod(context, [done = std::move(done)] { done(std::nullopt); }, Qt::QueuedConnection);
         return;
     }
-    (void)QtConcurrent::run([path = pathFor(account, key), shared = m_shared] -> std::optional<Snapshot> {
+    (void)QtConcurrent::run([path, shared = m_shared] -> std::optional<Snapshot> {
         QByteArray data;
         {
             const std::scoped_lock lock(shared->mutex);  // never half a file being replaced
@@ -328,30 +346,35 @@ void SnapshotStore::load(const QString& key, QObject* context, std::function<voi
             return std::nullopt;
         }
         return std::move(*snapshot);
-    }).then(context, [this, account, done = std::move(done)](std::optional<Snapshot> snapshot) {
+    }).then(context, [shared = m_shared, account, done = std::move(done)](std::optional<Snapshot> snapshot) {
         // Signed out or switched accounts meanwhile: not this account's list any more.
-        done(account == m_account.load() ? std::move(snapshot) : std::nullopt);
+        done(account == shared->account.load() ? std::move(snapshot) : std::nullopt);
     });
 }
 
 void SnapshotStore::save(const QString& key, Snapshot snapshot)
 {
-    const Id account = m_account.load();
-    if (account == 0 || root().isEmpty()) {
+    const Id account = m_shared->account.load();
+    const QString path = account > 0 ? pathFor(account, key) : QString();
+    if (account <= 0 || path.isEmpty()) {
         return;
     }
+    std::uint64_t seq = 0;
     {
         const std::scoped_lock lock(m_shared->mutex);
         ++m_shared->pending;
+        seq = ++m_shared->latestSeq[path];
     }
-    (void)QtConcurrent::run([path = pathFor(account, key), shared = m_shared, snapshot = std::move(snapshot)] {
+    (void)QtConcurrent::run([path, seq, shared = m_shared, snapshot = std::move(snapshot)] {
         const QByteArray json = encodeSnapshot(snapshot);
         const std::scoped_lock lock(shared->mutex);
-        if (Result<void> made = ensureDirectory(QFileInfo(path).path()); !made) {
-            qCWarning(lcApi).noquote() << "cannot save lists:" << QString::fromStdString(made.error().describe());
-        } else if (Result<void> written = writeFileAtomic(path, json, 0600, Durability::Atomic); !written) {
-            qCWarning(lcApi).noquote() << "cannot save" << path << ":"
-                                       << QString::fromStdString(written.error().describe());
+        if (seq == shared->latestSeq.value(path)) {
+            if (Result<void> made = ensureDirectory(QFileInfo(path).path()); !made) {
+                qCWarning(lcApi).noquote() << "cannot save lists:" << QString::fromStdString(made.error().describe());
+            } else if (Result<void> written = writeFileAtomic(path, json, 0600, Durability::Atomic); !written) {
+                qCWarning(lcApi).noquote()
+                    << "cannot save" << path << ":" << QString::fromStdString(written.error().describe());
+            }
         }
         --shared->pending;
         shared->idle.notify_all();
@@ -367,8 +390,8 @@ void SnapshotStore::forget(Id account)
     flush();
     const std::scoped_lock lock(m_shared->mutex);
     (void)QDir(QStringLiteral("%1/%2").arg(root, QString::number(account))).removeRecursively();
-    if (account == m_lastAccount.load()) {
-        m_lastAccount.store(0);
+    if (account == m_shared->lastAccount.load()) {
+        m_shared->lastAccount.store(0);
         (void)QFile::remove(root + QStringLiteral("/account"));
     }
 }
@@ -382,7 +405,7 @@ void SnapshotStore::clear()
     flush();
     const std::scoped_lock lock(m_shared->mutex);
     (void)QDir(root).removeRecursively();
-    m_lastAccount.store(0);
+    m_shared->lastAccount.store(0);
 }
 
 void SnapshotStore::flush()

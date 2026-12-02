@@ -351,6 +351,11 @@ QSGNode* WaveformItem::updateSoftware(QSGNode* old)
         const std::vector<bool> stored = storedBars(m_stored, count);
         const qreal dpr = window()->effectiveDevicePixelRatio();
         const QSize pixels = (size() * dpr).toSize();
+        if (pixels.isEmpty()) {
+            delete node;  // NOLINT(cppcoreguidelines-owning-memory): the item owns the node it returned
+            m_shapeDirty = true;
+            return nullptr;
+        }
         const auto paint = [&](bool playedLook) {
             QImage image(pixels, QImage::Format_ARGB32_Premultiplied);
             image.setDevicePixelRatio(dpr);
@@ -378,6 +383,9 @@ QSGNode* WaveformItem::updateSoftware(QSGNode* old)
         m_colorsDirty = false;
     }
     // Playback only moves the split between the two images. (No hover highlight without shaders.)
+    if (node->played->texture() == nullptr) {
+        return node;
+    }
     const qreal split = m_progress * node->size.width();
     const QSizeF texture = node->played->texture()->textureSize();
     const qreal scale = node->size.width() > 0 ? texture.width() / node->size.width() : 1;

@@ -55,6 +55,8 @@ private:
     CollectionModel* m_matches = nullptr;  // child of this, made on the first search
     QString m_text;
     QStringList m_words;
+    std::vector<QString> m_folded;  // cached folded haystack per source entry
+    bool m_foldedDirty = true;
     bool m_queued = false;
     bool m_hydrating = false;  // the source's stubs were asked for (once per source)
     QList<QMetaObject::Connection> m_connections;

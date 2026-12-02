@@ -228,6 +228,15 @@ TEST_SUITE("theme.object")
         REQUIRE(store.setUserValue(keys::ThemeMode, QStringLiteral("light")).has_value());
         CHECK(scheme.count() == 1);
         CHECK_FALSE(theme.dark());
+
+        // Blocklist disallowing liquid glass keeps blur active but falls back to frosted surface.
+        REQUIRE(store.setUserValue(keys::GlassStyle, QStringLiteral("kawase")).has_value());
+        REQUIRE(store.setUserValue(keys::GlassSurface, QStringLiteral("liquid")).has_value());
+        theme.setBlurAvailable(true, false);
+        CHECK(theme.glass().blurred);
+        CHECK(theme.glass().surface == u"frosted");
+        theme.setBlurAvailable(true, true);
+        CHECK(theme.glass().surface == u"liquid");
         CHECK(theme.colors().textPrimary.lightnessF() < 0.5F);
 
         CHECK(theme.glass().style == QStringLiteral("kawase"));

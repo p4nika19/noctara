@@ -62,6 +62,7 @@ Flickable {
                         font: Theme.font.title
                         color: Theme.colors.textPrimary
                         elide: Text.ElideRight
+                        textFormat: Text.PlainText
                     }
                     Text {
                         width: parent.width
@@ -71,6 +72,7 @@ Flickable {
                         font: Theme.font.body
                         color: Theme.colors.textSecondary
                         elide: Text.ElideRight
+                        textFormat: Text.PlainText
                     }
                     // How the saved session is protected, also after a restart (not only in the sign-in toast).
                     Row {
@@ -110,7 +112,7 @@ Flickable {
                         small: true
                         iconName: "external-link"
                         text: qsTr("View profile on SoundCloud")
-                        onClicked: Qt.openUrlExternally(Account.permalinkUrl)
+                        onClicked: App.openLink(Account.permalinkUrl)
                     }
                 }
                 Button {

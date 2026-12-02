@@ -27,14 +27,10 @@ simdjson::dom::parser& parser()
 // The element is valid only until the thread's next parse.
 Result<element> document(const QByteArray& json)
 {
-    // simdjson reads up to SIMDJSON_PADDING bytes past the end; a buffer with that much spare capacity is
-    // parsed in place, anything else is copied once.
-    const auto spare = static_cast<std::size_t>(json.capacity() - json.size());
+    // simdjson's thread_local parser reuses its own padded buffer across calls, so passing realloc_if_needed=true
+    // avoids out-of-bounds reads on QByteArrayLiteral/fromRawData or front-offset QByteArrays without per-call allocs.
     element root;
-    if (const auto error =
-            parser()
-                .parse(json.constData(), static_cast<std::size_t>(json.size()), spare < simdjson::SIMDJSON_PADDING)
-                .get(root);
+    if (const auto error = parser().parse(json.constData(), static_cast<std::size_t>(json.size())).get(root);
         error != simdjson::SUCCESS) {
         return fail(ErrorCode::InvalidResponse, std::format("JSON: {}", simdjson::error_message(error)));
     }
@@ -138,7 +134,11 @@ std::optional<QDateTime> isoUtc(std::string_view text)
     } else if (text.size() != 20) {
         return std::nullopt;
     }
-    const QDate date(digits(0, 4), digits(5, 2), digits(8, 2));
+    const int year = digits(0, 4);
+    if (year <= 0) {
+        return std::nullopt;
+    }
+    const QDate date(year, digits(5, 2), digits(8, 2));
     const QTime time(digits(11, 2), digits(14, 2), digits(17, 2), millis);
     if (!date.isValid() || !time.isValid()) {
         return std::nullopt;
@@ -402,7 +402,14 @@ std::optional<Entry> entryFrom(element object)
     if (item) {
         return Entry{.item = std::move(*item), .at = {}, .repostedBy = {}};
     }
+    const QString entryType = text(object, "type");
+    const bool mediaWrapper = entryType.startsWith(u"track") || entryType.startsWith(u"playlist") ||
+                              object["track"].error() == simdjson::SUCCESS ||
+                              object["playlist"].error() == simdjson::SUCCESS;
     for (const std::string_view key : {"track", "playlist", "user"}) {
+        if (key == "user" && mediaWrapper) {
+            continue;
+        }
         if (const auto inner = field(object, key)) {
             item = itemFrom(*inner);
             break;
@@ -653,9 +660,9 @@ Result<Waveform> waveform(const QByteArray& json)
     }
     Waveform result;
     result.samples.reserve(list.size());
-    std::int64_t peak = number(*root, "height", 0);
+    std::int64_t peak = std::max<std::int64_t>(0, number(*root, "height", 0));
     for (const element sample : list) {
-        const std::int64_t value = integer(sample).value_or(0);
+        const std::int64_t value = std::max<std::int64_t>(0, integer(sample).value_or(0));
         peak = std::max(peak, value);
         result.samples.push_back(static_cast<float>(value));
     }

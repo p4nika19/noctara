@@ -48,6 +48,9 @@ ImageCache::ImageCache(net::INetworkTransport& transport, FileOps& ops, std::int
 ImageCache::~ImageCache()
 {
     m_mailbox->close();
+    m_decoding.clear();
+    m_decodingByKey.clear();
+    m_pending.clear();
     flush();
 }
 
@@ -198,6 +201,12 @@ void ImageCache::requestOnThread(const QUrl& url, Waiter waiter, bool useDisk)
         pending->push_back(std::move(waiter));  // single flight: the running download serves this one too
         return;
     }
+    if (const auto decoding = m_decodingByKey.constFind(key); decoding != m_decodingByKey.cend()) {
+        if (const auto job = m_decoding.find(*decoding); job != m_decoding.end()) {
+            job->waiters.push_back(std::move(waiter));
+            return;
+        }
+    }
     if (m_disk && useDisk) {
         if (Result<QByteArray> data = m_disk->get(key)) {
             decode(url, *data, {std::move(waiter)}, Source::Disk);
@@ -240,44 +249,67 @@ void ImageCache::onDownloaded(const QByteArray& key, const QUrl& url, Result<net
 
 void ImageCache::decode(const QUrl& url, const QByteArray& data, std::vector<Waiter> waiters, Source source)
 {
-    (void)QtConcurrent::run([this, mailbox = m_mailbox, url, data, source, waiters = std::move(waiters)] mutable {
-        // One decode per distinct size among the waiters.
-        QHash<QByteArray, QImage> decoded;
-        for (const Waiter& waiter : waiters) {
-            const QByteArray key = memoryKey(url, waiter.size);
-            if (!decoded.contains(key)) {
-                decoded.insert(key, decodeImage(data, waiter.size));
-            }
+    const QByteArray diskKey = nameFor(url.toEncoded());
+    std::vector<QSize> sizes;
+    sizes.reserve(waiters.size());
+    for (const Waiter& waiter : waiters) {
+        if (std::ranges::find(sizes, waiter.size) == sizes.end()) {
+            sizes.push_back(waiter.size);
         }
-        mailbox->post([this, url, data, source, decoded = std::move(decoded), waiters = std::move(waiters)] {
+    }
+    const std::uint64_t decodeId = m_nextDecodeId++;
+    m_decoding.insert(decodeId, DecodeJob{.diskKey = diskKey, .waiters = std::move(waiters)});
+    if (!m_decodingByKey.contains(diskKey)) {
+        m_decodingByKey.insert(diskKey, decodeId);
+    }
+    (void)QtConcurrent::run([this, mailbox = m_mailbox, decodeId, url, data, source, sizes = std::move(sizes)] {
+        // One decode per distinct size among the waiters; waiters stay on the cache thread so CallbackChannel is
+        // never destroyed on a pool thread after shutdown.
+        QHash<QByteArray, QImage> decoded;
+        for (const QSize size : sizes) {
+            const QByteArray key = memoryKey(url, size);
+            decoded.insert(key, decodeImage(data, size));
+        }
+        mailbox->post([this, decodeId, url, data, source, decoded = std::move(decoded)] {
+            const DecodeJob job = m_decoding.take(decodeId);
+            if (m_decodingByKey.value(job.diskKey) == decodeId) {
+                m_decodingByKey.remove(job.diskKey);
+            }
             const bool usable = std::ranges::any_of(decoded, [](const QImage& image) { return !image.isNull(); });
-            const QByteArray diskKey = nameFor(url.toEncoded());
             if (!usable && source == Source::Disk) {
                 // A stored blob that does not decode (damaged, or a block page an older version kept): drop it and
                 // download again instead of failing from disk in every session.
                 if (m_disk) {
-                    m_disk->remove(diskKey);
+                    m_disk->remove(job.diskKey);
                 }
-                for (const Waiter& waiter : waiters) {
+                for (const Waiter& waiter : job.waiters) {
                     requestOnThread(url, waiter, false);
                 }
                 return;
             }
             if (usable && source == Source::Network && m_disk) {
                 // Stored only once it decodes: a captive portal's HTML page must not become the cover for good.
-                if (auto stored = m_disk->put(diskKey, data); !stored) {
+                if (auto stored = m_disk->put(job.diskKey, data); !stored) {
                     qCDebug(lcCache) << "image not stored:" << stored.error().describe();
                 }
             }
-            for (const Waiter& waiter : waiters) {
+            std::vector<Waiter> extraSizes;
+            for (const Waiter& waiter : job.waiters) {
                 const QByteArray key = memoryKey(url, waiter.size);
-                const QImage image = decoded.value(key);
-                if (image.isNull()) {
+                const auto it = decoded.constFind(key);
+                if (it == decoded.cend()) {
+                    extraSizes.push_back(waiter);
+                    continue;
+                }
+                if (it->isNull()) {
                     deliver(waiter, fail(ErrorCode::ParseError, "not a decodable image"));
                     continue;
                 }
-                insertMemory(key, image);
-                deliver(waiter, image);
+                insertMemory(key, *it);
+                deliver(waiter, *it);
+            }
+            if (!extraSizes.empty()) {
+                decode(url, data, std::move(extraSizes), Source::Fallback);
             }
         });
     });

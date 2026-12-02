@@ -38,7 +38,10 @@ KeyboardController::KeyboardController(settings::SettingsStore& settings, i18n::
             applyGlobal();
         }
     });
-    connect(&languages, &i18n::LanguageManager::languageChanged, this, &KeyboardController::refresh);
+    connect(&languages, &i18n::LanguageManager::languageChanged, this, [this] {
+        refresh();
+        applyGlobal();
+    });
     connect(&m_global, &GlobalShortcuts::activated, this, &KeyboardController::globalActivated);
     refresh();
     applyGlobal();

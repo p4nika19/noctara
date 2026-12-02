@@ -107,7 +107,7 @@ FocusScope {
                 Text {
                     id: label
                     anchors.centerIn: parent
-                    width: Math.min(implicitWidth, segment.width - Theme.space.sm)
+                    width: Math.max(0, segment.width - Theme.space.sm)
                     horizontalAlignment: Text.AlignHCenter
                     text: segment.modelData.label
                     font: Theme.font.label

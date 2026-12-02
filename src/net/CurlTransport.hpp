@@ -12,6 +12,7 @@
 #include <QTimer>
 
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <unordered_map>
 #include <vector>
@@ -41,7 +42,7 @@ public:
     CurlTransport& operator=(CurlTransport&&) = delete;
 
     // On the owning thread. Changes take effect for new transfers; going offline aborts running ones.
-    void setConfig(const TransportConfig& config);
+    void setConfig(const TransportConfig& config, bool forceDrain = false);
     void setMetered(bool metered);
     // New transfers use fresh connections from now on; existing connections close once their transfers end.
     void drainConnections();
@@ -92,6 +93,7 @@ private:
     std::unique_ptr<CurlSession> m_session;
     std::vector<std::unique_ptr<CurlSession>> m_draining;
     TokenBucket m_bandwidth;
+    std::deque<std::uint64_t> m_paused;
     QTimer m_refill;
     int m_unexpectedResolves = 0;
 };

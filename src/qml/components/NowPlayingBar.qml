@@ -26,7 +26,8 @@ GlassPanel {
     readonly property real scrubRoom: volume.x - transport.x - transport.width - Theme.space.lg * 2
     readonly property bool showTimes: scrubRoom - elapsed.implicitWidth - total.implicitWidth - Theme.space.md * 2
                                       >= 96 * Theme.scale
-    readonly property real progress: Player.duration > 0 ? Math.min(1, Player.position / Player.duration) : 0
+    readonly property bool fullPlayerOpen: bar.Window.window && bar.Window.window.fullPlayer === true
+    readonly property real progress: !fullPlayerOpen && Player.duration > 0 ? Math.min(1, Player.position / Player.duration) : 0
 
     function positionVolumePopup() {
         const overlay = volumePopup.parent
@@ -110,16 +111,19 @@ GlassPanel {
         spacing: Theme.space.xxs
 
         Text {
-            width: Math.min(implicitWidth, parent.width)
+            width: parent.width
             text: Player.title
             font: Theme.font.bodyStrong
-            color: titleArea.containsMouse ? Theme.colors.accent : Theme.colors.textPrimary
+            color: titleArea.enabled && titleArea.containsMouse ? Theme.colors.accent : Theme.colors.textPrimary
             elide: Text.ElideRight
             textFormat: Text.PlainText
             MouseArea {
                 id: titleArea
-                anchors.fill: parent
-                enabled: Player.hasTrack
+                x: 0
+                y: 0
+                width: Math.min(parent.width, parent.contentWidth)
+                height: parent.height
+                enabled: Player.hasTrack && Number(Player.trackId) > 0
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: Window.window.openTrack(Number(Player.trackId))
@@ -128,7 +132,7 @@ GlassPanel {
         Text {
             id: artistLabel
             readonly property bool clickable: Player.hasTrack && Player.errorCode < 0 && Player.artistId > 0
-            width: Math.min(implicitWidth, parent.width)
+            width: parent.width
             text: Player.errorCode >= 0 ? Format.error(Player.errorCode)
                   : (Player.preview ? qsTr("Preview · %1").arg(Player.artist) : Player.artist)
             font: Theme.font.caption
@@ -140,7 +144,10 @@ GlassPanel {
             MouseArea {
                 id: artistArea
                 objectName: "nowPlayingArtistArea"
-                anchors.fill: parent
+                x: 0
+                y: 0
+                width: Math.min(parent.width, parent.contentWidth)
+                height: parent.height
                 enabled: artistLabel.clickable
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
@@ -196,7 +203,8 @@ GlassPanel {
                 visible: Player.loading && Player.playing
                 opacity: 0.6
                 SequentialAnimation on opacity {
-                    running: Player.loading && Player.playing && !Theme.motion.reduced
+                    running: Player.loading && Player.playing && !Theme.motion.reduced && bar.visible
+                             && !bar.fullPlayerOpen && (!bar.Window.window || bar.Window.window.visible)
                     loops: Animation.Infinite
                     NumberAnimation { to: 0.15; duration: Theme.motion.shimmer / 2 }
                     NumberAnimation { to: 0.6; duration: Theme.motion.shimmer / 2 }
@@ -230,8 +238,9 @@ GlassPanel {
         anchors.verticalCenter: parent.verticalCenter
         visible: bar.showTimes
         width: bar.showTimes ? implicitWidth : 0
-        text: Layout.playerTime && Format.revision >= 0 ? Format.duration(waveform.dragging ? waveform.shownProgress * Player.duration
-                                                                       : Player.position) : ""
+        text: !bar.fullPlayerOpen && Layout.playerTime && Format.revision >= 0
+              ? Format.duration(waveform.dragging ? waveform.shownProgress * Player.duration
+                                                  : Player.position) : ""
         font: Theme.font.numeric
         color: Theme.colors.textSecondary
     }

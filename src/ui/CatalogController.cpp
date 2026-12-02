@@ -89,7 +89,6 @@ CatalogController::CatalogController(api::ApiService& api, AccountController& ac
     connect(&m_debounce, &QTimer::timeout, this, &CatalogController::start);
     connect(&m_account, &AccountController::changed, this, &CatalogController::accountChanged);
     connect(&m_likes, &models::CollectionModel::listChanged, this, &CatalogController::likesChanged);
-    connect(&m_likes, &models::CollectionModel::countChanged, this, &CatalogController::likesChanged);
     if (m_localSources != nullptr) {
         connect(m_localSources, &api::LocalSourceStore::likesChanged, this, [this] {
             mergeLocalLikes();
@@ -127,6 +126,7 @@ void CatalogController::accountChanged()
     m_accountId = id;
     ++m_accountGeneration;
     m_likeOverrides.clear();
+    m_likeSeq.clear();
     m_playlistWrites.clear();
     m_playlistTrackIds.clear();
     m_loadedTrackPlaylists.clear();
@@ -386,16 +386,19 @@ void CatalogController::toggleLike(qint64 trackId)
     }
     ensure(QStringLiteral("likes"));
     const bool like = !isLiked(trackId);
+    const quint64 seq = ++m_nextLikeSeq;
+    m_likeSeq.insert(trackId, seq);
     m_likeOverrides.insert(trackId, like);
     ++m_likedRevision;
     Q_EMIT likedChanged();
     const quint64 generation = m_accountGeneration;
     api::fetch(m_api.client(), api::endpoints::likeTrack(me, trackId, like), this,
-               [this, trackId, like, generation](Result<api::Done> done) {
-                   if (generation != m_accountGeneration) {
+               [this, trackId, like, generation, seq](Result<api::Done> done) {
+                   if (generation != m_accountGeneration || m_likeSeq.value(trackId) != seq) {
                        return;
                    }
                    if (!done) {
+                       m_likeSeq.remove(trackId);
                        m_likeOverrides.remove(trackId);
                        ++m_likedRevision;
                        Q_EMIT likedChanged();
@@ -404,6 +407,7 @@ void CatalogController::toggleLike(qint64 trackId)
                        return;
                    }
                    if (!like) {
+                       m_likeSeq.remove(trackId);
                        std::vector<api::Entry> entries = m_likes.entries();
                        std::erase_if(entries, [trackId](const api::Entry& entry) {
                            const auto* track = std::get_if<api::Track>(&entry.item);
@@ -411,15 +415,15 @@ void CatalogController::toggleLike(qint64 trackId)
                        });
                        m_likeOverrides.remove(trackId);
                        m_likes.applyEntries(std::move(entries));
-                       likesChanged();
                        return;
                    }
                    // The new like goes on top of the list, as SoundCloud orders it.
                    api::fetch(m_api.client(), api::endpoints::track(trackId), this,
-                              [this, trackId, generation](Result<api::Track> track) {
-                                  if (generation != m_accountGeneration) {
+                              [this, trackId, generation, seq](Result<api::Track> track) {
+                                  if (generation != m_accountGeneration || m_likeSeq.value(trackId) != seq) {
                                       return;
                                   }
+                                  m_likeSeq.remove(trackId);
                                   m_likeOverrides.remove(trackId);
                                   if (track) {
                                       std::vector<api::Entry> entries = m_likes.entries();
@@ -429,8 +433,8 @@ void CatalogController::toggleLike(qint64 trackId)
                                       m_likes.applyEntries(std::move(entries));
                                   } else {
                                       m_likes.reload();  // liked, but the track could not be read: sync instead
+                                      likesChanged();
                                   }
-                                  likesChanged();
                               });
                });
 }

@@ -52,7 +52,7 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         // Bound by mode, not by visibility: dropping the model of a hidden page cancels delegates mid-creation.
         model: root.mode === "list" ? root.model : null
-        header: root.header
+        header: root.mode === "list" ? root.header : null
         // A header that grows once its data arrives must not push a view that sits at its start down.
         property bool atStart: true
         property bool repositioning: false
@@ -100,7 +100,7 @@ Item {
             required property bool localOnly
             required property bool hasLocalSource
             required property bool canAttachSource
-            width: ListView.view.width
+            width: ListView.view ? ListView.view.width : 0
             height: rowItem.implicitHeight
             CatalogRow {
                 id: rowItem
@@ -154,7 +154,7 @@ Item {
         reuseItems: true
         boundsBehavior: Flickable.StopAtBounds
         model: root.mode === "grid" ? root.model : null
-        header: root.header
+        header: root.mode === "grid" ? root.header : null
         property bool atStart: true
         property bool repositioning: false
         property real lastHeaderExtent: 0
@@ -196,8 +196,8 @@ Item {
             required property bool localOnly
             required property bool hasLocalSource
             required property bool canAttachSource
-            width: GridView.view.cellWidth
-            height: GridView.view.cellHeight
+            width: GridView.view ? GridView.view.cellWidth : 0
+            height: GridView.view ? GridView.view.cellHeight : 0
             Card {
                 x: 0
                 width: cell.width - Theme.space.lg

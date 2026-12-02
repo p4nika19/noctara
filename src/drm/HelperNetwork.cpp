@@ -79,8 +79,8 @@ HelperNetwork planNetwork(const net::NetworkConfig& config, const LocalProxy* re
         const QString rules = relayed
                                   ? QStringLiteral("http://127.0.0.1:%1").arg(relay->port)
                                   : QStringLiteral("%1://%2:%3")
-                                        .arg(chromiumScheme(manual.type), literal ? literal->toUrlHost() : manual.host)
-                                        .arg(manual.port);
+                                        .arg(chromiumScheme(manual.type), literal ? literal->toUrlHost() : manual.host,
+                                             QString::number(manual.port));
         QStringList bypass = config.proxy.bypass;
         if (config.proxy.bypassLocal) {
             bypass << QStringLiteral("<local>");

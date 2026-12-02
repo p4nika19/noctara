@@ -37,9 +37,14 @@ GlassPanel {
                 : root.kind === "success" ? "check" : "info"
             color: root.kindColor
         }
+        TextMetrics {
+            id: messageMetrics
+            font: Theme.font.body
+            text: root.message
+        }
         Text {
             // What the icon and the buttons leave of the widest panel: the message wraps instead of pushing them out.
-            width: Math.min(implicitWidth, 300 * Theme.scale,
+            width: Math.min(Math.ceil(messageMetrics.advanceWidth), 300 * Theme.scale,
                             root.maxWidth - Theme.space.lg * 2 - kindIcon.width - dismiss.width - layout.spacing * 2
                             - (root.actionLabel.length > 0 ? action.width + layout.spacing : 0))
             anchors.verticalCenter: parent.verticalCenter

@@ -121,27 +121,25 @@ std::vector<Cluster> cluster(const std::vector<color::OkLab>& pixels)
         clusters.push_back({pixels[farthest], 0});
     }
 
-    std::vector<std::size_t> assignment(pixels.size(), 0);
     for (int iteration = 0; iteration < kIterations; ++iteration) {
-        std::vector<color::OkLab> sums(clusters.size());
+        std::array<color::OkLab, kClusters> sums{};
         for (auto& c : clusters) {
             c.count = 0;
         }
-        for (std::size_t i = 0; i < pixels.size(); ++i) {
+        for (const auto& pixel : pixels) {
             std::size_t best = 0;
             double bestDistance = std::numeric_limits<double>::max();
             for (std::size_t k = 0; k < clusters.size(); ++k) {
-                const double d = distance2(pixels[i], clusters[k].centre);
+                const double d = distance2(pixel, clusters[k].centre);
                 if (d < bestDistance) {
                     bestDistance = d;
                     best = k;
                 }
             }
-            assignment[i] = best;
             ++clusters[best].count;
-            sums[best].L += pixels[i].L;
-            sums[best].a += pixels[i].a;
-            sums[best].b += pixels[i].b;
+            sums[best].L += pixel.L;
+            sums[best].a += pixel.a;
+            sums[best].b += pixel.b;
         }
         for (std::size_t k = 0; k < clusters.size(); ++k) {
             if (clusters[k].count > 0) {
@@ -450,7 +448,14 @@ void AccentEngine::start()
         apply(hit);
         return;
     }
-    m_watcher.setFuture(QtConcurrent::run([generation, key = m_key, source = m_source, mode] {
+    QImage cachedDark;
+    QImage cachedLight;
+    if (const auto sameArt = std::ranges::find_if(m_cache, [&](const Result& r) { return r.key == m_key; });
+        sameArt != m_cache.end()) {
+        cachedDark = sameArt->dark;
+        cachedLight = sameArt->light;
+    }
+    m_watcher.setFuture(QtConcurrent::run([generation, key = m_key, source = m_source, mode, cachedDark, cachedLight] {
         QElapsedTimer timer;
         timer.start();
         Result result;
@@ -458,7 +463,10 @@ void AccentEngine::start()
         result.key = key;
         result.mode = mode;
         result.analysis = analyseArtwork(source, mode);
-        if (!source.isNull()) {
+        if (!cachedDark.isNull() && !cachedLight.isNull()) {
+            result.dark = cachedDark;
+            result.light = cachedLight;
+        } else if (!source.isNull()) {
             NOCTARA_TRACE_SCOPE("accent: blurred backdrop");
             const BlurredLab lab = blurLab(source);
             result.dark = remapBackdrop(lab, Scheme::Dark, kBackdropSize);
@@ -482,19 +490,28 @@ void AccentEngine::apply(const Result& result)
             m_cache.pop_back();
         }
     }
+    bool backdropChanged = !m_hasArtwork;
     {
         const std::scoped_lock lock(m_imageMutex);
+        if (m_backdropDark.cacheKey() != result.dark.cacheKey() ||
+            m_backdropLight.cacheKey() != result.light.cacheKey()) {
+            backdropChanged = true;
+        }
         m_backdropDark = result.dark;
         m_backdropLight = result.light;
     }
     m_hasArtwork = true;
     m_swatches = result.analysis.swatches;
-    ++m_revision;
+    if (backdropChanged) {
+        ++m_revision;
+    }
     Q_EMIT artworkChanged();
     if (result.analysis.seed) {
         Q_EMIT seedChanged(result.analysis.seed);
     } else if (result.analysis.achromatic) {
         Q_EMIT seedChanged(neutralSeed());  // black and white art: a neutral accent rather than the last track's
+    } else {
+        Q_EMIT seedChanged(std::nullopt);
     }
 }
 

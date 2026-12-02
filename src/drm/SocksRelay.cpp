@@ -229,6 +229,9 @@ private:
         }
         m_stage = Stage::Resolving;
         m_resolve(proxyHost, this, [this](Result<net::Resolution> result) {
+            if (m_stage != Stage::Resolving) {
+                return;
+            }
             if (!result || result->addresses.empty()) {
                 fail(kBadGatewayStatus, "could not look up the proxy server");
                 return;
@@ -301,8 +304,13 @@ private:
     {
         m_reply += m_upstream.readAll();
         if (m_stage == Stage::Greeting && m_reply.size() >= 2) {
+            const char version = m_reply[0];
             const char method = m_reply[1];
             m_reply.remove(0, 2);
+            if (version != kSocksVersion) {
+                fail(kBadGatewayStatus, "invalid SOCKS5 greeting version from proxy");
+                return;
+            }
             if (method == kPasswordAuth) {
                 sendLogin();
             } else if (method == kNoAuth) {
@@ -311,9 +319,10 @@ private:
                 fail(kForbiddenStatus, "the proxy accepts no sign-in method Noctara offers");
             }
         } else if (m_stage == Stage::Login && m_reply.size() >= 2) {
+            const char version = m_reply[0];
             const char status = m_reply[1];
             m_reply.remove(0, 2);
-            if (status != 0) {
+            if (version != kLoginVersion || status != 0) {
                 fail(kForbiddenStatus, "the proxy refused the username or password");
                 return;
             }
@@ -322,7 +331,7 @@ private:
         if (m_stage != Stage::Opening || m_reply.size() < 5) {  // one byte past the fixed part, for a name's length
             return;
         }
-        if (m_reply[1] != 0) {
+        if (m_reply[0] != kSocksVersion || m_reply[1] != 0) {
             fail(kBadGatewayStatus, "the proxy could not reach the destination");
             return;
         }
@@ -429,6 +438,14 @@ private:
         m_client->write(QByteArrayLiteral("HTTP/1.1 ") + QByteArray::number(status) + ' ' + text + "\r\n" +
                         extraHeaders + "Content-Length: 0\r\nConnection: close\r\n\r\n");
         m_client->disconnectFromHost();
+        if (m_client->state() != QAbstractSocket::UnconnectedState) {
+            m_timer.disconnect(this);
+            connect(&m_timer, &QTimer::timeout, this, [this] {
+                m_client->abort();
+                finishIfDone();
+            });
+            m_timer.start(std::chrono::seconds{5});
+        }
         finishIfDone();
     }
 
@@ -456,6 +473,11 @@ public:
     {
         connect(&m_server, &QTcpServer::newConnection, this, [this] {
             while (QTcpSocket* socket = m_server.nextPendingConnection()) {
+                if (!m_config) {
+                    socket->abort();
+                    socket->deleteLater();
+                    continue;
+                }
                 new Tunnel(socket, m_config, m_resolve, m_tunnels.get());  // NOLINT(cppcoreguidelines-owning-memory)
             }
         });
@@ -493,12 +515,18 @@ SocksRelay::~SocksRelay()
 std::optional<LocalProxy> SocksRelay::start(const net::ProxyServer& upstream)
 {
     if (m_worker == nullptr) {
+        const QString username = randomToken();
+        const QString password = randomToken();
+        auto initialConfig = std::make_shared<Config>();
+        initialConfig->upstream = upstream;
+        initialConfig->expectedAuthorization = "Basic " + (username + u':' + password).toLatin1().toBase64();
         m_anchor = new QObject;  // NOLINT(cppcoreguidelines-owning-memory): deleted in stop()
         m_anchor->moveToThread(&m_thread);
         m_thread.start();
         std::uint16_t port = 0;
-        handoff::runAndWait(m_anchor, [this, &port] {
+        handoff::runAndWait(m_anchor, [this, &port, cfg = std::shared_ptr<const Config>(std::move(initialConfig))] {
             m_worker = new Worker(m_resolve);  // NOLINT(cppcoreguidelines-owning-memory): deleted in stop()
+            m_worker->configure(cfg);
             port = m_worker->listen();
         });
         if (port == 0) {
@@ -506,7 +534,8 @@ std::optional<LocalProxy> SocksRelay::start(const net::ProxyServer& upstream)
             stop();
             return std::nullopt;
         }
-        m_endpoint = LocalProxy{.port = port, .username = randomToken(), .password = randomToken()};
+        m_endpoint = LocalProxy{.port = port, .username = username, .password = password};
+        return m_endpoint;
     }
     if (!m_endpoint) {
         return std::nullopt;  // set together with the worker

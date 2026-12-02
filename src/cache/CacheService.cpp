@@ -13,6 +13,10 @@
 #include <QDir>
 #include <QTemporaryDir>
 
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
+
 namespace noctara::cache {
 
 namespace {
@@ -84,6 +88,9 @@ CacheService::CacheService(settings::SettingsStore& settings, net::INetworkTrans
         // Keep what the current track needs; everything else in RAM can be fetched again.
         m_memory.trimTo(m_memory.stats().budget / 4);
         m_core->images.trimMemory(m_core->images.memoryBudget() / 4);
+#ifdef __GLIBC__
+        ::malloc_trim(0);
+#endif
     });
 
     m_applyTimer.setSingleShot(true);
@@ -189,6 +196,10 @@ void CacheService::apply()
         status.custom = !custom.isEmpty();
         // Layout, lock and the directory checks touch the disk: done on the cache thread.
         handoff::runAndWait(m_anchor, [&] {
+            // Detach and flush all disk tiers before releasing the lock on the previous cache directory.
+            m_core->audio.setLayout(std::nullopt);
+            m_core->images.setDisk({}, 0);
+            m_core->http.setDisk({}, 0);
             m_core->lock.reset();
             const auto prepare = [&](const QString& root) -> Result<CacheLayout> {
                 // The lock comes first: preparing may wipe a layout of another version, which must never

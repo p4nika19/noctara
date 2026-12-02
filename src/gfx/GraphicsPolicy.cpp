@@ -217,6 +217,7 @@ GraphicsDecision decide(const GraphicsRequest& request, const ProbeFunction& pro
         if (const BlocklistEntry* entry = matchBlocklist(blocklist, result)) {
             qCInfo(lcGfx).noquote() << "gpu blocklist match" << entry->id << ':' << entry->reason;
             if (entry->action == BlockAction::AvoidApi) {
+                result.error = entry->reason;
                 lastFailure = result;
                 continue;
             }
@@ -257,8 +258,10 @@ GraphicsDecision decide(const GraphicsRequest& request, const ProbeFunction& pro
     if (rejected) {
         return *rejected;
     }
-    GraphicsDecision failed = software(Reason::ProbeFailed, true,
-                                       lastFailure ? lastFailure->error : QStringLiteral("no graphics API available"));
+    GraphicsDecision failed =
+        software(Reason::ProbeFailed, true,
+                 lastFailure && !lastFailure->error.isEmpty() ? lastFailure->error
+                                                              : QStringLiteral("no graphics API available"));
     failed.probe = std::move(lastFailure);
     return failed;
 }

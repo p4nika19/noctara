@@ -120,6 +120,24 @@ TEST_SUITE("settings.schema")
         CHECK(text.find("x.example/q") != std::string::npos);
     }
 
+    TEST_CASE("credential redaction scrubs every URL in a string and readWholeFile rejects directories")
+    {
+        const QString multi = log::redactUrlCredentials(
+            QStringLiteral(R"(["https://u1:secret1@a.test/x", "socks5://u2:secret2@b.test:1080"])"));
+        CHECK_FALSE(multi.contains(QStringLiteral("secret1")));
+        CHECK_FALSE(multi.contains(QStringLiteral("secret2")));
+        CHECK(multi.contains(QStringLiteral("a.test/x")));
+        CHECK(multi.contains(QStringLiteral("b.test:1080")));
+
+        const QTemporaryDir dir;
+        REQUIRE(dir.isValid());
+        const auto dirRead = readWholeFile(dir.path());
+        CHECK_FALSE(dirRead.has_value());
+
+        const Definition& zoom = *schema().find(keys::UiScale);
+        CHECK(test::errorOf(validate(zoom, QVariant::fromValue(1e20))) == ErrorCode::ConfigOutOfRange);
+    }
+
     TEST_CASE("textual values from env/CLI")
     {
         const Definition& adaptive = *schema().find(keys::AccentAdaptive);
