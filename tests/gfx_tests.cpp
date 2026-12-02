@@ -676,6 +676,7 @@ TEST_SUITE("gfx.relaunch")
     }
 }
 
+#ifdef NOCTARA_OS_LINUX
 namespace {
 
 void writeFile(const QString& path, const QByteArray& content)
@@ -688,7 +689,6 @@ void writeFile(const QString& path, const QByteArray& content)
 
 }  // namespace
 
-#ifdef NOCTARA_OS_LINUX
 TEST_SUITE("gfx.fingerprint")
 {
     TEST_CASE("a Mesa update changes the fingerprint, whatever the library directory")
