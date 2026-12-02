@@ -44,10 +44,10 @@ if is_plat("linux") then
     add_ldflags("-fuse-ld=mold", {force = true})
     add_shflags("-fuse-ld=mold", {force = true})
 elseif is_plat("macosx") then
-    -- Minimum macOS deployment target (Apple Silicon, Qt 6.12).
-    add_cxflags("-mmacosx-version-min=14.0", {force = true})
-    add_mxflags("-mmacosx-version-min=14.0", {force = true})
-    add_ldflags("-mmacosx-version-min=14.0", {force = true})
+    -- Minimum macOS deployment target (Apple Silicon, Qt 6.12); the xcode toolchain turns this into -target.
+    if not get_config("target_minver") then
+        set_config("target_minver", "14.0")
+    end
 end
 
 add_defines("QT_NO_KEYWORDS", "QT_NO_CAST_FROM_ASCII", "QT_NO_CAST_TO_ASCII",

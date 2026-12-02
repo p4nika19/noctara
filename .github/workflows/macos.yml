@@ -5,6 +5,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: macos-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: macos-15
@@ -39,7 +43,7 @@ jobs:
 
       - name: Configure
         run: |
-          xmake f -y -p macosx -a arm64 -m ${{ matrix.mode }} --qt="$QT_ROOT_DIR" --werror=y
+          xmake f -y -p macosx -a arm64 -m ${{ matrix.mode }} --qt="$QT_ROOT_DIR" --target_minver=14.0 --werror=y
 
       - name: Build
         run: xmake build -y -a
