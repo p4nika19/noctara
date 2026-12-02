@@ -126,13 +126,26 @@ GlassPanel {
             }
         }
         Text {
-            width: parent.width
+            id: artistLabel
+            readonly property bool clickable: Player.hasTrack && Player.errorCode < 0 && Player.artistId > 0
+            width: Math.min(implicitWidth, parent.width)
             text: Player.errorCode >= 0 ? Format.error(Player.errorCode)
                   : (Player.preview ? qsTr("Preview · %1").arg(Player.artist) : Player.artist)
             font: Theme.font.caption
-            color: Player.errorCode >= 0 ? Theme.colors.warning : Theme.colors.textSecondary
+            color: Player.errorCode >= 0 ? Theme.colors.warning
+                                         : (clickable && artistArea.containsMouse ? Theme.colors.accent
+                                                                                  : Theme.colors.textSecondary)
             elide: Text.ElideRight
             textFormat: Text.PlainText
+            MouseArea {
+                id: artistArea
+                objectName: "nowPlayingArtistArea"
+                anchors.fill: parent
+                enabled: artistLabel.clickable
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: Window.window.openUser(Player.artistId)
+            }
         }
     }
 

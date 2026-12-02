@@ -1182,6 +1182,33 @@ TEST_SUITE("ui.components")
         check();
     }
 
+    TEST_CASE("clicking the artist name in the now playing bar opens the artist profile")
+    {
+        QString player = QString::fromUtf8(kPlayerStub);
+        player.replace(QStringLiteral("artistId: 0"), QStringLiteral("artistId: 42"))
+            .replace(QStringLiteral("errorCode: 0"), QStringLiteral("errorCode: -1"))
+            .replace(QStringLiteral("hasTrack: false"), QStringLiteral("hasTrack: true"));
+        const WindowHarness harness(
+            R"(Window {
+                id: root
+                width: 1000; height: 200; visible: true
+                property var openedUser: 0
+                property Item bar: bar
+                function openUser(id) { openedUser = id }
+                NowPlayingBar { id: bar; width: 960; height: 80 }
+            })",
+            nullptr, [player](QJSEngine* js) { return js->evaluate(player); });
+        QQuickItem* bar = harness.item("bar");
+        REQUIRE(bar != nullptr);
+        auto* artistArea = bar->findChild<QQuickItem*>(QStringLiteral("nowPlayingArtistArea"));
+        REQUIRE(artistArea != nullptr);
+        CHECK(artistArea->property("enabled").toBool());
+        const QPoint center =
+            artistArea->mapToScene(QPointF(artistArea->width() / 2, artistArea->height() / 2)).toPoint();
+        QTest::mouseClick(harness.window.get(), Qt::LeftButton, {}, center);
+        CHECK(harness.window->property("openedUser").toLongLong() == 42);
+    }
+
     TEST_CASE("closing the full player always restores its flight target and leaves full screen")
     {
         registerDetailTypes();
