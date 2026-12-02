@@ -509,7 +509,7 @@ QString HelperInstaller::appDir() const
 
 std::optional<HelperCommand> HelperInstaller::installed() const
 {
-    const QString electron = [this] {
+    const QString electron = [this] -> QString {
 #ifdef NOCTARA_OS_MACOS
         const QString bundleBinary = runtimeDir() + QStringLiteral("/electron/Electron.app/Contents/MacOS/Electron");
         if (QFileInfo(bundleBinary).isExecutable()) {

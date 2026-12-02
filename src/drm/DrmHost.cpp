@@ -32,7 +32,7 @@ std::optional<HelperCommand> helperIn(const QString& dir)
     if (dir.isEmpty()) {
         return std::nullopt;
     }
-    const QString electron = [&dir] {
+    const QString electron = [&dir] -> QString {
 #ifdef NOCTARA_OS_MACOS
         const QString bundleBinary = dir + QStringLiteral("/electron/Electron.app/Contents/MacOS/Electron");
         if (QFileInfo(bundleBinary).isExecutable()) {
