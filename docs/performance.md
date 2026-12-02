@@ -172,6 +172,47 @@ Protected player (castlabs Electron 44.9.3, `--disable-gpu`, idle after `ready`)
 | Memory of its process group (8 processes), PSS | 210–237 MiB |
 | Idle cost when not playing | none: it starts on the first protected track and closes after 5 minutes without one |
 
+## Re-measurement on Intel Arrow Lake iGPU (2026-12-02)
+
+Release build (`build/noctara`, `noctara-bench`, `noctara-tests`) on Intel Core Ultra 9 285H (16 threads), Intel Arc Pro 130T/140T iGPU (Vulkan), 30 GiB RAM, Linux 7.3.6, Qt 6.12.1, Wayland 120 Hz, isolated XDG profiles.
+
+### Hot paths (`noctara-bench` & transport spike)
+
+| Benchmark | Median |
+|---|---|
+| API: parse a 50-track page (`simdjson` → structs) | 81.9 µs |
+| Models: replace 500 rows and read every role once | 342.9 µs |
+| Cache: RAM tier hit (64 KiB piece) / insert with eviction | 22.4 ns / 29.9 ns |
+| Net: DNS cache hit | 45.6 ns |
+| Net: sequential keep-alive GET (1 KiB, loopback) / 200 concurrent GETs | 39.2 µs / 5.34 ms |
+| Net: uncached DoH lookup (A + AAAA, loopback) | 0.25 ms |
+| Theme: palette generation, dark + light (contrast enforcement included) | 85.7 µs |
+| Accent: analyse a 600 px cover (k-means) | 1.23 ms |
+| Software path: CPU-blurred 256 px cover backdrop | 838 µs |
+| Settings: parse and validate the complete config file | 30.4 µs |
+| Protected player: decode and validate one helper message | 592 ns |
+
+### Glass GPU frame times (Intel Arc iGPU, Vulkan, High quality, 120 Hz)
+
+| Glass mode | GPU time per frame (p90) | Glass cost vs Solid |
+|---|---|---|
+| Solid | 1.55 ms | — |
+| Gaussian | 2.01 ms | +0.46 ms |
+| Dual Kawase (Frosted) | 2.22 ms | +0.67 ms |
+| Dual Kawase (Liquid Glass) | 2.24 ms | +0.69 ms |
+
+All blur modes stay well below the ≤ 1 ms incremental glass budget on this mainstream iGPU.
+
+### Whole-app memory, startup and CPU
+
+| Scenario | First frame (warm) | PSS / RSS | Private Dirty | Idle CPU |
+|---|---|---|---|---|
+| GPU (Vulkan), static scene (drift off / battery saver) | 265–305 ms | 151 / 201 MiB | 108 MiB | 0.0% (0 fps) |
+| GPU (Vulkan), animated backdrop drift (AC / energy saving off) | 247 ms | 152 / 201 MiB | 110 MiB | 3.6% (~24 fps) |
+| GPU (Vulkan), all 8 pages visited (`--navigate`) | 315 ms | 295 / 346 MiB | 248 MiB | 0.0% (settled) |
+| Software renderer (`--gpu=off`), idle | 558 ms | 155 / 212 MiB | 109 MiB | 0.0% (0 fps) |
+| Protected player (castlabs Electron 44.9.3, `--disable-gpu`, 6 procs) | 345 ms to `ready` | 206 / 476 MiB | 70 MiB | 0% when unused |
+
 ## Design choices that affect cost
 
 - Colors cross-fade by updating one gadget per frame for 400–500 ms. Icons do not re-rasterize per frame: they bind to `targetColors` and crossfade two cached images.

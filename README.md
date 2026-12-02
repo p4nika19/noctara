@@ -34,6 +34,31 @@ installation (and copying the files for `--system`). Building takes a few minute
   Debian sid, Manjaro stable, Alpine edge and Void ship Qt 6.11 and older releases older still. The installer checks
   everything first and says what is missing. Protected (Go+) tracks also need glibc.
 
+## Performance and resource usage
+
+Measured on a release build (Qt 6.12.1, Linux 7.3, Wayland 120 Hz, Intel Core Ultra 9 285H, Intel Arc Pro 130T/140T iGPU, Vulkan) in isolated profiles. Memory is reported as **PSS** (actual physical share, without double-counting shared system/Qt/Chromium libraries) alongside **RSS**.
+
+| Scenario | Startup (first frame) | Memory (PSS / RSS) | CPU (idle) |
+|---|---|---|---|
+| GPU (Vulkan), static scene / battery saver | ~250–305 ms | **151 MiB** / 201 MiB | **0.0%** (0 fps) |
+| GPU (Vulkan), animated backdrop drift | ~247 ms | **152 MiB** / 201 MiB | **3.6%** (~24 fps) |
+| GPU (Vulkan), all 8 pages visited | ~315 ms | **295 MiB** / 346 MiB | **0.0%** (settled) |
+| Software renderer (`--gpu=off`) | ~558 ms | **155 MiB** / 212 MiB | **0.0%** (0 fps) |
+| Protected (DRM) helper (Electron 44.9 + Widevine) | 345 ms to `ready` | **206 MiB** / 476 MiB\* | 0% when unused |
+
+\* The DRM helper starts only when playing a protected (Go+) track and exits automatically after 5 minutes idle (configurable down to 1 minute). Process monitors such as `btop` display per-process RSS, which counts shared Electron/Chromium libraries once per subprocess (~476 MiB summed across 6 processes vs ~206 MiB actual PSS).
+
+**GPU glass overhead** (Intel Arc iGPU, Vulkan, High quality, 120 Hz):
+
+| Glass mode | GPU frame time (p90) | Cost vs Solid |
+|---|---|---|
+| Solid (no blur) | 1.55 ms | — |
+| Gaussian | 2.01 ms | +0.46 ms |
+| Dual Kawase (Frosted) | 2.22 ms | +0.67 ms |
+| Dual Kawase (Liquid Glass) | 2.24 ms | +0.69 ms |
+
+**Hot paths (`noctara-bench`, release):** 50-track API page parse (`simdjson`) **81.9 µs** · 500-row model refresh **343 µs** · audio RAM cache hit **22.4 ns** · DNS cache hit **45.6 ns** · dark+light WCAG palette generation **85.7 µs** · 600 px cover accent analysis **1.23 ms** · 256 px CPU-blurred backdrop **838 µs** · full config parse **30.4 µs** · DRM IPC message decode **592 ns**. See [docs/performance.md](docs/performance.md) for full methodology and historical numbers.
+
 ## Dependencies
 
 | Dependency | Tested version | Source |
