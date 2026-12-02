@@ -55,9 +55,25 @@ Item {
         header: root.header
         // A header that grows once its data arrives must not push a view that sits at its start down.
         property bool atStart: true
+        property bool repositioning: false
+        property real lastHeaderExtent: 0
+        property real lastOriginY: 0
         readonly property real headerExtent: headerItem ? headerItem.height : 0
-        onContentYChanged: atStart = atYBeginning
-        onHeaderExtentChanged: if (atStart) positionViewAtBeginning()
+        function keepAtStart() {
+            lastHeaderExtent = headerExtent
+            lastOriginY = originY
+            if (!atStart || repositioning)
+                return
+            repositioning = true
+            positionViewAtBeginning()
+            repositioning = false
+        }
+        onContentYChanged: {
+            if (!repositioning && headerExtent === lastHeaderExtent && originY === lastOriginY)
+                atStart = atYBeginning
+        }
+        onHeaderExtentChanged: keepAtStart()
+        onOriginYChanged: keepAtStart()
         ScrollBar.vertical: ScrollBar { endInset: root.overhang }
         delegate: Item {
             id: rowWrap
@@ -140,9 +156,25 @@ Item {
         model: root.mode === "grid" ? root.model : null
         header: root.header
         property bool atStart: true
+        property bool repositioning: false
+        property real lastHeaderExtent: 0
+        property real lastOriginY: 0
         readonly property real headerExtent: headerItem ? headerItem.height : 0
-        onContentYChanged: atStart = atYBeginning
-        onHeaderExtentChanged: if (atStart) positionViewAtBeginning()
+        function keepAtStart() {
+            lastHeaderExtent = headerExtent
+            lastOriginY = originY
+            if (!atStart || repositioning)
+                return
+            repositioning = true
+            positionViewAtBeginning()
+            repositioning = false
+        }
+        onContentYChanged: {
+            if (!repositioning && headerExtent === lastHeaderExtent && originY === lastOriginY)
+                atStart = atYBeginning
+        }
+        onHeaderExtentChanged: keepAtStart()
+        onOriginYChanged: keepAtStart()
         cellWidth: Math.floor(width / root.columns)
         cellHeight: cellWidth - Theme.space.lg + Theme.font.bodyStrong.pixelSize * 1.4
                     + Theme.font.caption.pixelSize * 1.4 + Theme.space.xl
@@ -202,7 +234,7 @@ Item {
     // First page on its way in grid mode (the list shows skeleton rows in its footer).
     Flow {
         anchors.fill: parent
-        anchors.topMargin: root.header ? Theme.space.xxxl * 3 : 0
+        anchors.topMargin: root.header ? (root.view.headerItem ? root.view.headerItem.height : Theme.space.xxxl * 3) : 0
         visible: root.mode === "grid" && root.firstLoad
         spacing: Theme.space.lg
         Repeater {

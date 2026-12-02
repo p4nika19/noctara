@@ -310,11 +310,26 @@ Result<User> userFrom(element object)
     user.permalink = ref.permalink;
     user.avatarUrl = ref.avatarUrl;
     user.verified = ref.verified;
+    if (const auto badges = field(object, "badges")) {
+        user.pro = flag(*badges, "pro") || flag(*badges, "pro_unlimited") || flag(*badges, "creator_mid_tier");
+    }
+    if (const auto visuals = field(object, "visuals"); visuals && flag(*visuals, "enabled")) {
+        simdjson::dom::array items;
+        if ((*visuals)["visuals"].get_array().get(items) == simdjson::SUCCESS) {
+            for (const element item : items) {
+                if (const QString visualUrl = link(item, "visual_url"); !visualUrl.isEmpty()) {
+                    user.bannerUrl = visualUrl;
+                    break;
+                }
+            }
+        }
+    }
     user.fullName = text(object, "full_name");
     user.permalinkUrl = link(object, "permalink_url");
     user.city = text(object, "city");
     user.countryCode = text(object, "country_code");
     user.description = text(object, "description");
+    user.createdAt = timestamp(object, "created_at");
     user.followersCount = number(object, "followers_count");
     user.followingsCount = number(object, "followings_count");
     user.trackCount = number(object, "track_count");
@@ -479,6 +494,38 @@ Result<Done> nothing(const QByteArray& /*json*/)
 Result<User> user(const QByteArray& json)
 {
     return single<User>(json, userFrom);
+}
+
+Result<std::vector<WebProfile>> webProfiles(const QByteArray& json)
+{
+    Result<element> root = document(json);
+    if (!root) {
+        return std::unexpected(root.error());
+    }
+    simdjson::dom::array list;
+    if (root->get_array().get(list) != simdjson::SUCCESS) {
+        return fail(ErrorCode::InvalidResponse, "expected an array of web profiles");
+    }
+    std::vector<WebProfile> result;
+    result.reserve(list.size());
+    for (const element entry : list) {
+        if (entry.type() != element_type::OBJECT) {
+            continue;
+        }
+        const QString urlText = link(entry, "url");
+        const QUrl parsed(urlText);
+        if (!parsed.isValid() || (parsed.scheme() != u"https" && parsed.scheme() != u"http") ||
+            parsed.host().isEmpty()) {
+            continue;
+        }
+        WebProfile profile;
+        profile.network = text(entry, "network");
+        profile.title = text(entry, "title");
+        profile.url = urlText;
+        profile.username = text(entry, "username");
+        result.push_back(std::move(profile));
+    }
+    return result;
 }
 
 Result<Playlist> playlist(const QByteArray& json)

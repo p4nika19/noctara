@@ -22,6 +22,8 @@ namespace noctara::api::parse {
 // A write whose answer carries nothing Noctara needs: any body is accepted.
 [[nodiscard]] Result<Done> nothing(const QByteArray& json);
 [[nodiscard]] Result<User> user(const QByteArray& json);
+// /users/soundcloud:users:{id}/web-profiles: bare array of external links (non-http(s) URLs are skipped).
+[[nodiscard]] Result<std::vector<WebProfile>> webProfiles(const QByteArray& json);
 [[nodiscard]] Result<Playlist> playlist(const QByteArray& json);
 // /resolve: whatever the permalink points at.
 [[nodiscard]] Result<Item> item(const QByteArray& json);

@@ -103,6 +103,14 @@ struct Track {
     [[nodiscard]] bool canAttachSource() const;
 };
 
+// An external link shown on a user's SoundCloud profile (/users/soundcloud:users:{id}/web-profiles).
+struct WebProfile {
+    QString network;   // "instagram", "twitter", "youtube", "spotify", "personal", …
+    QString title;     // user-provided or service label
+    QString url;       // validated http/https URL
+    QString username;  // optional handle
+};
+
 struct User {
     Id id = 0;
     QString username;
@@ -110,15 +118,18 @@ struct User {
     QString permalink;
     QString permalinkUrl;
     QString avatarUrl;
+    QString bannerUrl;  // profile header image (visuals.visuals[0].visual_url), empty when unset or disabled
     QString city;
     QString countryCode;
     QString description;
+    QDateTime createdAt;
     std::int64_t followersCount = -1;
     std::int64_t followingsCount = -1;
     std::int64_t trackCount = -1;
     std::int64_t playlistCount = -1;
     std::int64_t likesCount = -1;
     bool verified = false;
+    bool pro = false;  // SoundCloud Artist / Artist Pro badge
 
     [[nodiscard]] UserRef ref() const { return {id, username, permalink, avatarUrl, verified}; }
 };

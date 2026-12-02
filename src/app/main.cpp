@@ -252,6 +252,7 @@ void runSmokeTest(const QQmlApplicationEngine& engine, const ui::SettingsControl
     steps.append(QStringLiteral("full-player"));
     steps.append(QStringLiteral("discovery-detail"));
     steps.append(QStringLiteral("track-page"));
+    steps.append(QStringLiteral("user-page"));
     const auto index = std::make_shared<qsizetype>(0);
     auto* timer = new QTimer(root);  // NOLINT(cppcoreguidelines-owning-memory): owned by its QObject parent
     timer->setInterval(150);
@@ -287,6 +288,10 @@ void runSmokeTest(const QQmlApplicationEngine& engine, const ui::SettingsControl
             // A detail page; without a network or account it shows its error state, which must render cleanly too.
             root->setProperty("fullPlayer", false);
             QMetaObject::invokeMethod(root, "openTrack", Q_ARG(QVariant, QVariant::fromValue<qint64>(1)));
+            return;
+        }
+        if (step == u"user-page") {
+            QMetaObject::invokeMethod(root, "openUser", Q_ARG(QVariant, QVariant::fromValue<qint64>(1)));
             return;
         }
         root->setProperty("page", step.section(u'/', 0, 0));
@@ -704,6 +709,12 @@ int main(int argc, char** argv)
                     QMetaObject::invokeMethod(
                         window, "openTrack",
                         Q_ARG(QVariant, QVariant::fromValue<qint64>(target.sliced(6).toLongLong())));
+                    return;
+                }
+                if (target.startsWith(u"user:")) {  // user:<id> opens that artist's page
+                    QMetaObject::invokeMethod(
+                        window, "openUser",
+                        Q_ARG(QVariant, QVariant::fromValue<qint64>(target.sliced(5).toLongLong())));
                     return;
                 }
                 window->setProperty("page", target.section(u'/', 0, 0));

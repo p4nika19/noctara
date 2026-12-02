@@ -76,7 +76,10 @@ closure that runs on `context`'s thread. `fetch(client, endpoint, context, done)
 | `user(id)`, `me()` | `/users/{id}`, `/me` | optional, required |
 | `playlist(id)` | `/playlists/{id}` | optional |
 | `search(q, kind)` | `/search`, `/search/tracks`, `/search/users`, `/search/playlists_without_albums`, `/search/albums` | optional |
-| `userTracks`, `userPlaylists`, `userLikes` | `/users/{id}/tracks`, `/playlists`, `/track_likes` | optional |
+| `userStream`, `userTopTracks`, `userTracks` | `/stream/users/{id}`, `/users/{id}/toptracks`, `/users/{id}/tracks` | optional |
+| `userAlbums`, `userPlaylists`, `userPlaylistsWithoutAlbums` | `/users/{id}/albums`, `/playlists`, `/playlists_without_albums` | optional |
+| `userReposts`, `userSpotlight`, `userLikes` | `/stream/users/{id}/reposts`, `/users/{id}/spotlight`, `/users/{id}/track_likes` | optional |
+| `userFollowers`, `followings`, `userWebProfiles` | `/users/{id}/followers`, `/users/{id}/followings`, `/users/soundcloud:users:{id}/web-profiles` | optional |
 | `related(id)` | `/tracks/{id}/related` | optional |
 | `trackDetail(id)` | `/tracks/{id}`, also reading `tag_list` and `sharing` (lists skip those) | optional |
 | `trackPlaylists(id)` | `/tracks/{id}/playlists_without_albums` | optional |
@@ -90,7 +93,6 @@ closure that runs on `context`'s thread. `fetch(client, endpoint, context, done)
 | `trending(genre)` | `/system-playlists/soundcloud:system-playlists:trending-by-genre:<genre>` | optional |
 | `dailyDrops()` | `/resolve?url=https://soundcloud.com/discover/sets/new-for-you` | required |
 | `weeklyWave()` | `/resolve?url=https://soundcloud.com/discover/sets/weekly` | required |
-| `followings(user)` | `/users/{id}/followings` | optional |
 | `library()` | `/me/library/all` | required |
 | `waveform(url)` | the track's `waveform_url` (wave.sndcdn.com) | none |
 | `streamUrl(transcoding, track_authorization)` | the transcoding's URL → `{"url": signed media URL}` | optional |

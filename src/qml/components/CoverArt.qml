@@ -17,6 +17,11 @@ Item {
     readonly property real cornerRadius: shape === "circle" ? Math.min(width, height) / 2
                                        : shape === "square" ? 0 : Math.min(radius, Math.min(width, height) / 2)
     readonly property real maskFraction: cornerRadius / Math.max(1, Math.min(width, height))
+    // Non-square masked images include their aspect dimensions in the URL so a resize never reuses a
+    // pixmap masked for an earlier aspect ratio.
+    readonly property string maskBox: maskFraction > 0 && Math.abs(width - height) > 1
+                                      ? Math.max(1, Math.round(width)) + "x" + Math.max(1, Math.round(height)) + "/"
+                                      : ""
 
     Accessible.ignored: true
 
@@ -31,10 +36,12 @@ Item {
         anchors.fill: parent
         asynchronous: true
         fillMode: root.fillMode
+        clip: true
         sourceSize: Qt.size(Math.ceil(root.width * Screen.devicePixelRatio),
                             Math.ceil(root.height * Screen.devicePixelRatio))
         source: root.source.toString().length > 0 && root.width > 0
-                ? "image://cover/mask/" + root.maskFraction.toFixed(3) + "/" + encodeURIComponent(root.source.toString())
+                ? "image://cover/mask/" + root.maskFraction.toFixed(3) + "/" + root.maskBox
+                  + encodeURIComponent(root.source.toString())
                 : ""
         opacity: status === Image.Ready ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.motion.normal; easing.type: Theme.motion.easingStandard } }

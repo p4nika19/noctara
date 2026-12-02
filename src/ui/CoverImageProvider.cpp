@@ -99,11 +99,27 @@ QQuickImageResponse* CoverImageProvider::requestImageResponse(const QString& id,
     auto* response = new CoverResponse;  // NOLINT(cppcoreguidelines-owning-memory): owned by the QML engine
     QStringView encoded = id;
     double fraction = 0;
+    QSize maskBox = requestedSize;
     if (encoded.startsWith(u"mask/")) {
         encoded = encoded.sliced(5);
         const qsizetype slash = encoded.indexOf(u'/');
         fraction = slash > 0 ? encoded.first(slash).toDouble() : 0;
         encoded = encoded.sliced(slash + 1);
+        // Optional "<width>x<height>/" segment for non-square masked items (banners).
+        if (const qsizetype nextSlash = encoded.indexOf(u'/'); nextSlash > 0) {
+            const QStringView candidate = encoded.first(nextSlash);
+            const qsizetype xPos = candidate.indexOf(u'x');
+            if (xPos > 0 && xPos + 1 < candidate.size()) {
+                bool okW = false;
+                bool okH = false;
+                const int w = candidate.first(xPos).toInt(&okW);
+                const int h = candidate.sliced(xPos + 1).toInt(&okH);
+                if (okW && okH && w > 0 && h > 0) {
+                    maskBox = QSize(w, h);
+                    encoded = encoded.sliced(nextSlash + 1);
+                }
+            }
+        }
     }
     const QUrl url(QUrl::fromPercentEncoding(encoded.toUtf8()));
     if (url.isLocalFile()) {
@@ -118,13 +134,13 @@ QQuickImageResponse* CoverImageProvider::requestImageResponse(const QString& id,
             return response;
         }
         const QPointer<CoverResponse> guard(response);
-        QThreadPool::globalInstance()->start([guard, localPath, fraction, requestedSize] {
+        QThreadPool::globalInstance()->start([guard, localPath, fraction, maskBox] {
             QImageReader reader(localPath);
             reader.setAutoTransform(true);
             const QImage image = reader.read();
             if (guard) {
                 if (!image.isNull()) {
-                    guard->deliver(maskedCover(image, fraction, requestedSize));
+                    guard->deliver(maskedCover(image, fraction, maskBox));
                 } else {
                     guard->failed(QStringLiteral("could not decode local cover"));
                 }
@@ -132,9 +148,9 @@ QQuickImageResponse* CoverImageProvider::requestImageResponse(const QString& id,
         });
         return response;
     }
-    m_cache.request(url, requestedSize, response, [response, fraction, requestedSize](Result<QImage> image) {
+    m_cache.request(url, requestedSize, response, [response, fraction, maskBox](Result<QImage> image) {
         if (image) {
-            response->deliver(maskedCover(*image, fraction, requestedSize));
+            response->deliver(maskedCover(*image, fraction, maskBox));
         } else {
             response->failed(QString::fromStdString(image.error().describe()));
         }

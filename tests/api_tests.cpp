@@ -257,6 +257,70 @@ TEST_SUITE("api.parse")
               ErrorCode::InvalidResponse);
     }
 
+    TEST_CASE("a user profile with banner visuals, badges, created_at and web profiles")
+    {
+        const QByteArray json = R"({
+            "kind": "user", "id": 856062, "username": "Artist", "full_name": "Real Name",
+            "permalink": "artist", "permalink_url": "https://soundcloud.com/artist",
+            "avatar_url": "https://i1.sndcdn.com/avatars-1-large.jpg",
+            "city": "Los Angeles", "country_code": "US", "description": "Producer & DJ",
+            "created_at": "2010-03-14T12:00:00Z",
+            "followers_count": 50000, "followings_count": 42, "track_count": 120,
+            "playlist_count": 8, "likes_count": 33, "verified": false,
+            "badges": {"verified": true, "pro": false, "pro_unlimited": true},
+            "visuals": {
+                "urn": "soundcloud:users:856062", "enabled": true,
+                "visuals": [{"urn": "soundcloud:visuals:1", "entry_time": 0,
+                             "visual_url": "https://i1.sndcdn.com/visuals-000000856062-abc-original.jpg"}]
+            }
+        })";
+        const Result<User> user = parse::user(json);
+        REQUIRE_MESSAGE(user, test::describe(user));
+        CHECK(user->id == 856062);
+        CHECK(user->verified);
+        CHECK(user->pro);
+        CHECK(user->bannerUrl == u"https://i1.sndcdn.com/visuals-000000856062-abc-original.jpg");
+        CHECK(user->createdAt.date() == QDate(2010, 3, 14));
+        CHECK(user->city == u"Los Angeles");
+        CHECK(user->countryCode == u"US");
+        CHECK(user->playlistCount == 8);
+        CHECK(user->likesCount == 33);
+
+        // Disabled visuals must not produce a banner URL.
+        const Result<User> disabled = parse::user(
+            R"({"kind":"user","id":2,"username":"plain","visuals":{"enabled":false,"visuals":[{"visual_url":"https://i1.sndcdn.com/v.jpg"}]}})");
+        REQUIRE(disabled);
+        CHECK(disabled->bannerUrl.isEmpty());
+        CHECK_FALSE(disabled->pro);
+
+        // Web profiles: http(s) accepted, unsafe schemes skipped.
+        const QByteArray linksJson = R"json([
+            {"network": "instagram", "title": "Instagram", "url": "https://instagram.com/artist", "username": "artist"},
+            {"network": "personal", "title": "Site", "url": "http://artist.example/"},
+            {"network": "bad", "title": "Evil", "url": "javascript:alert(1)"},
+            {"network": "bad2", "title": "Local", "url": "file:///etc/passwd"}
+        ])json";
+        const Result<std::vector<WebProfile>> links = parse::webProfiles(linksJson);
+        REQUIRE_MESSAGE(links, test::describe(links));
+        REQUIRE(links->size() == 2);
+        CHECK((*links)[0].network == u"instagram");
+        CHECK((*links)[0].title == u"Instagram");
+        CHECK((*links)[0].url == u"https://instagram.com/artist");
+        CHECK((*links)[1].url == u"http://artist.example/");
+        CHECK(test::errorOf(parse::webProfiles("{}")) == ErrorCode::InvalidResponse);
+
+        // Artist profile endpoints build the expected SoundCloud api-v2 paths.
+        CHECK(endpoints::userWebProfiles(856062).request.url.path() == u"/users/soundcloud:users:856062/web-profiles");
+        CHECK(endpoints::userSpotlight(856062, 10).request.url.path() == u"/users/856062/spotlight");
+        CHECK(endpoints::userStream(856062, 20).request.url.path() == u"/stream/users/856062");
+        CHECK(endpoints::userTopTracks(856062, 20).request.url.path() == u"/users/856062/toptracks");
+        CHECK(endpoints::userAlbums(856062, 20).request.url.path() == u"/users/856062/albums");
+        CHECK(endpoints::userPlaylistsWithoutAlbums(856062, 20).request.url.path() ==
+              u"/users/856062/playlists_without_albums");
+        CHECK(endpoints::userReposts(856062, 20).request.url.path() == u"/stream/users/856062/reposts");
+        CHECK(endpoints::userFollowers(856062, 20).request.url.path() == u"/users/856062/followers");
+    }
+
     TEST_CASE("artwork sizes")
     {
         const QString large = QStringLiteral("https://i1.sndcdn.com/artworks-000-abc-large.jpg");

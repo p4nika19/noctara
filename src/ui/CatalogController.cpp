@@ -332,7 +332,7 @@ models::UserDetail* CatalogController::user(qint64 id)
 {
     return detail(m_users, m_recentUsers, id, [&] {
         // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): owned by the shared_ptr, deleted via deleteLater()
-        return new models::UserDetail(m_api.client(), id, m_api.pageSize());
+        return new models::UserDetail(m_api.client(), id, m_api.pageSize(), m_localSources);
     });
 }
 

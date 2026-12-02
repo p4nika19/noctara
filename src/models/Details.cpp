@@ -11,6 +11,21 @@ QVariant count(std::int64_t value)
     return value < 0 ? QVariant() : QVariant::fromValue<qint64>(value);
 }
 
+QString webProfileLabel(const api::WebProfile& profile)
+{
+    if (const QString title = profile.title.trimmed(); !title.isEmpty()) {
+        return title;
+    }
+    const QString network = profile.network.trimmed();
+    if (!network.isEmpty() && network != u"personal" && network != u"other") {
+        QString label = network;
+        label[0] = label[0].toUpper();
+        return label;
+    }
+    const QString host = QUrl(profile.url).host();
+    return host.startsWith(u"www.") ? host.sliced(4) : host;
+}
+
 }  // namespace
 
 PlaylistDetail::PlaylistDetail(api::IApiClient& client, api::Id id, api::SnapshotStore* snapshots,
@@ -184,20 +199,33 @@ QDateTime PlaylistDetail::published() const
     return m_playlist.publishedAt.isValid() ? m_playlist.publishedAt : m_playlist.createdAt;
 }
 
-UserDetail::UserDetail(api::IApiClient& client, api::Id id, int pageSize, QObject* parent)
+UserDetail::UserDetail(api::IApiClient& client, api::Id id, int pageSize, api::LocalSourceStore* localSources,
+                       QObject* parent)
     : QObject(parent)
     , m_client(client)
     , m_id(id)
     , m_pageSize(pageSize)
+    , m_spotlight(client)
+    , m_all(client)
+    , m_topTracks(client)
     , m_tracks(client)
+    , m_albums(client)
     , m_playlists(client)
+    , m_reposts(client)
+    , m_likes(client)
+    , m_following(client)
+    , m_followers(client)
 {
+    for (CollectionModel* model : {&m_spotlight, &m_all, &m_topTracks, &m_tracks, &m_reposts, &m_likes}) {
+        model->setLocalSources(localSources);
+    }
     reload();
 }
 
 void UserDetail::reload()
 {
     m_request.cancel();
+    m_webProfilesRequest.cancel();
     m_loading = true;
     m_error = -1;
     Q_EMIT changed();
@@ -210,20 +238,80 @@ void UserDetail::reload()
         }
         Q_EMIT changed();
     });
+    m_webProfilesRequest = api::fetch(m_client, api::endpoints::userWebProfiles(m_id), this,
+                                      [this](Result<std::vector<api::WebProfile>> profiles) {
+                                          if (!profiles) {
+                                              return;  // links are optional; the profile renders cleanly without them
+                                          }
+                                          m_webProfiles = std::move(*profiles);
+                                          Q_EMIT changed();
+                                      });
+    m_spotlight.setSource([id = m_id](int limit) { return api::endpoints::userSpotlight(id, limit); }, 10);
     m_tracks.setSource([id = m_id](int limit) { return api::endpoints::userTracks(id, limit); }, m_pageSize);
-    if (m_playlistsLoaded) {
-        m_playlistsLoaded = false;
-        loadPlaylists();
+    const auto reloadIfLoaded = [this](bool& loaded, const QString& tab) {
+        if (loaded) {
+            loaded = false;
+            loadTab(tab);
+        }
+    };
+    reloadIfLoaded(m_allLoaded, QStringLiteral("all"));
+    reloadIfLoaded(m_topTracksLoaded, QStringLiteral("popular"));
+    reloadIfLoaded(m_albumsLoaded, QStringLiteral("albums"));
+    reloadIfLoaded(m_playlistsLoaded, QStringLiteral("playlists"));
+    reloadIfLoaded(m_repostsLoaded, QStringLiteral("reposts"));
+    reloadIfLoaded(m_likesLoaded, QStringLiteral("likes"));
+    reloadIfLoaded(m_followingLoaded, QStringLiteral("following"));
+    reloadIfLoaded(m_followersLoaded, QStringLiteral("followers"));
+}
+
+void UserDetail::loadTab(const QString& tab)
+{
+    if (tab == u"all") {
+        if (!m_allLoaded) {
+            m_allLoaded = true;
+            m_all.setSource([id = m_id](int limit) { return api::endpoints::userStream(id, limit); }, m_pageSize);
+        }
+    } else if (tab == u"popular") {
+        if (!m_topTracksLoaded) {
+            m_topTracksLoaded = true;
+            m_topTracks.setSource([id = m_id](int limit) { return api::endpoints::userTopTracks(id, limit); },
+                                  m_pageSize);
+        }
+    } else if (tab == u"albums") {
+        if (!m_albumsLoaded) {
+            m_albumsLoaded = true;
+            m_albums.setSource([id = m_id](int limit) { return api::endpoints::userAlbums(id, limit); }, m_pageSize);
+        }
+    } else if (tab == u"playlists") {
+        if (!m_playlistsLoaded) {
+            m_playlistsLoaded = true;
+            m_playlists.setSource(
+                [id = m_id](int limit) { return api::endpoints::userPlaylistsWithoutAlbums(id, limit); }, m_pageSize);
+        }
+    } else if (tab == u"reposts") {
+        if (!m_repostsLoaded) {
+            m_repostsLoaded = true;
+            m_reposts.setSource([id = m_id](int limit) { return api::endpoints::userReposts(id, limit); }, m_pageSize);
+        }
+    } else if (tab == u"likes") {
+        if (!m_likesLoaded) {
+            m_likesLoaded = true;
+            m_likes.setSource([id = m_id](int limit) { return api::endpoints::userLikes(id, limit); }, m_pageSize);
+        }
+    } else if (tab == u"following") {
+        if (!m_followingLoaded) {
+            m_followingLoaded = true;
+            m_following.setSource([id = m_id](int limit) { return api::endpoints::followings(id, limit); }, m_pageSize);
+        }
+    } else if (tab == u"followers" && !m_followersLoaded) {
+        m_followersLoaded = true;
+        m_followers.setSource([id = m_id](int limit) { return api::endpoints::userFollowers(id, limit); }, m_pageSize);
     }
 }
 
 void UserDetail::loadPlaylists()
 {
-    if (m_playlistsLoaded) {
-        return;
-    }
-    m_playlistsLoaded = true;
-    m_playlists.setSource([id = m_id](int limit) { return api::endpoints::userPlaylists(id, limit); }, m_pageSize);
+    loadTab(QStringLiteral("playlists"));
 }
 
 QString UserDetail::avatar() const
@@ -233,7 +321,15 @@ QString UserDetail::avatar() const
 
 QString UserDetail::location() const
 {
-    return m_user.city;
+    QString city = m_user.city.trimmed();
+    QString country = m_user.countryCode.trimmed();
+    if (city.isEmpty()) {
+        return country;
+    }
+    if (country.isEmpty() || city.endsWith(country, Qt::CaseInsensitive)) {
+        return city;
+    }
+    return city + QStringLiteral(", ") + country;
 }
 
 QVariant UserDetail::followers() const
@@ -249,6 +345,28 @@ QVariant UserDetail::followings() const
 QVariant UserDetail::trackCount() const
 {
     return count(m_user.trackCount);
+}
+
+QVariant UserDetail::playlistCount() const
+{
+    return count(m_user.playlistCount);
+}
+
+QVariant UserDetail::likesCount() const
+{
+    return count(m_user.likesCount);
+}
+
+QVariantList UserDetail::webProfiles() const
+{
+    QVariantList out;
+    out.reserve(static_cast<qsizetype>(m_webProfiles.size()));
+    for (const api::WebProfile& profile : m_webProfiles) {
+        out.append(QVariantMap{{QStringLiteral("network"), profile.network},
+                               {QStringLiteral("label"), webProfileLabel(profile)},
+                               {QStringLiteral("url"), profile.url}});
+    }
+    return out;
 }
 
 TrackDetail::TrackDetail(api::IApiClient& client, api::Id id, int pageSize, QObject* parent)

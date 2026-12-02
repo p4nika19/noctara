@@ -79,11 +79,20 @@ inline constexpr std::size_t kMaxTrackIds = 50;
 [[nodiscard]] Endpoint<Playlist> createPlaylist(const QString& title, bool isPrivate, std::span<const Id> tracks);
 
 [[nodiscard]] Endpoint<Page<Entry>> search(const QString& query, SearchKind kind, int limit);
+[[nodiscard]] Endpoint<Page<Entry>> userStream(Id user, int limit);
+[[nodiscard]] Endpoint<Page<Entry>> userTopTracks(Id user, int limit);
 [[nodiscard]] Endpoint<Page<Entry>> userTracks(Id user, int limit);
+[[nodiscard]] Endpoint<Page<Entry>> userAlbums(Id user, int limit);
 [[nodiscard]] Endpoint<Page<Entry>> userPlaylists(Id user, int limit);
+[[nodiscard]] Endpoint<Page<Entry>> userPlaylistsWithoutAlbums(Id user, int limit);
+[[nodiscard]] Endpoint<Page<Entry>> userReposts(Id user, int limit);
+[[nodiscard]] Endpoint<Page<Entry>> userSpotlight(Id user, int limit);
 [[nodiscard]] Endpoint<Page<Entry>> userLikes(Id user, int limit);
+[[nodiscard]] Endpoint<Page<Entry>> userFollowers(Id user, int limit);
 // The people a user follows.
 [[nodiscard]] Endpoint<Page<Entry>> followings(Id user, int limit);
+// External social / website links shown on a user's profile (requires the URN path).
+[[nodiscard]] Endpoint<std::vector<WebProfile>> userWebProfiles(Id user);
 // The signed-in user's library: their own and liked playlists and albums.
 [[nodiscard]] Endpoint<Page<Entry>> library(int limit);
 [[nodiscard]] Endpoint<Page<Entry>> related(Id track, int limit);

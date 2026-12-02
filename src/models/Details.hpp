@@ -78,7 +78,7 @@ private:
     int m_error = -1;
 };
 
-// A user page: profile header, their tracks and their playlists.
+// A user page: profile banner and header, bio, external links, spotlight, and tabbed collections loaded on demand.
 class UserDetail : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool loading READ loading NOTIFY changed)
@@ -87,20 +87,38 @@ class UserDetail : public QObject {
     Q_PROPERTY(QString username READ username NOTIFY changed)
     Q_PROPERTY(QString fullName READ fullName NOTIFY changed)
     Q_PROPERTY(QString avatar READ avatar NOTIFY changed)
+    Q_PROPERTY(QString banner READ banner NOTIFY changed)
     Q_PROPERTY(QString location READ location NOTIFY changed)
     Q_PROPERTY(QString description READ description NOTIFY changed)
+    Q_PROPERTY(QDateTime joined READ joined NOTIFY changed)
     Q_PROPERTY(QVariant followers READ followers NOTIFY changed)
     Q_PROPERTY(QVariant followings READ followings NOTIFY changed)
     Q_PROPERTY(QVariant trackCount READ trackCount NOTIFY changed)
+    Q_PROPERTY(QVariant playlistCount READ playlistCount NOTIFY changed)
+    Q_PROPERTY(QVariant likesCount READ likesCount NOTIFY changed)
     Q_PROPERTY(bool verified READ verified NOTIFY changed)
+    Q_PROPERTY(bool pro READ pro NOTIFY changed)
     Q_PROPERTY(QString permalink READ permalink NOTIFY changed)
+    Q_PROPERTY(QVariantList webProfiles READ webProfiles NOTIFY changed)
+    Q_PROPERTY(noctara::models::CollectionModel* spotlight READ spotlight CONSTANT)
+    Q_PROPERTY(noctara::models::CollectionModel* all READ all CONSTANT)
+    Q_PROPERTY(noctara::models::CollectionModel* topTracks READ topTracks CONSTANT)
     Q_PROPERTY(noctara::models::CollectionModel* tracks READ tracks CONSTANT)
+    Q_PROPERTY(noctara::models::CollectionModel* albums READ albums CONSTANT)
     Q_PROPERTY(noctara::models::CollectionModel* playlists READ playlists CONSTANT)
+    Q_PROPERTY(noctara::models::CollectionModel* reposts READ reposts CONSTANT)
+    Q_PROPERTY(noctara::models::CollectionModel* likes READ likes CONSTANT)
+    Q_PROPERTY(noctara::models::CollectionModel* following READ following CONSTANT)
+    Q_PROPERTY(noctara::models::CollectionModel* followersList READ followersList CONSTANT)
 
 public:
-    UserDetail(api::IApiClient& client, api::Id id, int pageSize, QObject* parent = nullptr);
+    UserDetail(api::IApiClient& client, api::Id id, int pageSize, api::LocalSourceStore* localSources = nullptr,
+               QObject* parent = nullptr);
 
     Q_INVOKABLE void reload();
+    // Lazily loads the requested profile tab ("all", "popular", "tracks", "albums", "playlists", "reposts", "likes",
+    // "following", "followers").
+    Q_INVOKABLE void loadTab(const QString& tab);
     // The playlists list loads on first use.
     Q_INVOKABLE void loadPlaylists();
 
@@ -110,15 +128,29 @@ public:
     [[nodiscard]] QString username() const { return m_user.username; }
     [[nodiscard]] QString fullName() const { return m_user.fullName; }
     [[nodiscard]] QString avatar() const;
+    [[nodiscard]] QString banner() const { return m_user.bannerUrl; }
     [[nodiscard]] QString location() const;
     [[nodiscard]] QString description() const { return m_user.description; }
+    [[nodiscard]] QDateTime joined() const { return m_user.createdAt; }
     [[nodiscard]] QVariant followers() const;
     [[nodiscard]] QVariant followings() const;
     [[nodiscard]] QVariant trackCount() const;
+    [[nodiscard]] QVariant playlistCount() const;
+    [[nodiscard]] QVariant likesCount() const;
     [[nodiscard]] bool verified() const { return m_user.verified; }
+    [[nodiscard]] bool pro() const { return m_user.pro; }
     [[nodiscard]] QString permalink() const { return m_user.permalinkUrl; }
+    [[nodiscard]] QVariantList webProfiles() const;
+    [[nodiscard]] CollectionModel* spotlight() noexcept { return &m_spotlight; }
+    [[nodiscard]] CollectionModel* all() noexcept { return &m_all; }
+    [[nodiscard]] CollectionModel* topTracks() noexcept { return &m_topTracks; }
     [[nodiscard]] CollectionModel* tracks() noexcept { return &m_tracks; }
+    [[nodiscard]] CollectionModel* albums() noexcept { return &m_albums; }
     [[nodiscard]] CollectionModel* playlists() noexcept { return &m_playlists; }
+    [[nodiscard]] CollectionModel* reposts() noexcept { return &m_reposts; }
+    [[nodiscard]] CollectionModel* likes() noexcept { return &m_likes; }
+    [[nodiscard]] CollectionModel* following() noexcept { return &m_following; }
+    [[nodiscard]] CollectionModel* followersList() noexcept { return &m_followers; }
 
 Q_SIGNALS:
     void changed();
@@ -128,11 +160,28 @@ private:
     api::Id m_id;
     int m_pageSize;
     api::User m_user;
+    std::vector<api::WebProfile> m_webProfiles;
+    CollectionModel m_spotlight;
+    CollectionModel m_all;
+    CollectionModel m_topTracks;
     CollectionModel m_tracks;
+    CollectionModel m_albums;
     CollectionModel m_playlists;
+    CollectionModel m_reposts;
+    CollectionModel m_likes;
+    CollectionModel m_following;
+    CollectionModel m_followers;
     net::RequestHandle m_request;
+    net::RequestHandle m_webProfilesRequest;
     bool m_loading = false;
+    bool m_allLoaded = false;
+    bool m_topTracksLoaded = false;
+    bool m_albumsLoaded = false;
     bool m_playlistsLoaded = false;
+    bool m_repostsLoaded = false;
+    bool m_likesLoaded = false;
+    bool m_followingLoaded = false;
+    bool m_followersLoaded = false;
     int m_error = -1;
 };
 

@@ -606,7 +606,8 @@ namespace {
 constexpr auto kThemeStub = R"js(({
     scale: 1, dark: true, coverShape: 'rounded', iconStroke: 1.5,
     colors: {
-        accent: '#3366ff', accentDeep: '#2244aa', accentLight: '#88aaff', accentText: '#6688ff', onAccent: '#ffffff',
+        accent: '#3366ff', accentContainer: '#223366', accentDeep: '#2244aa', accentLight: '#88aaff',
+        accentText: '#6688ff', onAccent: '#ffffff', onAccentContainer: '#ffffff',
         backdrop: '#000000', danger: '#ff4444', divider: '#333333', edge: '#444444', focusRing: '#6688ff',
         outline: '#555555', rimHighlight: '#ffffff', scrim: '#000000', selection: '#334488', shadow: '#000000',
         sheen: '#ffffff', skeletonBase: '#222222', skeletonHighlight: '#333333', solidBase: '#111111',
@@ -615,8 +616,8 @@ constexpr auto kThemeStub = R"js(({
         textSecondary: '#bbbbbb', textTertiary: '#888888', warning: '#ffaa00'
     },
     targetColors: {
-        accent: '#3366ff', onAccent: '#ffffff', iconPrimary: '#eeeeee', iconSecondary: '#bbbbbb', danger: '#ff4444',
-        success: '#44ff44', warning: '#ffaa00'
+        accent: '#3366ff', onAccent: '#ffffff', onAccentContainer: '#ffffff', iconPrimary: '#eeeeee',
+        iconSecondary: '#bbbbbb', danger: '#ff4444', success: '#44ff44', warning: '#ffaa00'
     },
     space: {
         xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, xxxl: 48, hairline: 1, focusRingWidth: 2,
@@ -1694,19 +1695,28 @@ TEST_SUITE("ui.pages")
         CHECK(window->property("opened").toString() == QStringLiteral("daily-drops"));
     }
 
-    TEST_CASE("a user page reused for another user loads that user's playlists on the Playlists tab")
+    TEST_CASE("a user page reused for another user loads profile data and lazy tabs cleanly")
     {
         registerDetailTypes();
+        stub::singleton("Shortcuts", QStringLiteral("({sequences: {find_in_list: '/'}, display: s => s})"));
         RecordingClient client;
         models::UserDetail first(client, 1, 20);
         models::UserDetail second(client, 2, 20);
         QQmlEngine::setObjectOwnership(&first, QQmlEngine::CppOwnership);
         QQmlEngine::setObjectOwnership(&second, QQmlEngine::CppOwnership);
+        CHECK(client.asked(QStringLiteral("/users/1")));
+        CHECK(client.asked(QStringLiteral("/users/soundcloud:users:1/web-profiles")));
+        CHECK(client.asked(QStringLiteral("/users/1/spotlight")));
+        CHECK(client.asked(QStringLiteral("/users/1/tracks")));
+        CHECK_FALSE(client.asked(QStringLiteral("/users/1/albums")));
+        CHECK_FALSE(client.asked(QStringLiteral("/users/1/playlists_without_albums")));
         // Like Main.qml's detail Loader: one user detail replacing another keeps the same UserPage.
         const WindowHarness harness(R"(import "../pages"
         Window {
             id: root
-            width: 800; height: 600; visible: true
+            width: 960; height: 700; visible: true
+            property string pageName: ""
+            property var detail: null
             property QtObject user: null
             property Item page: loader.item
             Loader {
@@ -1719,13 +1729,28 @@ TEST_SUITE("ui.pages")
         harness.window->setProperty("user", QVariant::fromValue<QObject*>(&first));
         REQUIRE(test::waitUntil([&] { return harness.item("page") != nullptr; }));
         QQuickItem* page = harness.item("page");
+        // Default tab ("all") loads the user's activity stream on first show.
+        CHECK(client.asked(QStringLiteral("/stream/users/1")));
+
+        page->setProperty("tab", QStringLiteral("popular"));
+        CHECK(client.asked(QStringLiteral("/users/1/toptracks")));
+        page->setProperty("tab", QStringLiteral("albums"));
+        CHECK(client.asked(QStringLiteral("/users/1/albums")));
+        page->setProperty("tab", QStringLiteral("reposts"));
+        CHECK(client.asked(QStringLiteral("/stream/users/1/reposts")));
+        page->setProperty("tab", QStringLiteral("likes"));
+        CHECK(client.asked(QStringLiteral("/users/1/track_likes")));
+        page->setProperty("tab", QStringLiteral("following"));
+        CHECK(client.asked(QStringLiteral("/users/1/followings")));
+        page->setProperty("tab", QStringLiteral("followers"));
+        CHECK(client.asked(QStringLiteral("/users/1/followers")));
         page->setProperty("tab", QStringLiteral("playlists"));
-        CHECK(client.asked(QStringLiteral("/users/1/playlists")));
+        CHECK(client.asked(QStringLiteral("/users/1/playlists_without_albums")));
 
         harness.window->setProperty("user", QVariant::fromValue<QObject*>(&second));
         REQUIRE(harness.item("page") == page);
         CHECK(page->property("tab").toString() == QStringLiteral("playlists"));
-        CHECK(test::waitUntil([&] { return client.asked(QStringLiteral("/users/2/playlists")); }, 1000));
+        CHECK(test::waitUntil([&] { return client.asked(QStringLiteral("/users/2/playlists_without_albums")); }, 1000));
     }
 
     TEST_CASE("a track page reused for another track loads that track's comments on the Comments tab")

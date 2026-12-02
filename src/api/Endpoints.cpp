@@ -216,9 +216,24 @@ Endpoint<Page<Entry>> search(const QString& query, SearchKind kind, int limit)
     return list(path, limit, kListing, Auth::Optional, {{QStringLiteral("q"), query}});
 }
 
+Endpoint<Page<Entry>> userStream(Id user, int limit)
+{
+    return list(idPath("/stream/users/", user), limit, kListing);
+}
+
+Endpoint<Page<Entry>> userTopTracks(Id user, int limit)
+{
+    return list(idPath("/users/", user, "/toptracks"), limit, kListing);
+}
+
 Endpoint<Page<Entry>> userTracks(Id user, int limit)
 {
     return list(idPath("/users/", user, "/tracks"), limit, kListing);
+}
+
+Endpoint<Page<Entry>> userAlbums(Id user, int limit)
+{
+    return list(idPath("/users/", user, "/albums"), limit, kListing);
 }
 
 Endpoint<Page<Entry>> userPlaylists(Id user, int limit)
@@ -226,14 +241,40 @@ Endpoint<Page<Entry>> userPlaylists(Id user, int limit)
     return list(idPath("/users/", user, "/playlists"), limit, kListing);
 }
 
+Endpoint<Page<Entry>> userPlaylistsWithoutAlbums(Id user, int limit)
+{
+    return list(idPath("/users/", user, "/playlists_without_albums"), limit, kListing);
+}
+
+Endpoint<Page<Entry>> userReposts(Id user, int limit)
+{
+    return list(idPath("/stream/users/", user, "/reposts"), limit, kListing);
+}
+
+Endpoint<Page<Entry>> userSpotlight(Id user, int limit)
+{
+    return list(idPath("/users/", user, "/spotlight"), limit, kListing);
+}
+
 Endpoint<Page<Entry>> userLikes(Id user, int limit)
 {
     return list(idPath("/users/", user, "/track_likes"), limit, kVolatile);
 }
 
+Endpoint<Page<Entry>> userFollowers(Id user, int limit)
+{
+    return list(idPath("/users/", user, "/followers"), limit, kListing);
+}
+
 Endpoint<Page<Entry>> followings(Id user, int limit)
 {
     return list(idPath("/users/", user, "/followings"), limit, kListing);
+}
+
+Endpoint<std::vector<WebProfile>> userWebProfiles(Id user)
+{
+    return get<std::vector<WebProfile>>(apiUrl(idPath("/users/soundcloud:users:", user, "/web-profiles")),
+                                        parse::webProfiles, kMetadata);
 }
 
 Endpoint<Page<Entry>> library(int limit)

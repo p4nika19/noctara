@@ -2044,7 +2044,7 @@
 <context>
     <name>LocalTrackDialog</name>
     <message>
-        <location filename="../src/qml/components/LocalTrackDialog.qml" line="+195"/>
+        <location filename="../src/qml/components/LocalTrackDialog.qml" line="+208"/>
         <source>Choose audio file</source>
         <translation>Выберите аудиофайл</translation>
     </message>
@@ -2119,7 +2119,7 @@
         <translation>Аудиофайл</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+37"/>
         <source>yt-dlp is needed to fetch audio from YouTube. Noctara can download the official release automatically (verified by SHA-256).</source>
         <translation>Для загрузки аудио с YouTube нужен yt-dlp. Noctara может скачать официальный релиз автоматически (с проверкой SHA-256).</translation>
     </message>
@@ -6178,31 +6178,107 @@
 <context>
     <name>UserPage</name>
     <message>
-        <location filename="../src/qml/pages/UserPage.qml" line="+20"/>
+        <location filename="../src/qml/pages/UserPage.qml" line="+60"/>
         <source>No playlists.</source>
         <translation>Нет плейлистов.</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="-2"/>
         <source>No tracks.</source>
         <translation>Нет треков.</translation>
     </message>
     <message>
-        <location line="+43"/>
-        <source>%1 followers</source>
-        <translation>%1 подписчиков</translation>
-    </message>
-    <message numerus="yes">
-        <location line="+1"/>
-        <source>%n track(s)</source>
-        <translation>
-            <numerusform>%n трек</numerusform>
-            <numerusform>%n трека</numerusform>
-            <numerusform>%n треков</numerusform>
-        </translation>
+        <location line="-15"/>
+        <source>Search albums</source>
+        <translation>Поиск по альбомам</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+2"/>
+        <source>Search playlists</source>
+        <translation>Поиск по плейлистам</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Search following</source>
+        <translation>Поиск по подпискам</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Search followers</source>
+        <translation>Поиск по подписчикам</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Search tracks</source>
+        <translation>Поиск по трекам</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Nothing here matches “%1”.</source>
+        <translation>Здесь нет совпадений с «%1».</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No recent activity.</source>
+        <translation>Недавней активности нет.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No popular tracks.</source>
+        <translation>Нет популярных треков.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No albums.</source>
+        <translation>Нет альбомов.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No reposts.</source>
+        <translation>Нет репостов.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No liked tracks.</source>
+        <translation>Нет понравившихся треков.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Not following anyone yet.</source>
+        <translation>Пока ни на кого не подписан.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No followers yet.</source>
+        <translation>Подписчиков пока нет.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Nothing here.</source>
+        <translation>Здесь пока пусто.</translation>
+    </message>
+    <message>
+        <location line="+184"/>
+        <source>Verified</source>
+        <translation>Подтверждён</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Artist Pro</source>
+        <translation>Artist Pro</translation>
+    </message>
+    <message>
+        <location line="+34"/>
+        <source>On SoundCloud since %1</source>
+        <translation>В SoundCloud с %1 года</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Try again</source>
+        <translation>Повторить</translation>
+    </message>
+    <message>
+        <location line="+13"/>
         <source>Play</source>
         <translation>Воспроизвести</translation>
     </message>
@@ -6217,14 +6293,89 @@
         <translation>Открыть в SoundCloud</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+6"/>
+        <source>Copy link</source>
+        <translation>Копировать ссылку</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Link copied.</source>
+        <translation>Ссылка скопирована.</translation>
+    </message>
+    <message>
+        <location line="+38"/>
+        <location line="+209"/>
+        <source>Followers</source>
+        <translation>Подписчики</translation>
+    </message>
+    <message>
+        <location line="-203"/>
+        <location line="+202"/>
+        <source>Following</source>
+        <translation>Подписки</translation>
+    </message>
+    <message>
+        <location line="-196"/>
+        <location line="+191"/>
         <source>Tracks</source>
         <translation>Треки</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="-185"/>
+        <location line="+187"/>
         <source>Playlists</source>
         <translation>Плейлисты</translation>
+    </message>
+    <message>
+        <location line="-181"/>
+        <location line="+183"/>
+        <source>Likes</source>
+        <translation>Лайки</translation>
+    </message>
+    <message>
+        <location line="-151"/>
+        <source>About</source>
+        <translation>Об авторе</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Show less</source>
+        <translation>Свернуть</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Show more</source>
+        <translation>Показать полностью</translation>
+    </message>
+    <message>
+        <location line="+80"/>
+        <source>Spotlight</source>
+        <translation>В фокусе</translation>
+    </message>
+    <message>
+        <location line="+45"/>
+        <source>All</source>
+        <translation>Всё</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Popular</source>
+        <translation>Популярное</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Albums</source>
+        <translation>Альбомы</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Reposts</source>
+        <translation>Репосты</translation>
+    </message>
+    <message>
+        <location line="+24"/>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
     </message>
 </context>
 <context>
@@ -6580,7 +6731,7 @@
         <translation>yt-dlp установлен.</translation>
     </message>
     <message>
-        <location line="+155"/>
+        <location line="+156"/>
         <source>Enter a valid YouTube link (youtube.com, music.youtube.com or youtu.be).</source>
         <translation>Введите корректную ссылку на YouTube (youtube.com, music.youtube.com или youtu.be).</translation>
     </message>
@@ -6595,30 +6746,30 @@
         <translation>Получение информации о видео…</translation>
     </message>
     <message>
-        <location line="+13"/>
-        <location line="+180"/>
+        <location line="+18"/>
+        <location line="+206"/>
         <source>YouTube requires sign-in on this connection (common with VPN/proxy). Pick your browser&apos;s cookies or a cookies.txt file below and try again.</source>
         <translation>YouTube потребовал подтверждение входа на этом подключении (часто бывает с VPN/прокси). Выберите ниже cookies вашего браузера или файл cookies.txt и нажмите «Проверить» снова.</translation>
     </message>
     <message>
-        <location line="-175"/>
-        <location line="+182"/>
+        <location line="-200"/>
+        <location line="+207"/>
         <source>YouTube requires Node.js or Deno on this system so yt-dlp can load audio formats. Install Node.js or Deno and try again.</source>
         <translation>Для загрузки форматов с YouTube через yt-dlp в системе нужен Node.js или Deno. Установите Node.js или Deno и попробуйте снова.</translation>
     </message>
     <message>
-        <location line="-177"/>
+        <location line="-202"/>
         <source>Could not inspect the YouTube link.</source>
         <translation>Не удалось проверить ссылку YouTube.</translation>
     </message>
     <message>
-        <location line="+37"/>
-        <location line="+186"/>
+        <location line="+61"/>
+        <location line="+192"/>
         <source>The chosen audio file could not be opened.</source>
         <translation>Не удалось открыть выбранный аудиофайл.</translation>
     </message>
     <message>
-        <location line="-181"/>
+        <location line="-187"/>
         <source>Reading audio file…</source>
         <translation>Чтение аудиофайла…</translation>
     </message>
@@ -6653,12 +6804,12 @@
         <translation>Загрузка аудио с YouTube…</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+34"/>
         <source>Could not download audio from YouTube.</source>
         <translation>Не удалось скачать аудио с YouTube.</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+15"/>
         <source>Fetching cover art…</source>
         <translation>Загрузка обложки…</translation>
     </message>
@@ -7146,7 +7297,7 @@
 <context>
     <name>noctara::ui::YtDlpTool</name>
     <message>
-        <location filename="../src/ui/YtDlpTool.cpp" line="+433"/>
+        <location filename="../src/ui/YtDlpTool.cpp" line="+450"/>
         <source>Could not create the tools folder.</source>
         <translation>Не удалось создать папку инструментов.</translation>
     </message>
@@ -7196,7 +7347,7 @@
         <translation>Не удалось переместить yt-dlp в папку инструментов.</translation>
     </message>
     <message>
-        <location line="+249"/>
+        <location line="+288"/>
         <source>Cancelled.</source>
         <translation>Отменено.</translation>
     </message>
