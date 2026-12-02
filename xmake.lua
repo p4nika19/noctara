@@ -217,15 +217,13 @@ function noctara_module(name, opts)
             end
             for _, header in ipairs(os.files(path.join(moddir, "**.hpp"))) do
                 local base = path.basename(header)
-                local skip = (base:endswith("_linux") and not target:is_plat("linux"))
+                local skip = ((base:endswith("_linux") or base == "Mpris" or base == "OtherPlayers")
+                        and not target:is_plat("linux"))
                     or (base:endswith("_macos") and not target:is_plat("macosx"))
                     or (base:endswith("_win") and not target:is_plat("windows"))
                 if not skip then
                     local content = io.readfile(header)
-                    if not target:is_plat("linux") and content:find("QDBus", 1, true) then
-                        skip = true
-                    end
-                    if not skip and (content:find("Q_OBJECT") or content:find("Q_GADGET") or content:find("Q_NAMESPACE")) then
+                    if content:find("Q_OBJECT") or content:find("Q_GADGET") or content:find("Q_NAMESPACE") then
                         target:add("files", header, {rules = {"noctara.moc", override = true}})
                     end
                 end
