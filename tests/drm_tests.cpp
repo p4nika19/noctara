@@ -576,7 +576,11 @@ TEST_SUITE("drm.host")
         CHECK(transcript.received[0].value(u"type").toString() == u"hello");
         CHECK(transcript.received[1].value(u"type").toString() == u"configure");
         CHECK(transcript.arguments.contains(QStringLiteral("--noctara-user-data=") + options.profileDir));
+#ifdef NOCTARA_OS_LINUX
         CHECK(transcript.arguments.contains(u"--ozone-platform=headless"));
+#else
+        CHECK_FALSE(transcript.arguments.contains(u"--ozone-platform=headless"));
+#endif
         CHECK(transcript.arguments.contains(u"--disable-gpu"));
         CHECK(transcript.arguments.contains(u"--no-proxy-server"));
         // The heartbeat runs.

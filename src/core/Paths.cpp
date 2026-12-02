@@ -1,5 +1,6 @@
 #include "core/Paths.hpp"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QStandardPaths>
@@ -8,6 +9,14 @@
 namespace noctara {
 
 namespace {
+
+#ifndef Q_OS_LINUX
+QString appDirName()
+{
+    const QString app = QCoreApplication::applicationName();
+    return app.isEmpty() ? QStringLiteral("noctara") : app;
+}
+#endif
 
 QString envOverride(const char* directVar, const char* xdgVar)
 {
@@ -20,7 +29,7 @@ QString envOverride(const char* directVar, const char* xdgVar)
     // so honour them explicitly when set (used by smoke tests and isolated dev runs).
     const QString xdg = qEnvironmentVariable(xdgVar);
     if (!xdg.isEmpty()) {
-        return QDir::cleanPath(xdg + QStringLiteral("/noctara"));
+        return QDir::cleanPath(xdg + u'/' + appDirName());
     }
 #else
     (void)xdgVar;
@@ -49,7 +58,18 @@ AppPaths AppPaths::standard()
     // The system layer is the first non-user entry of the config search path that has a config file.
     // Sessions prepend their own directories (Plasma ~/.config/kdedefaults, Ubuntu /etc/xdg/xdg-ubuntu),
     // so /etc/xdg is rarely first. Without any file, the first system directory is named.
-    const QStringList configDirs = QStandardPaths::standardLocations(QStandardPaths::AppConfigLocation);
+    QStringList configDirs;
+#ifndef Q_OS_LINUX
+    if (const QString xdgDirs = qEnvironmentVariable("XDG_CONFIG_DIRS"); !xdgDirs.isEmpty()) {
+        const QString app = appDirName();
+        for (const QString& entry : xdgDirs.split(u':', Qt::SkipEmptyParts)) {
+            configDirs.append(QDir::cleanPath(entry + u'/' + app));
+        }
+    }
+#endif
+    if (configDirs.isEmpty()) {
+        configDirs = QStandardPaths::standardLocations(QStandardPaths::AppConfigLocation);
+    }
     for (const QString& dir : configDirs) {
         if (dir == paths.configDir) {
             continue;

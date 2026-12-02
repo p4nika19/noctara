@@ -588,7 +588,7 @@ TEST_SUITE("auth.browser-cookies")
         CHECK(test::errorOf(importToken(source, chromiumProfile(chromium))) == ErrorCode::Corrupt);
 
         const QString firefox =
-            makeFirefoxProfile(home.path() + QStringLiteral("/.mozilla/firefox"), QByteArrayLiteral("firefox-token"));
+            makeFirefoxProfile(home.path() + kFirefoxRootSubpath, QByteArrayLiteral("firefox-token"));
         corruptCookieTable(firefox,
                            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) "
                            "INSERT INTO moz_cookies(host, name, value, expiry, lastAccessed) "
@@ -643,7 +643,7 @@ TEST_SUITE("auth.browser-cookies")
     TEST_CASE("reads a committed Firefox WAL")
     {
         QTemporaryDir home;
-        const QString root = home.path() + QStringLiteral("/.mozilla/firefox");
+        const QString root = home.path() + kFirefoxRootSubpath;
         const QString path = makeFirefoxProfile(root, QByteArrayLiteral("before-wal"));
         auto database = openDatabase(path);
         execute(database.get(), "PRAGMA journal_mode=WAL");

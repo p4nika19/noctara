@@ -42,6 +42,23 @@ std::optional<std::uint16_t> parsePort(QStringView text)
     return static_cast<std::uint16_t>(value);
 }
 
+bool hasLeadingZeroOctet(QByteArrayView text) noexcept
+{
+    qsizetype start = 0;
+    while (start < text.size()) {
+        const qsizetype dot = text.indexOf('.', start);
+        const qsizetype end = dot < 0 ? text.size() : dot;
+        if (end - start > 1 && text[start] == '0') {
+            return true;
+        }
+        if (dot < 0) {
+            break;
+        }
+        start = dot + 1;
+    }
+    return false;
+}
+
 }  // namespace
 
 std::optional<IpAddress> IpAddress::parse(QStringView text)
@@ -51,7 +68,7 @@ std::optional<IpAddress> IpAddress::parse(QStringView text)
         return std::nullopt;
     }
     IpAddress address;
-    if (::inet_pton(AF_INET, latin.constData(), address.m_bytes.data()) == 1) {
+    if (!hasLeadingZeroOctet(latin) && ::inet_pton(AF_INET, latin.constData(), address.m_bytes.data()) == 1) {
         address.m_family = AddressFamily::V4;
         return address;
     }
