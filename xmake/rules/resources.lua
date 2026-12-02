@@ -88,7 +88,23 @@ rule_end()
 
 -- xmake's Qt rule links every static libQt*.a found in the Qt lib dir (a heuristic for static Qt builds).
 -- With a shared distro Qt in /usr/lib that drags in stale Qt5 archives and LTO-only bundled libs.
+-- On macOS, xmake passes Qt's framework directory via -F (non-system), so framework-style includes such as
+-- <QtConcurrent/QtConcurrentRun> trigger -Werror inside Qt's own headers; -iframework marks them as system headers.
 rule("noctara.qtfix")
+    after_config(function (target)
+        if target:is_plat("macosx") then
+            local qt = target:data("qt")
+            if qt and qt.libdir then
+                target:add("cxflags", "-iframework" .. qt.libdir, {force = true})
+                target:add("mxflags", "-iframework" .. qt.libdir, {force = true})
+            end
+            for _, dir in ipairs({"/opt/homebrew/include", "/usr/local/include"}) do
+                if os.isdir(dir) then
+                    target:add("sysincludedirs", dir)
+                end
+            end
+        end
+    end)
     before_link(function (target)
         local kept = {}
         for _, link in ipairs(table.wrap(target:get("syslinks"))) do
