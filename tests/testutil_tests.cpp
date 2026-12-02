@@ -4,7 +4,7 @@
 #include <QElapsedTimer>
 
 #include <chrono>
-#include <sys/resource.h>
+#include <ctime>
 
 using namespace noctara;
 
@@ -13,12 +13,9 @@ namespace {
 // CPU time (user + system) the calling thread has used so far.
 std::chrono::microseconds threadCpuTime()
 {
-    rusage usage{};
-    ::getrusage(RUSAGE_THREAD, &usage);
-    auto toMicros = [](const timeval& value) {
-        return std::chrono::seconds(value.tv_sec) + std::chrono::microseconds(value.tv_usec);
-    };
-    return toMicros(usage.ru_utime) + toMicros(usage.ru_stime);
+    timespec ts{};
+    (void)::clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+    return std::chrono::seconds(ts.tv_sec) + std::chrono::microseconds(ts.tv_nsec / 1000);
 }
 
 }  // namespace
