@@ -9,6 +9,7 @@
 
 #include <cerrno>
 #include <cstring>
+#include <fcntl.h>
 #include <format>
 #include <netinet/in.h>
 #include <sys/socket.h>
@@ -16,6 +17,36 @@
 namespace noctara::net {
 
 namespace {
+
+#ifdef MSG_NOSIGNAL
+constexpr int kSendFlags = MSG_NOSIGNAL;
+#else
+constexpr int kSendFlags = 0;
+#endif
+
+UniqueFd openNonBlockingSocket(int family, int sockType)
+{
+#if defined(SOCK_NONBLOCK) && defined(SOCK_CLOEXEC)
+    const auto flags =
+        static_cast<unsigned>(sockType) | static_cast<unsigned>(SOCK_NONBLOCK) | static_cast<unsigned>(SOCK_CLOEXEC);
+    return UniqueFd(::socket(family, static_cast<int>(flags), 0));
+#else
+    UniqueFd fd(::socket(family, sockType, 0));
+    if (!fd) {
+        return fd;
+    }
+    (void)::fcntl(fd.get(), F_SETFD, FD_CLOEXEC);
+    const int current = ::fcntl(fd.get(), F_GETFL, 0);
+    if (current < 0 || ::fcntl(fd.get(), F_SETFL, current | O_NONBLOCK) != 0) {
+        return {};
+    }
+#ifdef SO_NOSIGPIPE
+    const int one = 1;
+    (void)::setsockopt(fd.get(), SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+#endif
+    return fd;
+#endif
+}
 
 struct SocketAddress {
     sockaddr_storage storage{};
@@ -77,9 +108,7 @@ private:
         }
         const SocketAddress address = toSocketAddress(server);
         const int family = server.address.family() == AddressFamily::V4 ? AF_INET : AF_INET6;
-        const auto type = static_cast<unsigned>(m_tcp ? SOCK_STREAM : SOCK_DGRAM) |
-                          static_cast<unsigned>(SOCK_NONBLOCK) | static_cast<unsigned>(SOCK_CLOEXEC);
-        m_fd.reset(::socket(family, static_cast<int>(type), 0));
+        m_fd = openNonBlockingSocket(family, m_tcp ? SOCK_STREAM : SOCK_DGRAM);
         if (!m_fd) {
             finish(socketError("socket"));
             return;
@@ -115,7 +144,7 @@ private:
             return;
         }
         const ssize_t sent =
-            ::send(m_fd.get(), m_pending.constData(), static_cast<std::size_t>(m_pending.size()), MSG_NOSIGNAL);
+            ::send(m_fd.get(), m_pending.constData(), static_cast<std::size_t>(m_pending.size()), kSendFlags);
         if (sent < 0) {
             if (errno != EAGAIN) {
                 finish(socketError("send"));

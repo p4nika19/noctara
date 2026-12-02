@@ -32,6 +32,7 @@ public:
 private:
     void trackChanged();
     void send(const QString& title, const QString& artist, const QString& cover);
+    void sendNative(const QString& title, const QString& artist, const QString& cover);
 
     media::PlaybackController& m_player;
     settings::SettingsStore& m_settings;

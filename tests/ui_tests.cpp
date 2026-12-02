@@ -56,6 +56,7 @@
 
 using namespace noctara;
 
+#ifdef NOCTARA_OS_LINUX
 namespace noctara::ui {
 struct GlobalShortcutsTestAccess {
     static void openSession(GlobalShortcuts& shortcuts, std::vector<GlobalShortcuts::Action> actions)
@@ -83,6 +84,7 @@ TEST_SUITE("ui.global-shortcuts")
         CHECK(ui::GlobalShortcutsTestAccess::binding(shortcuts));
     }
 }
+#endif
 
 TEST_SUITE("ui.effects")
 {

@@ -1,0 +1,62 @@
+name: macOS CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [release, debug]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt 6.12
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.12.*'
+          host: 'mac'
+          target: 'desktop'
+          arch: 'clang_64'
+          modules: 'qtshadertools qtmultimedia'
+          cache: true
+
+      - name: Install Homebrew dependencies
+        run: |
+          brew update
+          brew install xmake pkg-config tomlplusplus curl libarchive openssl@3 sqlite simdjson taglib xxhash ffmpeg librsvg
+
+      - name: Configure environment
+        run: |
+          BREW_PREFIX="$(brew --prefix)"
+          echo "CPATH=$BREW_PREFIX/include" >> "$GITHUB_ENV"
+          echo "LIBRARY_PATH=$BREW_PREFIX/lib" >> "$GITHUB_ENV"
+          echo "PKG_CONFIG_PATH=$BREW_PREFIX/opt/curl/lib/pkgconfig:$BREW_PREFIX/opt/openssl@3/lib/pkgconfig:$BREW_PREFIX/opt/sqlite/lib/pkgconfig:$BREW_PREFIX/opt/libarchive/lib/pkgconfig:$BREW_PREFIX/lib/pkgconfig" >> "$GITHUB_ENV"
+
+      - name: Configure
+        run: |
+          xmake f -y -p macosx -a arm64 -m ${{ matrix.mode }} --qt="$QT_ROOT_DIR" --werror=y
+
+      - name: Build
+        run: xmake build -y -a
+
+      - name: Unit tests
+        run: xmake run noctara-tests
+
+      - name: Smoke test (offscreen, both themes and languages)
+        run: xmake smoke
+
+      - name: Package .app and .dmg
+        if: matrix.mode == 'release'
+        run: bash scripts/package-macos.sh build/noctara "" build/dist "$QT_ROOT_DIR"
+
+      - name: Upload macOS DMG
+        if: matrix.mode == 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: noctara-macos-arm64-dmg
+          path: build/dist/Noctara-*-macos-arm64.dmg

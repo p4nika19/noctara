@@ -16,9 +16,11 @@
 #include "media/CoverFiles.hpp"
 #include "media/Decoder.hpp"
 #include "media/Mixer.hpp"
+#ifdef NOCTARA_OS_LINUX
 #include "media/Mpris.hpp"
-#include "media/NativeBackend.hpp"
 #include "media/OtherPlayers.hpp"
+#endif
+#include "media/NativeBackend.hpp"
 #include "media/PcmRing.hpp"
 #include "media/PlaybackController.hpp"
 #include "media/PlaybackQueue.hpp"
@@ -1642,6 +1644,7 @@ TEST_SUITE("media.controller")
 
 // --- MPRIS, session file, waveform ------------------------------------------------------------------
 
+#ifdef NOCTARA_OS_LINUX
 TEST_SUITE("media.mpris")
 {
     TEST_CASE("metadata uses MPRIS types and a local cover file")
@@ -1808,6 +1811,7 @@ TEST_SUITE("media.others")
         CHECK(started.size() == 3);
     }
 }
+#endif
 
 TEST_SUITE("media.session")
 {

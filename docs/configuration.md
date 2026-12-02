@@ -318,7 +318,7 @@ GPU acceleration. Changes take effect after a restart.
 | Key | Type | Default | Allowed | Description |
 |---|---|---|---|---|
 | `acceleration` | enum | `"auto"` | `auto`, `on`, `off` | **Hardware acceleration.** Auto uses the GPU unless it is missing, a software rasterizer or known to be unreliable. Off renders on the CPU and disables blur effects. (*restart*, env `NOCTARA_PERFORMANCE_GPU_ACCELERATION`, CLI `--gpu=`) |
-| `api` | enum | `"auto"` | `auto`, `vulkan`, `opengl` | **Graphics API.** Rendering backend used for hardware acceleration. (*restart*, env `NOCTARA_PERFORMANCE_GPU_API`, CLI `--graphics-api=`) |
+| `api` | enum | `"auto"` | `auto`, `vulkan`, `opengl`, `metal` | **Graphics API.** Rendering backend used for hardware acceleration. (*restart*, env `NOCTARA_PERFORMANCE_GPU_API`, CLI `--graphics-api=`) |
 | `preference` | enum | `"auto"` | `auto`, `integrated`, `discrete` | **GPU preference.** Which GPU to use on systems with more than one. (*restart*, *advanced*, env `NOCTARA_PERFORMANCE_GPU_PREFERENCE`) |
 
 ### `[performance.rendering]` Rendering

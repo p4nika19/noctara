@@ -7,6 +7,13 @@
     "sha256": "80cb5218ab814597282ebe41d16fb5a98abb0c75370e9195914e40e097359fad",
     "size": 123397658
   },
+  "electron_macos_arm64": {
+    "version": "44.9.3+wvcus",
+    "file": "electron-v44.9.3+wvcus-darwin-arm64.zip",
+    "url": "https://github.com/castlabs/electron-releases/releases/download/v44.9.3%2Bwvcus/electron-v44.9.3%2Bwvcus-darwin-arm64.zip",
+    "sha256": "3f49f11710e87974b6b7c7acb2c172c1f37c804f319f7c887e0a791bbda8dc6b",
+    "size": 130924538
+  },
   "hlsjs": {
     "version": "1.6.15",
     "file": "hls.js-1.6.15.min.js",

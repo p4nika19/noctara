@@ -124,6 +124,48 @@ TEST_SUITE("gfx.policy")
         CHECK(probe.calls.empty());
     }
 
+#ifdef NOCTARA_OS_MACOS
+    TEST_CASE("auto picks Metal on macOS")
+    {
+        MockProbe probe;
+        probe.results[Api::Metal] = gpu("Apple M4", DeviceKind::Integrated);
+        const auto decision = decide({}, probe.function(), {});
+        CHECK(decision.hardware);
+        CHECK(decision.api == Api::Metal);
+        CHECK(probe.calls == std::vector<Api>{Api::Metal});
+        CHECK(decision.reason == Reason::Hardware);
+        CHECK_FALSE(decision.showNotice);
+    }
+
+    TEST_CASE("software rasterizers are rejected in Auto but allowed when forced On")
+    {
+        MockProbe probe;
+        probe.results[Api::Metal] = gpu("llvmpipe (LLVM 19.1.0, 256 bits)", DeviceKind::Unknown);
+        auto decision = decide({}, probe.function(), {});
+        CHECK_FALSE(decision.hardware);
+        CHECK(decision.reason == Reason::SoftwareRasterizer);
+
+        decision = decide({.acceleration = Acceleration::On}, probe.function(), {});
+        CHECK(decision.hardware);
+        CHECK_FALSE(decision.liquidGlassAllowed);
+    }
+
+    TEST_CASE("blocklist data file: parsing and actions")
+    {
+        const Blocklist list = realBlocklist();
+        REQUIRE(list.size() >= 2);
+
+        MockProbe vm;
+        vm.results[Api::Metal] = gpu("SVGA3D; build: RELEASE", DeviceKind::Virtual, 0x15ad);
+        const auto vmDecision = decide({}, vm.function(), list);
+        CHECK(vmDecision.hardware);
+        CHECK_FALSE(vmDecision.liquidGlassAllowed);
+
+        MockProbe swiftshader;
+        swiftshader.results[Api::Metal] = gpu("SwiftShader Device", DeviceKind::Discrete);
+        CHECK(decide({}, swiftshader.function(), list).reason == Reason::Blocklisted);
+    }
+#else
     TEST_CASE("auto prefers Vulkan and falls back to OpenGL")
     {
         MockProbe probe;
@@ -232,6 +274,7 @@ TEST_SUITE("gfx.policy")
         CHECK(avoided.hardware);
         CHECK(avoided.api == Api::Vulkan);
     }
+#endif
 
     TEST_CASE("invalid blocklist entries are skipped")
     {
@@ -645,6 +688,7 @@ void writeFile(const QString& path, const QByteArray& content)
 
 }  // namespace
 
+#ifdef NOCTARA_OS_LINUX
 TEST_SUITE("gfx.fingerprint")
 {
     TEST_CASE("a Mesa update changes the fingerprint, whatever the library directory")
@@ -684,6 +728,7 @@ TEST_SUITE("gfx.fingerprint")
         CHECK(graphicsStackFingerprint(root.path()) == single);
     }
 }
+#endif
 
 TEST_SUITE("gfx.device")
 {

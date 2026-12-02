@@ -61,6 +61,9 @@ Api parseApi(const QString& text) noexcept
     if (text == u"opengl") {
         return Api::OpenGL;
     }
+    if (text == u"metal") {
+        return Api::Metal;
+    }
     return Api::Auto;
 }
 
@@ -70,6 +73,7 @@ QString apiName(Api api)
     case Api::Auto: return QStringLiteral("auto");
     case Api::OpenGL: return QStringLiteral("opengl");
     case Api::Vulkan: return QStringLiteral("vulkan");
+    case Api::Metal: return QStringLiteral("metal");
     }
     return {};
 }
@@ -179,12 +183,17 @@ const BlocklistEntry* matchBlocklist(const Blocklist& list, const ProbeResult& p
 
 std::vector<Api> candidateApis(Api requested)
 {
+#ifdef Q_OS_MACOS
+    (void)requested;
+    return {Api::Metal};
+#else
     // Vulkan first: explicit pipeline caching, GPU timestamps on every driver and the lowest CPU overhead.
     // OpenGL is the fallback (drivers without Vulkan, or a Vulkan that is only a CPU rasterizer).
     if (requested == Api::OpenGL) {
         return {Api::OpenGL, Api::Vulkan};
     }
     return {Api::Vulkan, Api::OpenGL};
+#endif
 }
 
 GraphicsDecision decide(const GraphicsRequest& request, const ProbeFunction& probe, const Blocklist& blocklist)

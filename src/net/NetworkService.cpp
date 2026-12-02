@@ -18,7 +18,7 @@ public:
     NetworkCore(QHash<QString, QString> environment, bool desktopProxy)
         : system(this)
         , resolver(system, this)
-        , desktop(desktopProxy ? std::make_unique<LibproxyDesktopProxy>() : nullptr)
+        , desktop(desktopProxy ? makeDesktopProxy() : nullptr)
         , router(std::move(environment), desktop.get(), this)
         , transport(resolver, router, this)
     {
@@ -38,7 +38,7 @@ public:
 
     SystemResolver system;
     DnsResolver resolver;
-    std::unique_ptr<LibproxyDesktopProxy> desktop;
+    std::unique_ptr<IDesktopProxy> desktop;
     ProxyRouter router;
     CurlTransport transport;
 };

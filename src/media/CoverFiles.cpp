@@ -11,7 +11,22 @@
 #include <QFileInfo>
 #include <QImage>
 
+#include <cerrno>
+#include <csignal>
+
 namespace noctara::media {
+
+namespace {
+
+bool processExists(qint64 pid) noexcept
+{
+    if (pid <= 0) {
+        return false;
+    }
+    return ::kill(static_cast<pid_t>(pid), 0) == 0 || errno == EPERM;
+}
+
+}  // namespace
 
 CoverFiles::CoverFiles(cache::ImageCache& images, QString directory, QObject* parent)
     : QObject(parent)
@@ -30,7 +45,7 @@ CoverFiles::CoverFiles(cache::ImageCache& images, QString directory, QObject* pa
         for (const QString& entry : parent.entryList({prefix + u'*'}, QDir::Dirs | QDir::NoDotAndDotDot)) {
             bool numeric = false;
             const qint64 pid = entry.mid(prefix.size()).toLongLong(&numeric);
-            if (numeric && entry != name && !QFileInfo::exists(QStringLiteral("/proc/%1").arg(pid))) {
+            if (numeric && entry != name && !processExists(pid)) {
                 QDir(parent.filePath(entry)).removeRecursively();
             }
         }

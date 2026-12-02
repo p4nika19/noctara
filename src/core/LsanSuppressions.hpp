@@ -9,6 +9,7 @@
 extern "C" const char* __lsan_default_suppressions();  // NOLINT(bugprone-reserved-identifier)
 extern "C" const char* __lsan_default_suppressions()   // NOLINT(bugprone-reserved-identifier)
 {
+#ifdef __linux__
     return "leak:libnvidia-glcore.so\n"
            "leak:libnvidia-eglcore.so\n"
            "leak:libGLX_nvidia.so\n"
@@ -18,6 +19,9 @@ extern "C" const char* __lsan_default_suppressions()   // NOLINT(bugprone-reserv
            "leak:libvulkan\n"
            "leak:libfontconfig.so\n"
            "leak:libdbus-1.so\n";
+#else
+    return "";
+#endif
 }
 #endif
 #endif

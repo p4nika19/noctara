@@ -34,6 +34,39 @@ installation (and copying the files for `--system`). Building takes a few minute
   Debian sid, Manjaro stable, Alpine edge and Void ship Qt 6.11 and older releases older still. The installer checks
   everything first and says what is missing. Protected (Go+) tracks also need glibc.
 
+### macOS (Apple Silicon)
+
+Noctara supports macOS 14+ on Apple Silicon (`arm64`) with Metal rendering, macOS Keychain storage, Control Center / Now Playing media keys, and self-installing protected (Go+) playback.
+
+Download `Noctara-*-macos-arm64.dmg` from Releases (or CI artifacts), drag **Noctara.app** into `/Applications`, and see the note below before launching it the first time.
+
+<details>
+<summary>First launch on macOS (Gatekeeper / ad-hoc signature note)</summary>
+
+Noctara is ad-hoc signed rather than notarized with a paid Apple Developer ID certificate. When downloaded from the internet, macOS Gatekeeper marks the app with a quarantine attribute and refuses to open it ("Noctara is damaged and can't be opened").
+
+To allow launching after copying `Noctara.app` to `/Applications`, clear the quarantine attribute once in Terminal:
+
+```sh
+xattr -cr /Applications/Noctara.app
+```
+
+Because ad-hoc signatures change between builds, macOS Keychain may ask you to re-approve Noctara's access to saved credentials after updating to a new version.
+
+</details>
+
+To build from source on Apple Silicon (with Xcode Command Line Tools, Homebrew, and Qt 6.12 installed):
+
+```sh
+brew install xmake pkg-config tomlplusplus curl libarchive openssl@3 sqlite simdjson taglib xxhash ffmpeg librsvg
+BREW="$(brew --prefix)"
+export CPATH="$BREW/include"
+export PKG_CONFIG_PATH="$BREW/opt/curl/lib/pkgconfig:$BREW/opt/openssl@3/lib/pkgconfig:$BREW/opt/sqlite/lib/pkgconfig:$BREW/opt/libarchive/lib/pkgconfig:$BREW/lib/pkgconfig"
+xmake f -p macosx -a arm64 -m release --qt=/path/to/Qt/6.12.x/macos
+xmake
+bash scripts/package-macos.sh build/noctara "" build/dist /path/to/Qt/6.12.x/macos
+```
+
 ## Performance and resource usage
 
 Measured on a release build (Qt 6.12.1, Linux 7.3, Wayland 120 Hz, Intel Core Ultra 9 285H, Intel Arc Pro 130T/140T iGPU, Vulkan) in isolated profiles. Memory is reported as **PSS** (actual physical share, without double-counting shared system/Qt/Chromium libraries) alongside **RSS**.
@@ -127,7 +160,7 @@ Useful options: `--werror=y` (always on in release and CI), `--march=native`, `-
 
 ```
 noctara [--config <file>] [--print-config] [--reset-config] [--safe-mode] [--disable-gpu]
-        [--set key=value ...] [--gpu=auto|on|off] [--graphics-api=auto|vulkan|opengl]
+        [--set key=value ...] [--gpu=auto|on|off] [--graphics-api=auto|vulkan|opengl|metal]
         [--theme=system|dark|light] [--lang=system|en|ru]
 ```
 

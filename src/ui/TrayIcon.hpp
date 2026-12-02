@@ -5,7 +5,9 @@
 #include <memory>
 
 class QAction;
+#ifdef NOCTARA_OS_LINUX
 class QDBusServiceWatcher;
+#endif
 class QMenu;
 class QSystemTrayIcon;
 
@@ -58,8 +60,10 @@ private:
     settings::SettingsStore& m_settings;
     std::unique_ptr<QMenu> m_menu;
     std::unique_ptr<QSystemTrayIcon> m_icon;
+#ifdef NOCTARA_OS_LINUX
     QDBusServiceWatcher* m_host = nullptr;  // the StatusNotifierWatcher (child of this)
-    QAction* m_playPause = nullptr;         // owned by m_menu
+#endif
+    QAction* m_playPause = nullptr;  // owned by m_menu
     QAction* m_previous = nullptr;
     QAction* m_next = nullptr;
     QAction* m_show = nullptr;

@@ -368,6 +368,20 @@ private:
                 done(unpacked.error());
                 return;
             }
+            if (const QByteArrayView sig = helperMacOsVmpSignature(); !sig.isEmpty()) {
+                const QString resourcesDir =
+                    staging +
+                    QStringLiteral("/electron/Electron.app/Contents/Frameworks/Electron Framework.framework/Versions/A/"
+                                   "Resources");
+                if (QFileInfo::exists(resourcesDir)) {
+                    if (Result<void> writtenSig = writeFileAtomic(
+                            resourcesDir + QStringLiteral("/Electron Framework.sig"), sig, 0644, Durability::Atomic);
+                        !writtenSig) {
+                        done(writtenSig.error());
+                        return;
+                    }
+                }
+            }
             if (!QFile::copy(m_downloads + u'/' + release.hlsjs.file, staging + QStringLiteral("/hls.min.js"))) {
                 done(Error{ErrorCode::IoError, "cannot copy hls.js"});
                 return;
@@ -495,7 +509,15 @@ QString HelperInstaller::appDir() const
 
 std::optional<HelperCommand> HelperInstaller::installed() const
 {
-    const QString electron = runtimeDir() + QStringLiteral("/electron/electron");
+    const QString electron = [this] {
+#ifdef NOCTARA_OS_MACOS
+        const QString bundleBinary = runtimeDir() + QStringLiteral("/electron/Electron.app/Contents/MacOS/Electron");
+        if (QFileInfo(bundleBinary).isExecutable()) {
+            return bundleBinary;
+        }
+#endif
+        return runtimeDir() + QStringLiteral("/electron/electron");
+    }();
     if (!QFileInfo::exists(runtimeDir() + QStringLiteral("/.complete")) || !QFileInfo(electron).isExecutable()) {
         m_hlsVerified = false;
         return std::nullopt;

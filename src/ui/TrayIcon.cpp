@@ -6,9 +6,11 @@
 #include "settings/SettingsStore.hpp"
 
 #include <QApplication>
+#ifdef NOCTARA_OS_LINUX
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusServiceWatcher>
+#endif
 #include <QIcon>
 #include <QMenu>
 #include <QSystemTrayIcon>
@@ -17,8 +19,10 @@ namespace noctara::ui {
 
 namespace {
 
+#ifdef NOCTARA_OS_LINUX
 // Where StatusNotifierItem tray icons register (KDE, waybar, noctalia and most Wayland bars).
 constexpr QLatin1StringView kTrayHost("org.kde.StatusNotifierWatcher");
+#endif
 
 bool trayPossible()
 {
@@ -40,6 +44,7 @@ TrayIcon::TrayIcon(media::PlaybackController& player, settings::SettingsStore& s
             apply(true);
         }
     });
+#ifdef NOCTARA_OS_LINUX
     if (trayPossible() && QDBusConnection::sessionBus().isConnected()) {
         // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): owned by this QObject
         m_host = new QDBusServiceWatcher(
@@ -54,6 +59,7 @@ TrayIcon::TrayIcon(media::PlaybackController& player, settings::SettingsStore& s
             }
         });
     }
+#endif
     connect(&languages, &i18n::LanguageManager::languageChanged, this, &TrayIcon::retranslate);
     connect(&m_player, &media::PlaybackController::trackChanged, this, &TrayIcon::refresh);
     connect(&m_player, &media::PlaybackController::stateChanged, this, &TrayIcon::refresh);
@@ -65,12 +71,16 @@ TrayIcon::~TrayIcon() = default;
 
 void TrayIcon::apply(bool hostPresent)
 {
+#ifdef NOCTARA_OS_LINUX
     // Qt remembers the first answer of isSystemTrayAvailable() for good: asked before the tray host is up, the
     // icon would never appear. On Wayland the host is the only tray there is, so it is checked first; X11 also
     // has the legacy system tray, which Qt finds by itself.
     const auto* bus = QDBusConnection::sessionBus().interface();
     const bool hostUp = QGuiApplication::platformName() != u"wayland" ||
                         (bus != nullptr && bus->isServiceRegistered(kTrayHost).value());
+#else
+    const bool hostUp = true;
+#endif
     const bool possible = hostPresent && hostUp && trayPossible() && QSystemTrayIcon::isSystemTrayAvailable();
     const bool wanted = possible && m_settings.boolValue(settings::keys::TrayIcon);
     if (wanted && !m_icon) {
@@ -99,6 +109,9 @@ void TrayIcon::create()
     for (const int side : {16, 22, 24, 32, 48, 64, 128}) {
         icon.addPixmap(scalable.pixmap(QSize(side, side)));
     }
+#ifdef NOCTARA_OS_MACOS
+    icon.setIsMask(true);
+#endif
     m_icon = std::make_unique<QSystemTrayIcon>(icon);
     m_icon->setContextMenu(m_menu.get());
     connect(m_icon.get(), &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason reason) {

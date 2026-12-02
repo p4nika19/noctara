@@ -1,5 +1,4 @@
 ---
-Language: Cpp
 BasedOnStyle: LLVM
 Standard: Latest
 ColumnLimit: 120

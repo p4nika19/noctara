@@ -8,6 +8,10 @@
 #include <system_error>
 #include <unistd.h>
 
+#ifdef __APPLE__
+#include <crt_externs.h>
+#endif
+
 namespace noctara::gfx {
 
 void RelaunchGuard::request(const QString& program, const QStringList& arguments)
@@ -24,7 +28,12 @@ void RelaunchGuard::request(const QString& program, const QStringList& arguments
 
 RelaunchGuard::RelaunchGuard()
 {
-    for (char* const* entry = environ; *entry != nullptr; ++entry) {
+#ifdef __APPLE__
+    char* const* env = *_NSGetEnviron();
+#else
+    char* const* env = environ;
+#endif
+    for (char* const* entry = env; entry != nullptr && *entry != nullptr; ++entry) {
         m_environment.emplace_back(*entry);
     }
 }

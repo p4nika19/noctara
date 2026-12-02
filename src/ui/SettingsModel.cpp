@@ -1,6 +1,7 @@
 #include "ui/SettingsModel.hpp"
 
 #include "core/Strings.hpp"
+#include "settings/Keys.hpp"
 #include "settings/Schema.hpp"
 #include "settings/SettingsStore.hpp"
 #include "theme/Theme.hpp"
@@ -135,6 +136,17 @@ QVariantList SettingsModel::options(const Definition& def) const
     QVariantList list;
     const auto disabled = m_availability.disabledOptions.value(latin(def.key));
     for (const settings::Option& option : def.options) {
+        if (def.key == settings::keys::GraphicsApi) {
+#ifdef Q_OS_MACOS
+            if (option.id == "vulkan" || option.id == "opengl") {
+                continue;
+            }
+#else
+            if (option.id == "metal") {
+                continue;
+            }
+#endif
+        }
         const QString id = latin(option.id);
         const char* reason = disabled.value(id, nullptr);
         list.append(QVariantMap{

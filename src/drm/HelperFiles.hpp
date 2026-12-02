@@ -33,5 +33,8 @@ struct HelperRelease {
 // A short hash of the app files: names the folder they are installed to, so a changed app gets a new folder.
 [[nodiscard]] QString helperAppId();
 [[nodiscard]] const HelperRelease& helperRelease();
+// On macOS, the castLabs EVS production VMP signature overlaid onto stock Electron Framework after extraction.
+// Empty on platforms that do not require an overlaid VMP signature.
+[[nodiscard]] QByteArrayView helperMacOsVmpSignature();
 
 }  // namespace noctara::drm

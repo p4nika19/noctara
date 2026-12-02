@@ -125,6 +125,9 @@ rule("noctara.moc")
                 table.join2(flags, compiler.map_flags("cxx", "includedir", dir))
             end
         end
+        for _, dir in ipairs(table.wrap(target:get("frameworkdirs"))) do
+            table.insert(flags, "-F" .. dir)
+        end
         batchcmds:show_progress(opt.progress, "${color.build.object}compiling.qt.moc %s", sourcefile)
         batchcmds:mkdir(path.directory(sourcefile_moc))
         batchcmds:vrunv(moc, table.join(flags, path(sourcefile), "-o", path(sourcefile_moc)))

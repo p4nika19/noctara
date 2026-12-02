@@ -14,8 +14,8 @@ task("i18n-release")
     set_category("plugin")
     set_menu {usage = "xmake i18n-release", description = "Compile translations/*.ts into build/i18n/*.qm (lrelease)"}
     on_run(function ()
-        import("lib.detect.find_file")
-        local lrelease = find_file("lrelease", {"/usr/lib/qt6/bin", "/usr/bin"})
+        import("noctara.i18n")
+        local lrelease = i18n.find_tool("lrelease")
         local outdir = path.join(os.projectdir(), "build", "i18n")
         os.mkdir(outdir)
         for _, ts in ipairs(os.files(path.join(os.projectdir(), "translations", "*.ts"))) do
@@ -105,7 +105,7 @@ task("format")
     on_run(function ()
         import("core.base.option")
         local files = {}
-        for _, pattern in ipairs({"src/**.cpp", "src/**.hpp", "tests/**.cpp", "tests/**.hpp", "tools/**.cpp", "bench/**.cpp"}) do
+        for _, pattern in ipairs({"src/**.cpp", "src/**.mm", "src/**.hpp", "tests/**.cpp", "tests/**.hpp", "tools/**.cpp", "bench/**.cpp"}) do
             table.join2(files, os.files(path.join(os.projectdir(), pattern)))
         end
         local args = option.get("check") and {"--dry-run", "--Werror"} or {"-i"}
@@ -118,8 +118,21 @@ task("lint")
     set_menu {usage = "xmake lint", description = "Run clang-tidy (curated checks in .clang-tidy) over project sources"}
     on_run(function ()
         local files = {}
+        local skipSuffixes = is_host("macosx") and {"_linux.cpp", "_win.cpp"}
+            or (is_host("windows") and {"_linux.cpp", "_macos.cpp"} or {"_macos.cpp", "_win.cpp"})
         for _, pattern in ipairs({"src/**.cpp", "tools/**.cpp", "bench/**.cpp"}) do
-            table.join2(files, os.files(path.join(os.projectdir(), pattern)))
+            for _, file in ipairs(os.files(path.join(os.projectdir(), pattern))) do
+                local skip = false
+                for _, suffix in ipairs(skipSuffixes) do
+                    if file:endswith(suffix) then
+                        skip = true
+                        break
+                    end
+                end
+                if not skip then
+                    table.insert(files, file)
+                end
+            end
         end
         assert(os.isfile(path.join(os.projectdir(), "compile_commands.json")), "build once to generate compile_commands.json")
         -- .clang-tidy reports findings as warnings, on which clang-tidy exits 0: make any finding fail the task (CI gate).
@@ -202,8 +215,13 @@ task("smoke")
             local code = os.execv(binary, {"--smoke-test", "--gpu=" .. run.gpu, "--theme=" .. run.theme,
                                            "--lang=" .. run.lang, "--set", "appearance.glass.style=" .. run.style,
                                            "--set", "appearance.glass.surface=" .. run.surface},
-                                  {envs = {QT_QPA_PLATFORM = platform, XDG_CONFIG_HOME = scratch .. "/config",
-                                           XDG_CACHE_HOME = scratch .. "/cache", XDG_STATE_HOME = scratch .. "/state"},
+                                  {envs = {QT_QPA_PLATFORM = platform,
+                                           XDG_CONFIG_HOME = scratch .. "/config",
+                                           XDG_CACHE_HOME = scratch .. "/cache",
+                                           XDG_STATE_HOME = scratch .. "/state",
+                                           NOCTARA_CONFIG_DIR = scratch .. "/config/noctara",
+                                           NOCTARA_CACHE_DIR = scratch .. "/cache/noctara",
+                                           NOCTARA_STATE_DIR = scratch .. "/state/noctara"},
                                    try = true, stdout = log, stderr = log})
             local ok = code == 0
             print("%s gpu=%s theme=%s lang=%s blur=%s surface=%s", ok and "ok  " or "FAIL", run.gpu, run.theme,
@@ -325,8 +343,10 @@ task("drm-helper")
         import("core.base.json")
         -- The pinned release, shared with Noctara's own installer (src/drm/HelperInstaller.cpp).
         local release = json.loadfile(path.join(os.projectdir(), "electron", "helper-release.json"))
+        local electron_artifact = is_host("macosx") and release.electron_macos_arm64 or release.electron
+        assert(electron_artifact, "no pinned Electron release for this platform")
         local downloads = {
-            {name = release.electron.file, url = release.electron.url, sha256 = release.electron.sha256},
+            {name = electron_artifact.file, url = electron_artifact.url, sha256 = electron_artifact.sha256},
             {name = release.hlsjs.file, url = release.hlsjs.url, sha256 = release.hlsjs.sha256},
         }
         local cache = path.join(os.projectdir(), "build", "downloads")
@@ -351,6 +371,14 @@ task("drm-helper")
         os.tryrm(electron)
         os.mkdir(electron)
         os.vrunv("unzip", {"-q", downloads[1].file, "-d", electron})
+        if is_host("macosx") then
+            local sig = path.join(os.projectdir(), "electron", "vmp", "darwin-arm64", "Electron Framework.sig")
+            if os.isfile(sig) then
+                os.cp(sig, path.join(electron, "Electron.app", "Contents", "Frameworks",
+                                     "Electron Framework.framework", "Versions", "A", "Resources",
+                                     "Electron Framework.sig"))
+            end
+        end
         -- The helper app: our sources, protocol and the vendored player library.
         local app = path.join(root, "app")
         os.tryrm(app)

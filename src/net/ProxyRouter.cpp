@@ -1,99 +1,8 @@
 #include "net/ProxyRouter.hpp"
 
-#include "core/Log.hpp"
-
 #include <QProcessEnvironment>
-#include <QtConcurrent/QtConcurrentRun>
-
-#include <proxy.h>
 
 namespace noctara::net {
-
-namespace {
-
-constexpr std::chrono::seconds kDesktopCacheLifetime{60};
-
-pxProxyFactory* factoryOf(const std::shared_ptr<void>& holder)
-{
-    return static_cast<pxProxyFactory*>(holder.get());
-}
-
-// libproxy answers with a list such as {"http://proxy:3128", "direct://"}; the first usable entry wins.
-std::optional<ProxyServer> askLibproxy(pxProxyFactory* factory, const QByteArray& url)
-{
-    char** proxies = px_proxy_factory_get_proxies(factory, url.constData());
-    if (proxies == nullptr) {
-        return std::nullopt;
-    }
-    std::optional<ProxyServer> chosen;
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic): NULL-terminated C array from libproxy
-    for (char* const* entry = proxies; *entry != nullptr; ++entry) {
-        const QString value = QString::fromUtf8(*entry);
-        if (value.startsWith(u"direct://")) {
-            break;
-        }
-        if (auto server = ProxyServer::fromUrl(value)) {
-            chosen = std::move(server);
-            break;
-        }
-    }
-    px_proxy_factory_free_proxies(proxies);
-    return chosen;
-}
-
-}  // namespace
-
-LibproxyDesktopProxy::LibproxyDesktopProxy(QObject* parent)
-    : QObject(parent)
-{
-    m_pool.setMaxThreadCount(1);
-    m_pool.setExpiryTimeout(-1);  // keep the worker (and libproxy's per-factory state) alive
-}
-
-LibproxyDesktopProxy::~LibproxyDesktopProxy()
-{
-    m_pool.clear();
-    m_pool.waitForDone();
-    if (m_factory) {
-        // Freed on the worker that created it.
-        QtConcurrent::run(&m_pool, [factory = std::move(m_factory)] mutable { factory.reset(); }).waitForFinished();
-    }
-}
-
-void LibproxyDesktopProxy::query(const QUrl& url, std::function<void(std::optional<ProxyServer>)> callback)
-{
-    const QString rawHost = url.host(QUrl::FullyEncoded);
-    const QString hostPart = rawHost.contains(u':') ? u'[' + rawHost + u']' : rawHost;
-    const QString portPart = url.port() > 0 ? u':' + QString::number(url.port()) : QString();
-    const QString key = url.scheme() + u"://" + hostPart + portPart;
-    const auto now = std::chrono::steady_clock::now();
-    if (const auto it = m_cache.constFind(key); it != m_cache.constEnd() && it->expires > now) {
-        QMetaObject::invokeMethod(this, [callback, server = it->server] { callback(server); }, Qt::QueuedConnection);
-        return;
-    }
-    // Query with scheme, host and port only: libproxy may hand the URL to a PAC script, which needs no path or query.
-    const QByteArray target = key.toUtf8() + '/';
-    QtConcurrent::run(&m_pool, [this, target] -> std::optional<ProxyServer> {
-        if (!m_factory) {
-            m_factory.reset(px_proxy_factory_new(),
-                            [](void* f) { px_proxy_factory_free(static_cast<pxProxyFactory*>(f)); });
-        }
-        if (!m_factory) {
-            return std::nullopt;
-        }
-        return askLibproxy(factoryOf(m_factory), target);
-    }).then(this, [this, key, callback](const std::optional<ProxyServer>& server) {
-        const auto now = std::chrono::steady_clock::now();
-        if (m_cache.size() >= 256) {
-            m_cache.removeIf([now](const auto& item) { return item.value().expires <= now; });
-            if (m_cache.size() >= 256) {
-                m_cache.clear();
-            }
-        }
-        m_cache.insert(key, {server, now + kDesktopCacheLifetime});
-        callback(server);
-    });
-}
 
 ProxyRouter::ProxyRouter(QHash<QString, QString> environment, IDesktopProxy* desktop, QObject* parent)
     : QObject(parent)
@@ -153,8 +62,9 @@ void ProxyRouter::route(const QUrl& url, std::function<void(Result<ProxyRoute>)>
         later(ProxyRoute{});
         return;
     }
-    m_desktop->query(url, [callback](std::optional<ProxyServer> server) {
-        callback(ProxyRoute{std::move(server), ProxySource::Desktop, QStringLiteral("libproxy")});
+    const QString backend = m_desktop->backendName();
+    m_desktop->query(url, [callback, backend](std::optional<ProxyServer> server) {
+        callback(ProxyRoute{std::move(server), ProxySource::Desktop, backend});
     });
 }
 

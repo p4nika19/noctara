@@ -1,30 +1,35 @@
 #pragma once
 
-#include "core/UniqueFd.hpp"
-
 #include <QElapsedTimer>
 #include <QObject>
-#include <QSocketNotifier>
 
 #include <memory>
 
 namespace noctara::cache {
 
-// Event-driven memory-pressure signal from the kernel's pressure stall information (/proc/pressure/memory):
-// a PSI trigger wakes the event loop only when tasks stall on memory, so it costs nothing while idle. Without
-// PSI (old kernels, containers) pressure() simply never fires.
+// Event-driven memory-pressure signal from the OS:
+// - Linux: kernel PSI (/proc/pressure/memory)
+// - macOS: GCD DISPATCH_SOURCE_TYPE_MEMORYPRESSURE
+// Without OS support pressure() simply never fires.
 class MemoryPressureMonitor : public QObject {
     Q_OBJECT
 
 public:
     explicit MemoryPressureMonitor(QObject* parent = nullptr);
+    ~MemoryPressureMonitor() override;
+    MemoryPressureMonitor(const MemoryPressureMonitor&) = delete;
+    MemoryPressureMonitor& operator=(const MemoryPressureMonitor&) = delete;
+    MemoryPressureMonitor(MemoryPressureMonitor&&) = delete;
+    MemoryPressureMonitor& operator=(MemoryPressureMonitor&&) = delete;
 
 Q_SIGNALS:
     void pressure();  // at most every few seconds
 
 private:
-    UniqueFd m_fd;
-    std::unique_ptr<QSocketNotifier> m_notifier;
+    void notifyPressure();
+
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
     QElapsedTimer m_last;
 };
 

@@ -21,9 +21,13 @@
 #include "i18n/LanguageManager.hpp"
 #include "media/AudioOutput.hpp"
 #include "media/CoverFiles.hpp"
+#ifdef NOCTARA_OS_LINUX
 #include "media/Mpris.hpp"
-#include "media/NativeBackend.hpp"
 #include "media/OtherPlayers.hpp"
+#elif defined(NOCTARA_OS_MACOS)
+#include "media/MediaSession_macos.hpp"
+#endif
+#include "media/NativeBackend.hpp"
 #include "media/PlaybackController.hpp"
 #include "media/QueueModel.hpp"
 #include "models/CollectionFilter.hpp"
@@ -64,7 +68,9 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#ifdef NOCTARA_OS_LINUX
 #include <QDBusConnection>
+#endif
 #include <QElapsedTimer>
 #include <QHash>
 #include <QIcon>
@@ -539,6 +545,15 @@ int main(int argc, char** argv)
     }
     media::CoverFiles coverFiles(cache.images(), runtimeDir + QStringLiteral("/noctara/covers-") +
                                                      QString::number(QCoreApplication::applicationPid()));
+    QPointer<QQuickWindow> mainWindow;
+    const auto showWindow = [&mainWindow] {
+        if (mainWindow) {
+            mainWindow->show();
+            mainWindow->raise();
+            mainWindow->requestActivate();
+        }
+    };
+#ifdef NOCTARA_OS_LINUX
     media::MprisService mpris(player, &coverFiles);
     mpris.setEnabled(store.boolValue(settings::keys::MediaControls));
     QObject::connect(&store, &settings::SettingsStore::valueChanged, &mpris, [&mpris, &store](const QString& key) {
@@ -560,15 +575,44 @@ int main(int argc, char** argv)
             player.pause();
         }
     });
-    QPointer<QQuickWindow> mainWindow;
-    const auto showWindow = [&mainWindow] {
-        if (mainWindow) {
-            mainWindow->show();
-            mainWindow->raise();
-            mainWindow->requestActivate();
-        }
-    };
     QObject::connect(&mpris, &media::MprisService::raiseRequested, &mpris, showWindow);
+#elif defined(NOCTARA_OS_MACOS)
+    media::MacMediaSession mediaSession(player, &coverFiles);
+    mediaSession.setEnabled(store.boolValue(settings::keys::MediaControls));
+    QObject::connect(&store, &settings::SettingsStore::valueChanged, &mediaSession,
+                     [&mediaSession, &store](const QString& key) {
+                         if (key == QLatin1StringView(settings::keys::MediaControls)) {
+                             mediaSession.setEnabled(store.boolValue(settings::keys::MediaControls));
+                         }
+                     });
+    // Clicking the Dock icon while the window is hidden in the menu bar re-opens it.
+    class DockReopenFilter final : public QObject {
+    public:
+        explicit DockReopenFilter(std::function<void()> onReopen, QObject* parent = nullptr)
+            : QObject(parent)
+            , m_onReopen(std::move(onReopen))
+        {
+        }
+
+    protected:
+        bool eventFilter(QObject* watched, QEvent* event) override
+        {
+            if (event->type() == QEvent::ApplicationActivate && m_onReopen) {
+                m_onReopen();
+            }
+            return QObject::eventFilter(watched, event);
+        }
+
+    private:
+        std::function<void()> m_onReopen;
+    };
+    DockReopenFilter dockReopen([&mainWindow, showWindow] {
+        if (mainWindow && !mainWindow->isVisible()) {
+            showWindow();
+        }
+    });
+    app->installEventFilter(&dockReopen);
+#endif
     ui::TrayIcon tray(player, store, languages);
     QObject::connect(&tray, &ui::TrayIcon::showRequested, &tray, showWindow);
     // Hidden in a tray that went away: there would be no way back to the window.

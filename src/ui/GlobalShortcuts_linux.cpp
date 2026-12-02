@@ -1,6 +1,5 @@
-#include "ui/GlobalShortcuts.hpp"
-
 #include "core/Log.hpp"
+#include "ui/GlobalShortcuts.hpp"
 
 #include <QDBusArgument>
 #include <QDBusConnection>

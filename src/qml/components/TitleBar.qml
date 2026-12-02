@@ -11,6 +11,7 @@ Item {
     readonly property Window window: Window.window
     readonly property bool maximized: window && (window.visibility === Window.Maximized
                                                  || window.visibility === Window.FullScreen)
+    readonly property bool macLayout: Qt.platform.os === "osx"
 
     implicitHeight: Theme.space.controlHeight + Theme.space.sm
 
@@ -30,10 +31,21 @@ Item {
         color: Theme.colors.textTertiary
     }
     Row {
-        anchors.right: parent.right
+        anchors.left: root.macLayout ? parent.left : undefined
+        anchors.leftMargin: Theme.space.sm
+        anchors.right: root.macLayout ? undefined : parent.right
         anchors.rightMargin: Theme.space.sm
         anchors.verticalCenter: parent.verticalCenter
         spacing: Theme.space.xs
+        IconButton {
+            visible: root.macLayout
+            width: Theme.space.controlHeightSmall
+            height: width
+            iconName: "x"
+            iconSize: Theme.space.iconSizeSmall
+            text: qsTr("Close")
+            onClicked: root.window.close()
+        }
         IconButton {
             width: Theme.space.controlHeightSmall
             height: width
@@ -51,6 +63,7 @@ Item {
             onClicked: root.window.visibility = root.maximized ? Window.Windowed : Window.Maximized
         }
         IconButton {
+            visible: !root.macLayout
             width: Theme.space.controlHeightSmall
             height: width
             iconName: "x"

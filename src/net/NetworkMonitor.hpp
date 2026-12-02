@@ -5,19 +5,26 @@
 #include <QVariantMap>
 
 #include <cstdint>
+#include <memory>
 
 namespace noctara::net {
 
 enum class Connectivity : std::uint8_t { Unknown, None, Portal, Limited, Full };
 
-// NetworkManager's view of the current connection on the system D-Bus: connectivity and whether the
-// connection is metered (including NetworkManager's guesses, e.g. for phone hotspots). Event-driven; both
-// values stay Unknown / false when NetworkManager is not running.
+// System view of the current network connection: connectivity and whether the connection is metered.
+// - Linux: NetworkManager on the system D-Bus
+// - macOS: NWPathMonitor (Network.framework)
+// Event-driven; both values stay Unknown / false when the OS service is unavailable.
 class NetworkMonitor : public QObject {
     Q_OBJECT
 
 public:
     explicit NetworkMonitor(QObject* parent = nullptr);
+    ~NetworkMonitor() override;
+    NetworkMonitor(const NetworkMonitor&) = delete;
+    NetworkMonitor& operator=(const NetworkMonitor&) = delete;
+    NetworkMonitor(NetworkMonitor&&) = delete;
+    NetworkMonitor& operator=(NetworkMonitor&&) = delete;
 
     [[nodiscard]] Connectivity connectivity() const noexcept { return m_connectivity; }
     [[nodiscard]] bool metered() const noexcept { return m_metered; }
@@ -30,7 +37,10 @@ private Q_SLOTS:
 
 private:
     void apply(const QVariantMap& properties);
+    void updateState(Connectivity connectivity, bool metered);
 
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
     Connectivity m_connectivity = Connectivity::Unknown;
     bool m_metered = false;
 };

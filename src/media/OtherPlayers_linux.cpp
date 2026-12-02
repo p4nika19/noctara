@@ -1,6 +1,5 @@
-#include "media/OtherPlayers.hpp"
-
 #include "core/Log.hpp"
+#include "media/OtherPlayers.hpp"
 
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>

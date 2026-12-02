@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
@@ -15,7 +16,6 @@
 #include <openssl/x509v3.h>
 #include <poll.h>
 #include <set>
-#include <sys/eventfd.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -28,6 +28,76 @@ namespace {
 
 constexpr int kIoTimeoutSeconds = 10;
 
+#ifdef MSG_NOSIGNAL
+constexpr int kSendNoSignal = MSG_NOSIGNAL;
+#else
+constexpr int kSendNoSignal = 0;
+#endif
+
+#ifndef SOCK_CLOEXEC
+void setCloexecAndNoSigpipe(int fd)
+{
+    if (fd < 0) {
+        return;
+    }
+    (void)::fcntl(fd, F_SETFD, FD_CLOEXEC);
+#ifdef SO_NOSIGPIPE
+    const int one = 1;
+    (void)::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+#endif
+}
+#endif
+
+int openSocket(int family, int type)
+{
+#ifdef SOCK_CLOEXEC
+    const int fd = ::socket(family, type | SOCK_CLOEXEC, 0);
+#else
+    const int fd = ::socket(family, type, 0);
+    setCloexecAndNoSigpipe(fd);
+#endif
+    return fd;
+}
+
+int acceptSocket(int listenFd)
+{
+#ifdef SOCK_CLOEXEC
+    return ::accept4(listenFd, nullptr, nullptr, SOCK_CLOEXEC);
+#else
+    const int client = ::accept(listenFd, nullptr, nullptr);
+    setCloexecAndNoSigpipe(client);
+    return client;
+#endif
+}
+
+std::array<int, 2> openWakePipe()
+{
+    std::array<int, 2> fds{-1, -1};
+    if (::pipe(fds.data()) == 0) {
+        (void)::fcntl(fds[0], F_SETFD, FD_CLOEXEC);
+        (void)::fcntl(fds[1], F_SETFD, FD_CLOEXEC);
+    }
+    return fds;
+}
+
+void triggerWakePipe(const std::array<int, 2>& wake)
+{
+    if (wake[1] >= 0) {
+        const char byte = 1;
+        (void)::write(wake[1], &byte, 1);
+    }
+}
+
+void closeWakePipe(std::array<int, 2>& wake)
+{
+    for (int& fd : wake) {
+        if (fd >= 0) {
+            ::close(fd);
+            fd = -1;
+        }
+    }
+}
+
 class FdStream : public Stream {
 public:
     explicit FdStream(int fd)
@@ -38,7 +108,7 @@ public:
     bool write(const char* data, std::size_t size) override
     {
         while (size > 0) {
-            const ssize_t sent = ::send(m_fd, data, size, MSG_NOSIGNAL);
+            const ssize_t sent = ::send(m_fd, data, size, kSendNoSignal);
             if (sent <= 0) {
                 return false;
             }
@@ -104,7 +174,7 @@ bool readExact(int fd, char* buffer, std::size_t size)
 
 int connectLoopback(std::uint16_t port)
 {
-    const int fd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    const int fd = openSocket(AF_INET, SOCK_STREAM);
     sockaddr_in address{};
     address.sin_family = AF_INET;
     address.sin_port = htons(port);
@@ -190,7 +260,7 @@ QByteArray Stream::readHead(QByteArray& rest)
 TcpServer::TcpServer(Handler handler, std::uint16_t port, bool ipv6)
     : m_handler(std::move(handler))
 {
-    m_listen = ::socket(ipv6 ? AF_INET6 : AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    m_listen = openSocket(ipv6 ? AF_INET6 : AF_INET, SOCK_STREAM);
     const int one = 1;
     ::setsockopt(m_listen, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
     if (ipv6) {
@@ -221,15 +291,15 @@ TcpServer::TcpServer(Handler handler, std::uint16_t port, bool ipv6)
         ::close(m_listen);
         m_listen = -1;
     }
-    m_wake = ::eventfd(0, EFD_CLOEXEC);
+    m_wake = openWakePipe();
     m_acceptor = std::jthread([this](const std::stop_token& stop) {
         std::set<int> open;
-        std::array<pollfd, 2> fds{pollfd{m_listen, POLLIN, 0}, pollfd{m_wake, POLLIN, 0}};
+        std::array<pollfd, 2> fds{pollfd{m_listen, POLLIN, 0}, pollfd{m_wake[0], POLLIN, 0}};
         while (!stop.stop_requested() && ::poll(fds.data(), fds.size(), -1) >= 0) {
             if ((fds[1].revents & POLLIN) != 0) {
                 break;
             }
-            const int client = ::accept4(m_listen, nullptr, nullptr, SOCK_CLOEXEC);
+            const int client = acceptSocket(m_listen);
             if (client < 0) {
                 continue;
             }
@@ -258,11 +328,12 @@ TcpServer::TcpServer(Handler handler, std::uint16_t port, bool ipv6)
 TcpServer::~TcpServer()
 {
     m_acceptor.request_stop();
-    const std::uint64_t one = 1;
-    (void)::write(m_wake, &one, sizeof(one));
+    triggerWakePipe(m_wake);
     m_acceptor.join();
-    ::close(m_listen);
-    ::close(m_wake);
+    if (m_listen >= 0) {
+        ::close(m_listen);
+    }
+    closeWakePipe(m_wake);
 }
 
 TestCertificate::TestCertificate()
@@ -416,7 +487,7 @@ DnsServer::DnsServer()
     };
     // UDP and TCP ports are allocated separately: the TCP side of a fresh UDP port may already be in use.
     for (int attempt = 0; m_tcp == nullptr; ++attempt) {
-        m_udp = ::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+        m_udp = openSocket(AF_INET, SOCK_DGRAM);
         sockaddr_in address{};
         address.sin_family = AF_INET;
         address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
@@ -436,9 +507,9 @@ DnsServer::DnsServer()
             }
         }
     }
-    m_wake = ::eventfd(0, EFD_CLOEXEC);
+    m_wake = openWakePipe();
     m_udpThread = std::jthread([this] {
-        std::array<pollfd, 2> fds{pollfd{m_udp, POLLIN, 0}, pollfd{m_wake, POLLIN, 0}};
+        std::array<pollfd, 2> fds{pollfd{m_udp, POLLIN, 0}, pollfd{m_wake[0], POLLIN, 0}};
         std::array<char, 4096> buffer{};
         while (::poll(fds.data(), fds.size(), -1) >= 0 && (fds[1].revents & POLLIN) == 0) {
             sockaddr_storage peer{};
@@ -459,11 +530,10 @@ DnsServer::DnsServer()
 DnsServer::~DnsServer()
 {
     m_tcp.reset();
-    const std::uint64_t one = 1;
-    (void)::write(m_wake, &one, sizeof(one));
+    triggerWakePipe(m_wake);
     m_udpThread.join();
     ::close(m_udp);
-    ::close(m_wake);
+    closeWakePipe(m_wake);
 }
 
 void DnsServer::add(const QString& name, const QString& address, std::uint32_t ttl)

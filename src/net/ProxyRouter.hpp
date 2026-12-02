@@ -6,10 +6,8 @@
 
 #include <QHash>
 #include <QObject>
-#include <QThreadPool>
 #include <QUrl>
 
-#include <chrono>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -35,7 +33,8 @@ public:
     virtual void route(const QUrl& url, std::function<void(Result<ProxyRoute>)> callback) = 0;
 };
 
-// The desktop's proxy settings (GNOME, KDE, PAC/WPAD), asked when no proxy variable is set.
+// The desktop's proxy settings (Linux: libproxy / GNOME / KDE / PAC; macOS: CFNetwork System Proxies),
+// asked when no proxy variable is set.
 class IDesktopProxy {
 public:
     IDesktopProxy() = default;
@@ -46,35 +45,11 @@ public:
     IDesktopProxy& operator=(IDesktopProxy&&) = delete;
 
     virtual void query(const QUrl& url, std::function<void(std::optional<ProxyServer>)> callback) = 0;
+    virtual void clearCache() {}
+    [[nodiscard]] virtual QString backendName() const { return QStringLiteral("libproxy"); }
 };
 
-// libproxy on a private worker thread (its lookups may block on PAC scripts). Answers are cached per scheme
-// and host for a minute. PAC/WPAD evaluation inside libproxy uses the system resolver: a documented limit of
-// strict DNS mode with the System proxy mode.
-class LibproxyDesktopProxy : public QObject, public IDesktopProxy {
-    Q_OBJECT
-
-public:
-    explicit LibproxyDesktopProxy(QObject* parent = nullptr);
-    ~LibproxyDesktopProxy() override;
-    LibproxyDesktopProxy(const LibproxyDesktopProxy&) = delete;
-    LibproxyDesktopProxy& operator=(const LibproxyDesktopProxy&) = delete;
-    LibproxyDesktopProxy(LibproxyDesktopProxy&&) = delete;
-    LibproxyDesktopProxy& operator=(LibproxyDesktopProxy&&) = delete;
-
-    void query(const QUrl& url, std::function<void(std::optional<ProxyServer>)> callback) override;
-    void clearCache() { m_cache.clear(); }
-
-private:
-    struct Cached {
-        std::optional<ProxyServer> server;
-        std::chrono::steady_clock::time_point expires;
-    };
-
-    QThreadPool m_pool;
-    std::shared_ptr<void> m_factory;  // pxProxyFactory*, created and used on the pool's single thread
-    QHash<QString, Cached> m_cache;
-};
+[[nodiscard]] std::unique_ptr<IDesktopProxy> makeDesktopProxy(QObject* parent = nullptr);
 
 // None: always direct. Manual: the configured server unless the host is bypassed. System: the proxy
 // environment variables when any is set, otherwise the desktop settings.

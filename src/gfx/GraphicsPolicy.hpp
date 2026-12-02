@@ -15,7 +15,7 @@
 namespace noctara::gfx {
 
 enum class Acceleration : std::uint8_t { Auto, On, Off };
-enum class Api : std::uint8_t { Auto, OpenGL, Vulkan };
+enum class Api : std::uint8_t { Auto, OpenGL, Vulkan, Metal };
 enum class DeviceKind : std::uint8_t { Unknown, Integrated, Discrete, Virtual, Cpu };
 
 [[nodiscard]] Acceleration parseAcceleration(const QString& text) noexcept;

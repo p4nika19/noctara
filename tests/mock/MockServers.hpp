@@ -11,6 +11,7 @@
 #include <QString>
 #include <QTemporaryDir>
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <functional>
@@ -61,7 +62,7 @@ public:
 private:
     Handler m_handler;
     int m_listen = -1;
-    int m_wake = -1;
+    std::array<int, 2> m_wake{-1, -1};
     std::uint16_t m_port = 0;
     std::atomic<int> m_connections{0};
     std::mutex m_mutex;
@@ -155,7 +156,7 @@ private:
     std::atomic<int> m_udpQueries{0};
     std::atomic<int> m_tcpQueries{0};
     int m_udp = -1;
-    int m_wake = -1;
+    std::array<int, 2> m_wake{-1, -1};
     std::uint16_t m_port = 0;
     std::jthread m_udpThread;
     std::unique_ptr<TcpServer> m_tcp;

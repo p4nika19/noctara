@@ -65,6 +65,9 @@ if (userData) {
   app.setPath('userData', userData);
   app.setPath('sessionData', userData);
 }
+if (process.platform === 'darwin' && app.dock) {
+  app.dock.hide();
+}
 // When a manual proxy is configured, bypass it for Chromium's Widevine component updater hosts so the CDM can still
 // download/update on restricted proxies (e.g. SOCKS5 relays that only tunnel HTTPS CONNECT).
 if (argument('proxy-server')) {

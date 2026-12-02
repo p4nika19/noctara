@@ -1,24 +1,29 @@
 #pragma once
 
+#ifdef NOCTARA_OS_LINUX
 #include <QDBusObjectPath>
+#endif
 #include <QObject>
 #include <QString>
 #include <QVariantMap>
 
 #include <functional>
+#include <memory>
 #include <vector>
 
 namespace noctara::ui {
 
+#ifdef NOCTARA_OS_LINUX
 // One shortcut as the portal sees it: an id and its properties ("description", "preferred_trigger").
 struct PortalShortcut {
     QString id;
     QVariantMap properties;
 };
+#endif
 
-// Global shortcuts through the XDG desktop portal (org.freedesktop.portal.GlobalShortcuts): Noctara registers
-// its actions, the desktop lets the user pick the keys and reports activations even while the window is in the
-// background. Where the portal is missing nothing happens (media keys keep working through MPRIS).
+// Global shortcuts:
+// - Linux: XDG desktop portal (org.freedesktop.portal.GlobalShortcuts)
+// - macOS: Carbon RegisterEventHotKey (works without Accessibility permission)
 class GlobalShortcuts : public QObject {
     Q_OBJECT
 
@@ -36,13 +41,14 @@ public:
     GlobalShortcuts(GlobalShortcuts&&) = delete;
     GlobalShortcuts& operator=(GlobalShortcuts&&) = delete;
 
-    // Opens a portal session and binds `actions` (once per session); false closes the session.
+    // Enables and binds `actions`; false unbinds / closes the session.
     void setEnabled(bool enabled, std::vector<Action> actions);
     [[nodiscard]] static bool available();
 
 Q_SIGNALS:
     void activated(const QString& id);
 
+#ifdef NOCTARA_OS_LINUX
 private Q_SLOTS:
     void onSessionCreated(uint response, const QVariantMap& results);
     void onBound(uint response, const QVariantMap& results);
@@ -62,8 +68,15 @@ private:
     bool m_enabled = false;
     bool m_bindDirty = false;
     int m_counter = 0;
+#else
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
+#endif
 };
 
 }  // namespace noctara::ui
 
+#ifdef NOCTARA_OS_LINUX
 Q_DECLARE_METATYPE(noctara::ui::PortalShortcut)
+#endif

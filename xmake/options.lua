@@ -13,7 +13,7 @@ option_end()
 option("march")
     set_default("x86-64-v3")
     set_showmenu(true)
-    set_description("Target CPU for release builds (x86-64-v2, x86-64-v3, native)")
+    set_description("Target CPU for release builds (Linux: x86-64-v2/x86-64-v3/native; macOS: apple-m1/native)")
 option_end()
 
 option("lto")

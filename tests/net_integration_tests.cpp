@@ -85,7 +85,7 @@ std::uint16_t deadPort()
 class SilentUdpServer {
 public:
     SilentUdpServer()
-        : m_fd(::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0))
+        : m_fd(::socket(AF_INET, SOCK_DGRAM, 0))
     {
         sockaddr_in address{};
         address.sin_family = AF_INET;
@@ -452,7 +452,7 @@ TEST_SUITE("net.resolver")
     {
         const test::DnsServer table;
         const test::DohServer doh(table);
-        const int fd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
         REQUIRE(fd >= 0);
         const auto closeFd = qScopeGuard([fd] { ::close(fd); });
         sockaddr_in address{};
@@ -462,8 +462,7 @@ TEST_SUITE("net.resolver")
         auto* raw = reinterpret_cast<sockaddr*>(&address);  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
         REQUIRE(::connect(fd, raw, sizeof(address)) == 0);
         const QByteArray request = "POST /dns-query HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n";
-        REQUIRE(::send(fd, request.constData(), static_cast<std::size_t>(request.size()), MSG_NOSIGNAL) ==
-                request.size());
+        REQUIRE(::send(fd, request.constData(), static_cast<std::size_t>(request.size()), 0) == request.size());
         std::array<char, 256> buffer{};
         const ssize_t got = ::recv(fd, buffer.data(), buffer.size(), 0);
         REQUIRE(got > 0);

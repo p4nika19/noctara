@@ -1,8 +1,7 @@
-#include "media/Mpris.hpp"
-
 #include "core/Log.hpp"
 #include "core/Paths.hpp"
 #include "media/CoverFiles.hpp"
+#include "media/Mpris.hpp"
 #include "media/PlaybackController.hpp"
 
 #include <QCoreApplication>

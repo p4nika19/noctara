@@ -1,6 +1,5 @@
-#include "net/NetworkMonitor.hpp"
-
 #include "core/Log.hpp"
+#include "net/NetworkMonitor.hpp"
 
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -35,6 +34,8 @@ bool meteredFrom(uint value)
 
 }  // namespace
 
+struct NetworkMonitor::Impl {};
+
 NetworkMonitor::NetworkMonitor(QObject* parent)
     : QObject(parent)
 {
@@ -61,6 +62,8 @@ NetworkMonitor::NetworkMonitor(QObject* parent)
     });
 }
 
+NetworkMonitor::~NetworkMonitor() = default;
+
 void NetworkMonitor::onPropertiesChanged(const QString& /*interface*/, const QVariantMap& changed,
                                          const QStringList& /*invalidated*/)
 {
@@ -75,6 +78,11 @@ void NetworkMonitor::apply(const QVariantMap& properties)
     const bool metered = properties.contains(QStringLiteral("Metered"))
                              ? meteredFrom(properties.value(QStringLiteral("Metered")).toUInt())
                              : m_metered;
+    updateState(connectivity, metered);
+}
+
+void NetworkMonitor::updateState(Connectivity connectivity, bool metered)
+{
     if (connectivity != m_connectivity || metered != m_metered) {
         m_connectivity = connectivity;
         m_metered = metered;

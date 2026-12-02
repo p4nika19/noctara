@@ -21,6 +21,7 @@ namespace {
 // GPU selection on hybrid systems must be in the environment before the first context/instance exists.
 void applyGpuPreference(const QString& preference)
 {
+#ifdef Q_OS_LINUX
     if (qEnvironmentVariableIsSet("DRI_PRIME")) {
         return;  // an explicit user environment always wins
     }
@@ -29,6 +30,9 @@ void applyGpuPreference(const QString& preference)
     } else if (preference == u"integrated") {
         qputenv("DRI_PRIME", "0");
     }
+#else
+    (void)preference;
+#endif
 }
 
 void applyToQtQuick(const GraphicsDecision& decision, const settings::SettingsStore& settings)
@@ -43,8 +47,10 @@ void applyToQtQuick(const GraphicsDecision& decision, const settings::SettingsSt
         !qEnvironmentVariableIsSet("QT_VK_PHYSICAL_DEVICE_INDEX")) {
         qputenv("QT_VK_PHYSICAL_DEVICE_INDEX", QByteArray::number(decision.probe->deviceIndex));
     }
-    QQuickWindow::setGraphicsApi(decision.api == Api::Vulkan ? QSGRendererInterface::Vulkan
-                                                             : QSGRendererInterface::OpenGL);
+    const auto qtApi = decision.api == Api::Metal    ? QSGRendererInterface::Metal
+                       : decision.api == Api::Vulkan ? QSGRendererInterface::Vulkan
+                                                     : QSGRendererInterface::OpenGL;
+    QQuickWindow::setGraphicsApi(qtApi);
     QSurfaceFormat format = QSurfaceFormat::defaultFormat();
     format.setSwapInterval(settings.boolValue(keys::VSync) ? 1 : 0);
     format.setAlphaBufferSize(0);  // opaque window: the backdrop is drawn by the app

@@ -9,7 +9,9 @@
 #include <QProcess>
 
 #include <csignal>
+#ifdef __linux__
 #include <sys/prctl.h>
+#endif
 #include <unistd.h>
 
 namespace noctara::drm {
@@ -30,7 +32,15 @@ std::optional<HelperCommand> helperIn(const QString& dir)
     if (dir.isEmpty()) {
         return std::nullopt;
     }
-    const QString electron = dir + QStringLiteral("/electron/electron");
+    const QString electron = [&dir] {
+#ifdef NOCTARA_OS_MACOS
+        const QString bundleBinary = dir + QStringLiteral("/electron/Electron.app/Contents/MacOS/Electron");
+        if (QFileInfo(bundleBinary).isExecutable()) {
+            return bundleBinary;
+        }
+#endif
+        return dir + QStringLiteral("/electron/electron");
+    }();
     const QString app = dir + QStringLiteral("/app");
     if (!QFileInfo(electron).isExecutable() || !QFileInfo::exists(app + QStringLiteral("/main.js"))) {
         return std::nullopt;
@@ -234,7 +244,9 @@ bool DrmHost::start()
         .flags = QProcess::UnixProcessFlag::CreateNewSession | QProcess::UnixProcessFlag::ResetSignalHandlers |
                  QProcess::UnixProcessFlag::CloseFileDescriptors,
         .lowestFileDescriptorToClose = STDERR_FILENO + 1});
+#ifdef __linux__
     m_process->setChildProcessModifier([] { (void)::prctl(PR_SET_PDEATHSIG, SIGKILL); });
+#endif
     connect(m_process, &QProcess::readyReadStandardOutput, this, &DrmHost::onStdout);
     connect(m_process, &QProcess::readyReadStandardError, this, &DrmHost::onStderr);
     connect(m_process, &QProcess::finished, this, &DrmHost::onFinished);
@@ -267,8 +279,10 @@ bool DrmHost::start()
 QStringList DrmHost::arguments() const
 {
     QStringList arguments = m_options.command ? m_options.command->arguments : QStringList();
-    arguments << QStringLiteral("--noctara-user-data=%1").arg(m_options.profileDir)
-              << QStringLiteral("--ozone-platform=headless");
+    arguments << QStringLiteral("--noctara-user-data=%1").arg(m_options.profileDir);
+#ifdef NOCTARA_OS_LINUX
+    arguments << QStringLiteral("--ozone-platform=headless");
+#endif
     if (m_options.gpu) {
         arguments << QStringLiteral("--noctara-gpu");
     } else {

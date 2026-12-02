@@ -43,16 +43,26 @@ void execute(sqlite3* database, const char* sql)
     REQUIRE(sqlite3_exec(database, sql, nullptr, nullptr, nullptr) == SQLITE_OK);
 }
 
-// What Chromium's Linux os_crypt writes: PBKDF2-HMAC-SHA1("saltysalt", 1 iteration) → AES-128-CBC, IV of spaces,
-// prefixed with the version. From database version 24 on, the plaintext starts with SHA-256(host_key).
+#ifdef NOCTARA_OS_MACOS
+constexpr int kPbkdf2Iterations = 1003;
+constexpr QLatin1StringView kChromiumRootSubpath("/Library/Application Support/Chromium");
+constexpr QLatin1StringView kFirefoxRootSubpath("/Library/Application Support/Firefox");
+#else
+constexpr int kPbkdf2Iterations = 1;
+constexpr QLatin1StringView kChromiumRootSubpath("/.config/chromium");
+constexpr QLatin1StringView kFirefoxRootSubpath("/.mozilla/firefox");
+#endif
+
+// What Chromium's os_crypt writes: PBKDF2-HMAC-SHA1("saltysalt", 1 on Linux / 1003 on macOS) → AES-128-CBC, IV of
+// spaces, prefixed with the version. From database version 24 on, the plaintext starts with SHA-256(host_key).
 QByteArray encryptChromium(const QByteArray& token, const QByteArray& password, const QByteArray& prefix = "v10",
                            const std::optional<QByteArray>& hashedHost = std::nullopt)
 {
     std::array<unsigned char, 16> key{};
     constexpr std::array<unsigned char, 9> salt{'s', 'a', 'l', 't', 'y', 's', 'a', 'l', 't'};
     REQUIRE(PKCS5_PBKDF2_HMAC(password.constData(), static_cast<int>(password.size()), salt.data(),
-                              static_cast<int>(salt.size()), 1, EVP_sha1(), static_cast<int>(key.size()),
-                              key.data()) == 1);
+                              static_cast<int>(salt.size()), kPbkdf2Iterations, EVP_sha1(),
+                              static_cast<int>(key.size()), key.data()) == 1);
     const QByteArray plaintext =
         hashedHost ? QCryptographicHash::hash(*hashedHost, QCryptographicHash::Sha256) + token : token;
     EVP_CIPHER_CTX* raw = EVP_CIPHER_CTX_new();
@@ -278,7 +288,7 @@ TEST_SUITE("auth.browser-cookies")
     TEST_CASE("discovers Chromium metadata without decrypting and imports only after selection")
     {
         QTemporaryDir home;
-        const QString root = home.path() + QStringLiteral("/.config/chromium");
+        const QString root = home.path() + kChromiumRootSubpath;
         const QString database = makeChromiumProfile(
             root, {.encrypted = encryptChromium("browser-token", "keyring-password", "v11", "soundcloud.com")});
         const QByteArray before = fileContents(database);
@@ -300,11 +310,26 @@ TEST_SUITE("auth.browser-cookies")
         CHECK(fileContents(database) == before);
     }
 
+#ifdef NOCTARA_OS_MACOS
+    TEST_CASE("v10 cookies use the Keychain Safe Storage password on macOS")
+    {
+        QTemporaryDir home;
+        const QString database = makeChromiumProfile(
+            home.path() + kChromiumRootSubpath,
+            {.encrypted = encryptChromium("macos-v10-token", "keychain-password", "v10", "soundcloud.com")});
+        FakeKeyring keyring{.answer = std::optional<QByteArray>("keychain-password")};
+        auth::BrowserCookieSource source(home.path(), keyring.provider());
+        auto token = importToken(source, chromiumProfile(database));
+        REQUIRE(token);
+        CHECK(*token == QByteArrayLiteral("macos-v10-token"));
+        CHECK(keyring.calls == 1);
+    }
+#else
     TEST_CASE("v10 cookies use the built-in password even when the keyring holds one")
     {
         QTemporaryDir home;
         const QString database =
-            makeChromiumProfile(home.path() + QStringLiteral("/.config/chromium"),
+            makeChromiumProfile(home.path() + kChromiumRootSubpath,
                                 {.encrypted = encryptChromium("v10-token", "peanuts", "v10", "soundcloud.com")});
         FakeKeyring keyring{.answer = std::optional<QByteArray>("keyring-password")};
         auth::BrowserCookieSource source(home.path(), keyring.provider());
@@ -313,6 +338,7 @@ TEST_SUITE("auth.browser-cookies")
         CHECK(*token == QByteArrayLiteral("v10-token"));
         CHECK(keyring.calls == 0);  // no keyring prompt for a value that does not need it
     }
+#endif
 
     TEST_CASE("strips the domain hash only from version 24 databases")
     {
@@ -437,6 +463,7 @@ TEST_SUITE("auth.browser-cookies")
         CHECK(test::errorOf(importToken(source, chromiumProfile(database))) == ErrorCode::Unsupported);
     }
 
+#ifdef NOCTARA_OS_LINUX
     TEST_CASE("discovers Flatpak, Snap and profile-less Opera layouts")
     {
         QTemporaryDir home;
@@ -463,11 +490,12 @@ TEST_SUITE("auth.browser-cookies")
         CHECK(profiles->at(3).databasePath == QFileInfo(opera).absoluteFilePath());
         CHECK(profiles->at(3).keyringName == u"Chromium");  // Opera and Edge reuse Chromium's entry on Linux
     }
+#endif
 
     TEST_CASE("imports Firefox cookies from profiles.ini")
     {
         QTemporaryDir home;
-        makeFirefoxProfile(home.path() + QStringLiteral("/.mozilla/firefox"), QByteArrayLiteral("firefox-token"));
+        makeFirefoxProfile(home.path() + kFirefoxRootSubpath, QByteArrayLiteral("firefox-token"));
         auth::BrowserCookieSource source(home.path(), {});
         auto profiles = discover(source);
         REQUIRE(profiles);
@@ -481,7 +509,7 @@ TEST_SUITE("auth.browser-cookies")
     TEST_CASE("discovers Firefox profiles whose name contains a comma")
     {
         QTemporaryDir home;
-        const QString root = home.path() + QStringLiteral("/.mozilla/firefox");
+        const QString root = home.path() + kFirefoxRootSubpath;
         makeFirefoxProfile(root, QByteArrayLiteral("comma-token"));
         // Firefox names the directory "<salt>.<profile name>" and writes Path= and Name= unquoted.
         REQUIRE(QDir(root).rename(QStringLiteral("default-profile"), QStringLiteral("abcd.Work, Home")));
@@ -506,7 +534,7 @@ TEST_SUITE("auth.browser-cookies")
         const qint64 past = QDateTime::currentSecsSinceEpoch() - 60;
         for (const qint64 expiry : {past, past * 1000}) {
             QTemporaryDir home;
-            makeFirefoxProfile(home.path() + QStringLiteral("/.mozilla/firefox"), QByteArrayLiteral("expired"),
+            makeFirefoxProfile(home.path() + kFirefoxRootSubpath, QByteArrayLiteral("expired"),
                                QByteArrayLiteral(".soundcloud.com"), expiry);
             auth::BrowserCookieSource source(home.path(), {});
             auto profiles = discover(source);
@@ -518,7 +546,7 @@ TEST_SUITE("auth.browser-cookies")
         for (const qint64 expiry : {future, future * 1000}) {
             CAPTURE(expiry);
             QTemporaryDir home;
-            makeFirefoxProfile(home.path() + QStringLiteral("/.mozilla/firefox"), QByteArrayLiteral("live"),
+            makeFirefoxProfile(home.path() + kFirefoxRootSubpath, QByteArrayLiteral("live"),
                                QByteArrayLiteral(".soundcloud.com"), expiry);
             auth::BrowserCookieSource source(home.path(), {});
             auto profiles = discover(source);
@@ -530,6 +558,7 @@ TEST_SUITE("auth.browser-cookies")
         }
     }
 
+#ifdef NOCTARA_OS_LINUX
     TEST_CASE("imports Firefox from the XDG mozilla profile layout")
     {
         QTemporaryDir home;
@@ -544,6 +573,7 @@ TEST_SUITE("auth.browser-cookies")
         REQUIRE(token);
         CHECK(*token == QByteArrayLiteral("xdg-firefox-token"));
     }
+#endif
 
     TEST_CASE("an unreadable cookie table is reported as corrupt, not as a missing cookie")
     {

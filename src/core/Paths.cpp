@@ -1,18 +1,50 @@
 #include "core/Paths.hpp"
 
+#include <QDir>
 #include <QFileInfo>
 #include <QStandardPaths>
 #include <QStringList>
 
 namespace noctara {
 
+namespace {
+
+QString envOverride(const char* directVar, const char* xdgVar)
+{
+    const QString direct = qEnvironmentVariable(directVar);
+    if (!direct.isEmpty()) {
+        return QDir::cleanPath(direct);
+    }
+#ifndef Q_OS_LINUX
+    // On Linux Qt's QStandardPaths already honours XDG_*_HOME; on macOS/Windows it does not,
+    // so honour them explicitly when set (used by smoke tests and isolated dev runs).
+    const QString xdg = qEnvironmentVariable(xdgVar);
+    if (!xdg.isEmpty()) {
+        return QDir::cleanPath(xdg + QStringLiteral("/noctara"));
+    }
+#else
+    (void)xdgVar;
+#endif
+    return {};
+}
+
+QString resolveDir(const char* directVar, const char* xdgVar, QStandardPaths::StandardLocation fallback)
+{
+    if (const QString overrideDir = envOverride(directVar, xdgVar); !overrideDir.isEmpty()) {
+        return overrideDir;
+    }
+    return QStandardPaths::writableLocation(fallback);
+}
+
+}  // namespace
+
 AppPaths AppPaths::standard()
 {
     AppPaths paths;
-    paths.configDir = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
-    paths.cacheDir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
-    paths.stateDir = QStandardPaths::writableLocation(QStandardPaths::StateLocation);
-    paths.dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    paths.configDir = resolveDir("NOCTARA_CONFIG_DIR", "XDG_CONFIG_HOME", QStandardPaths::AppConfigLocation);
+    paths.cacheDir = resolveDir("NOCTARA_CACHE_DIR", "XDG_CACHE_HOME", QStandardPaths::CacheLocation);
+    paths.stateDir = resolveDir("NOCTARA_STATE_DIR", "XDG_STATE_HOME", QStandardPaths::StateLocation);
+    paths.dataDir = resolveDir("NOCTARA_DATA_DIR", "XDG_DATA_HOME", QStandardPaths::AppDataLocation);
 
     // The system layer is the first non-user entry of the config search path that has a config file.
     // Sessions prepend their own directories (Plasma ~/.config/kdedefaults, Ubuntu /etc/xdg/xdg-ubuntu),

@@ -1393,7 +1393,7 @@ TEST_SUITE("cache.service")
         CHECK(second.status().problem == ErrorCode::CacheLocked);
 
         // A custom location that cannot be used falls back to the standard one.
-        REQUIRE(store.setUserValue(settings::keys::CacheDir, QStringLiteral("/proc/no-such-place")));
+        REQUIRE(store.setUserValue(settings::keys::CacheDir, QStringLiteral("/dev/null/no-such-place")));
         REQUIRE(test::waitUntil([&] { return service.status().fellBack; }));
         CHECK(service.diskAvailable());
     }

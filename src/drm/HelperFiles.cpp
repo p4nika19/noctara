@@ -37,6 +37,11 @@ constexpr char kPackage[] = {
 constexpr char kRelease[] = {
 #embed "../../electron/helper-release.json"
 };
+#ifdef NOCTARA_OS_MACOS
+constexpr unsigned char kMacOsVmpSig[] = {
+#embed "../../electron/vmp/darwin-arm64/Electron Framework.sig"
+};
+#endif
 #pragma clang diagnostic pop
 
 constexpr std::array kFiles{
@@ -82,10 +87,24 @@ const HelperRelease& helperRelease()
 {
     static const HelperRelease release = [] {
         const QJsonObject root = QJsonDocument::fromJson(QByteArray(kRelease, sizeof kRelease)).object();
-        return HelperRelease{.electron = artifactFrom(root.value(u"electron").toObject()),
+#ifdef NOCTARA_OS_MACOS
+        const QJsonObject electron = root.value(u"electron_macos_arm64").toObject();
+#else
+        const QJsonObject electron = root.value(u"electron").toObject();
+#endif
+        return HelperRelease{.electron = artifactFrom(electron),
                              .hlsjs = artifactFrom(root.value(u"hlsjs").toObject())};
     }();
     return release;
+}
+
+QByteArrayView helperMacOsVmpSignature()
+{
+#ifdef NOCTARA_OS_MACOS
+    return QByteArrayView(reinterpret_cast<const char*>(kMacOsVmpSig), sizeof kMacOsVmpSig);
+#else
+    return {};
+#endif
 }
 
 }  // namespace noctara::drm
