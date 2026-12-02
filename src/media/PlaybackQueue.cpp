@@ -120,7 +120,7 @@ std::vector<std::uint64_t> PlaybackQueue::addUpcoming(std::vector<QueueItem> ite
         const auto first = static_cast<std::size_t>(next);
         const std::size_t existing = m_items.size() - first;
         std::vector<std::size_t> order(existing);
-        std::ranges::iota(order, std::size_t{0});
+        std::iota(order.begin(), order.end(), std::size_t{0});
         order.reserve(existing + items.size());
         for (std::size_t added = 0; added < items.size(); ++added) {
             uids.push_back(items[added].uid);
