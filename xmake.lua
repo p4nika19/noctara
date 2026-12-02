@@ -48,6 +48,10 @@ elseif is_plat("macosx") then
     if not get_config("target_minver") then
         set_config("target_minver", "14.0")
     end
+    -- Apple Clang / libc++ gates std::jthread and std::stop_token behind -fexperimental-library.
+    add_cxflags("-fexperimental-library", {force = true})
+    add_mxflags("-fexperimental-library", {force = true})
+    add_ldflags("-fexperimental-library", {force = true})
 end
 
 add_defines("QT_NO_KEYWORDS", "QT_NO_CAST_FROM_ASCII", "QT_NO_CAST_TO_ASCII",
