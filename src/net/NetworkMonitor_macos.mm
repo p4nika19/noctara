@@ -11,6 +11,7 @@ namespace noctara::net {
 struct NetworkMonitor::Impl {
     nw_path_monitor_t monitor = nullptr;
     dispatch_queue_t queue = nullptr;
+    dispatch_semaphore_t cancelled = nullptr;
 };
 
 NetworkMonitor::NetworkMonitor(QObject* parent)
@@ -22,6 +23,8 @@ NetworkMonitor::NetworkMonitor(QObject* parent)
         return;
     }
     m_impl->queue = dispatch_queue_create("app.noctara.network-monitor", DISPATCH_QUEUE_SERIAL);
+    dispatch_semaphore_t cancelled = dispatch_semaphore_create(0);
+    m_impl->cancelled = cancelled;
     QPointer<NetworkMonitor> self(this);
     nw_path_monitor_set_update_handler(m_impl->monitor, ^(nw_path_t path) {
       const nw_path_status_t status = nw_path_get_status(path);
@@ -42,6 +45,9 @@ NetworkMonitor::NetworkMonitor(QObject* parent)
           },
           Qt::QueuedConnection);
     });
+    nw_path_monitor_set_cancel_handler(m_impl->monitor, ^{
+      dispatch_semaphore_signal(cancelled);
+    });
     nw_path_monitor_set_queue(m_impl->monitor, m_impl->queue);
     nw_path_monitor_start(m_impl->monitor);
 }
@@ -50,6 +56,10 @@ NetworkMonitor::~NetworkMonitor()
 {
     if (m_impl && m_impl->monitor != nullptr) {
         nw_path_monitor_cancel(m_impl->monitor);
+        if (m_impl->cancelled != nullptr) {
+            (void)dispatch_semaphore_wait(m_impl->cancelled,
+                                          dispatch_time(DISPATCH_TIME_NOW, static_cast<int64_t>(NSEC_PER_SEC) * 2));
+        }
         m_impl->monitor = nullptr;
     }
 }

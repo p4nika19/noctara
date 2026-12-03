@@ -80,6 +80,7 @@
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QStandardPaths>
+#include <QThreadPool>
 #include <QTimer>
 
 #include <algorithm>
@@ -814,5 +815,6 @@ int main(int argc, char** argv)
     QCoreApplication::processEvents();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     config.flush();
+    QThreadPool::globalInstance()->waitForDone();
     return code;
 }

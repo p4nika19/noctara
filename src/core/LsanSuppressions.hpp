@@ -24,14 +24,4 @@ extern "C" const char* __lsan_default_suppressions()   // NOLINT(bugprone-reserv
 #endif
 }
 #endif
-#if defined(__APPLE__) && __has_feature(address_sanitizer)
-extern "C" __attribute__((used, visibility("default")))
-const char* __asan_default_options();  // NOLINT(bugprone-reserved-identifier)
-extern "C" __attribute__((used, visibility("default"))) const char*
-__asan_default_options()  // NOLINT(bugprone-reserved-identifier)
-{
-    // Apple Clang ASan on macOS 15+ aborts in sigaltstack() during GCD/Cocoa thread teardown.
-    return "use_sigaltstack=0";
-}
-#endif
 #endif
