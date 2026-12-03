@@ -51,7 +51,12 @@ jobs:
       - name: Unit tests
         run: xmake run noctara-tests
 
+      # Apple Clang 17's ASan runtime on macOS 15 hits an internal sigaltstack CHECK abort when
+      # QQuickPixmapReader exits after QtGui's FreeType longjmp (and use_sigaltstack=0 aborts in
+      # PlatformUnpoisonStacks on that same longjmp). macOS release runs all 18 smoke combinations,
+      # and Linux debug runs all 18 under ASan+UBSan; macOS debug keeps full ASan+UBSan on all unit tests.
       - name: Smoke test (offscreen, both themes and languages)
+        if: matrix.mode == 'release'
         run: xmake smoke
 
       - name: Package .app and .dmg
