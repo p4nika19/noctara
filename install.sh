@@ -422,6 +422,7 @@ cat > "$staging/manifest" <<EOF
 $PREFIX/bin/noctara
 $SHARE/applications/noctara.desktop
 $SHARE/icons/hicolor/scalable/apps/noctara.svg
+$SHARE/icons/hicolor/symbolic/apps/noctara-symbolic.svg
 $LIBDIR/uninstall.sh
 $LIBDIR/version
 $LIBDIR/manifest
@@ -430,6 +431,7 @@ printf 'revision=%s\ninstalled=%s\nprefix=%s\n' "$revision" "$(date -u +%Y-%m-%d
 "${INSTALL[@]}" install -Dm755 build/noctara "$PREFIX/bin/noctara"
 "${INSTALL[@]}" install -Dm644 "$staging/noctara.desktop" "$SHARE/applications/noctara.desktop"
 "${INSTALL[@]}" install -Dm644 resources/app/noctara.svg "$SHARE/icons/hicolor/scalable/apps/noctara.svg"
+"${INSTALL[@]}" install -Dm644 resources/app/noctara-symbolic.svg "$SHARE/icons/hicolor/symbolic/apps/noctara-symbolic.svg"
 "${INSTALL[@]}" install -Dm755 uninstall.sh "$LIBDIR/uninstall.sh"
 "${INSTALL[@]}" install -Dm644 "$staging/version" "$LIBDIR/version"
 "${INSTALL[@]}" install -Dm644 "$staging/manifest" "$LIBDIR/manifest"

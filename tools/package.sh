@@ -12,6 +12,7 @@ trap 'rm -rf "$stage"' EXIT
 install -Dm755 "$binary" "$stage/$name/bin/noctara"
 install -Dm644 "$root/resources/app/noctara.desktop" "$stage/$name/share/applications/noctara.desktop"
 install -Dm644 "$root/resources/app/noctara.svg" "$stage/$name/share/icons/hicolor/scalable/apps/noctara.svg"
+install -Dm644 "$root/resources/app/noctara-symbolic.svg" "$stage/$name/share/icons/hicolor/symbolic/apps/noctara-symbolic.svg"
 mkdir -p "$outdir"
 tar -C "$stage" -czf "$outdir/$name.tar.gz" "$name"
 echo "wrote $outdir/$name.tar.gz"

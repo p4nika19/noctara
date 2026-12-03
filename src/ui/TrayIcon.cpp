@@ -104,7 +104,8 @@ void TrayIcon::create()
     m_quit = m_menu->addAction(QString(), qApp, &QCoreApplication::quit);
 
     // The D-Bus tray sends pixmaps at the icon's available sizes, and an SVG alone has none: render them.
-    const QIcon scalable(QStringLiteral(":/app/noctara.svg"));
+    // On macOS, setIsMask(true) turns the transparent monochrome glyph into a native Menu Bar template icon.
+    const QIcon scalable(QStringLiteral(":/app/noctara-tray.svg"));
     QIcon icon;
     for (const int side : {16, 22, 24, 32, 48, 64, 128}) {
         icon.addPixmap(scalable.pixmap(QSize(side, side)));
