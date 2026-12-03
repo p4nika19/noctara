@@ -38,7 +38,7 @@ installation (and copying the files for `--system`). Building takes a few minute
 
 Noctara supports macOS 14+ on Apple Silicon (`arm64`) with Metal rendering, macOS Keychain storage, Control Center / Now Playing media keys, and self-installing protected (Go+) playback.
 
-Download `Noctara-*-macos-arm64.dmg` from Releases (or CI artifacts), drag **Noctara.app** into `/Applications`, and see the note below before launching it the first time.
+Download `Noctara-*-macos-arm64.dmg` from [CI artifacts](https://github.com/p4nika19/noctara/actions) (use latest successful build with green icon), drag **Noctara.app** into `/Applications`, and see the note below before launching it the first time.
 
 <details>
 <summary>First launch on macOS (Gatekeeper / ad-hoc signature note)</summary>
