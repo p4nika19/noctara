@@ -562,6 +562,7 @@ TEST_SUITE("drm.host")
         DrmHost host(options);
         Transcript transcript(host);
         host.setNetwork(planNetwork(directConfig()));
+        host.setBusy(true);
         QSignalSpy ready(&host, &DrmHost::ready);
         QSignalSpy stopped(&host, &DrmHost::stopped);
         CHECK(host.status() == DrmHost::Status::Stopped);
@@ -591,7 +592,6 @@ TEST_SUITE("drm.host")
         net::NetworkConfig config = directConfig();
         config.proxy.mode = net::ProxyMode::Manual;
         config.proxy.manual = *net::ProxyServer::fromUrl(u"http://192.0.2.8:3128");
-        host.setBusy(true);
         host.setNetwork(planNetwork(config));  // new switches: restarted below
         REQUIRE(test::waitUntil([&] { return ready.size() == 2; }, 10000));
         REQUIRE(stopped.size() == 1);
@@ -604,7 +604,6 @@ TEST_SUITE("drm.host")
                    configures.back().value(u"proxy").toObject().value(u"password").toString() == u"pass";
         }));
         CHECK(stopped.size() == 1);
-        host.setBusy(false);
 
         // New startup switches restarted it (reported as unexpected, so a loaded track resumes); being busy, it
         // started again at once.
