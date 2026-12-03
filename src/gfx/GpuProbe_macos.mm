@@ -8,8 +8,10 @@
 
 #include <Foundation/Foundation.h>
 #include <Metal/Metal.h>
+#include <array>
 #include <memory>
 #include <rhi/qrhi.h>
+#include <sys/sysctl.h>
 
 namespace noctara::gfx {
 
@@ -95,22 +97,20 @@ ProbeResult probeRhi(Api api, DevicePreference /*preference*/)
 
 QString graphicsStackFingerprint(const QString& root)
 {
-    @autoreleasepool {
-        QCryptographicHash hash(QCryptographicHash::Sha256);
-        hash.addData(qVersion());
-        hash.addData(QGuiApplication::platformName().toUtf8());
-        hash.addData(QSysInfo::productVersion().toUtf8());
-        hash.addData(QSysInfo::kernelVersion().toUtf8());
-        hash.addData(root.toUtf8());
-        NSArray<id<MTLDevice>>* devices = MTLCopyAllDevices();
-        for (id<MTLDevice> device in devices) {
-            if (device.name != nullptr) {
-                hash.addData(QString::fromNSString(device.name).toUtf8());
-            }
-            hash.addData(QByteArray::number(static_cast<qulonglong>(device.registryID)));
-        }
-        return QString::fromLatin1(hash.result().toHex());
+    // Identifies the macOS graphics stack without loading Metal/IOGPU drivers (see GpuProbe.hpp):
+    // macOS Metal drivers are tied to the OS/kernel version and Mac hardware model.
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    hash.addData(qVersion());
+    hash.addData(QGuiApplication::platformName().toUtf8());
+    hash.addData(QSysInfo::productVersion().toUtf8());
+    hash.addData(QSysInfo::kernelVersion().toUtf8());
+    std::array<char, 128> model{};
+    std::size_t size = model.size();
+    if (::sysctlbyname("hw.model", model.data(), &size, nullptr, 0) == 0 && size > 0) {
+        hash.addData(QByteArrayView(model.data(), static_cast<qsizetype>(size)));
     }
+    hash.addData(root.toUtf8());
+    return QString::fromLatin1(hash.result().toHex());
 }
 
 }  // namespace noctara::gfx
