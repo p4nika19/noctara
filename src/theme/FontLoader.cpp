@@ -50,8 +50,20 @@ QStringList FontLoader::fallbackChain(const QString& primary, const QString& bun
     if (bundled != primary) {
         chain.append(bundled);
     }
+#ifdef NOCTARA_OS_MACOS
+    // Querying QFontDatabase::families() lists installed families without triggering Qt's slow alias scan on missing
+    // names, while picking macOS's native Latin, CJK and Emoji fallbacks.
+    static const QStringList installed = QFontDatabase::families();
+    for (const QString& fallback : {QStringLiteral("Helvetica Neue"), QStringLiteral("PingFang SC"),
+                                    QStringLiteral("Hiragino Sans"), QStringLiteral("Apple Color Emoji")}) {
+        if (installed.contains(fallback)) {
+            chain.append(fallback);
+        }
+    }
+#else
     chain.append({QStringLiteral("Noto Sans"), QStringLiteral("Noto Sans CJK SC"), QStringLiteral("Noto Color Emoji"),
                   QStringLiteral("DejaVu Sans")});
+#endif
     return chain;
 }
 
