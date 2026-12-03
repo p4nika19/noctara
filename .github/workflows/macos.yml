@@ -40,6 +40,8 @@ jobs:
           BREW_PREFIX="$(brew --prefix)"
           echo "LIBRARY_PATH=$BREW_PREFIX/lib" >> "$GITHUB_ENV"
           echo "PKG_CONFIG_PATH=$BREW_PREFIX/opt/curl/lib/pkgconfig:$BREW_PREFIX/opt/openssl@3/lib/pkgconfig:$BREW_PREFIX/opt/sqlite/lib/pkgconfig:$BREW_PREFIX/opt/libarchive/lib/pkgconfig:$BREW_PREFIX/lib/pkgconfig" >> "$GITHUB_ENV"
+          # Work around Apple Clang ASan sigaltstack CHECK failure during GCD/Cocoa thread teardown on macOS 15.
+          echo "ASAN_OPTIONS=use_sigaltstack=0" >> "$GITHUB_ENV"
 
       - name: Configure
         run: |
