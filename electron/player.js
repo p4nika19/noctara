@@ -21,8 +21,22 @@ function startPositionTimer() {
   }
 }
 
+const FATAL_EME_DETAILS = new Set([
+  'keySystemNoAccess',
+  'keySystemNoSession',
+  'keySystemSessionUpdateFailed',
+  'keySystemStatusOutputRestricted',
+  'keySystemStatusInternalError',
+]);
+
+function sanitize(text) {
+  return String(text || '').replace(/\?[^\s"'<>)]*/g, '?<redacted>');
+}
 function emit(message) {
   window.noctara.emit(message);
+}
+function log(level, message) {
+  emit({ type: 'log', level, message: sanitize(message) });
 }
 function state(value) {
   if (current) emit({ type: 'state', id: current, state: value });
@@ -38,7 +52,7 @@ function position() {
   }
 }
 function fail(code, detail) {
-  if (current) emit({ type: 'error', id: current, code, detail: String(detail || '') });
+  if (current) emit({ type: 'error', id: current, code, detail: sanitize(detail) });
 }
 
 // A pause or a new load interrupts a pending play() with an AbortError: that is no failure, and a late
@@ -100,31 +114,62 @@ function load(command) {
     startPosition: command.startMs > 0 ? command.startMs / 1000 : -1,
   });
   hls.on(Hls.Events.ERROR, (_event, data) => {
-    if (!data.fatal) return;
+    const status = data && data.response && data.response.code ? ` (HTTP ${data.response.code})` : '';
+    const errMsg = data && data.error && data.error.message ? `: ${data.error.message}` : '';
+    const detail = `${data && data.details ? data.details : 'unknown'}${status}${errMsg}`;
+    const terminalEme = data && data.type === Hls.ErrorTypes.KEY_SYSTEM_ERROR && FATAL_EME_DETAILS.has(data.details);
+    if (!data.fatal && !terminalEme) {
+      log('warning', `hls non-fatal ${data.type}: ${detail}`);
+      return;
+    }
     const code = data.type === Hls.ErrorTypes.KEY_SYSTEM_ERROR ? 'drm'
       : data.type === Hls.ErrorTypes.NETWORK_ERROR ? 'network' : 'media';
-    fail(code, data.details);
+    log('error', `hls fatal ${data.type}: ${detail}`);
+    fail(code, detail);
     unload();
   });
   hls.loadSource(command.url);
   hls.attachMedia(audio);
   hls.once(Hls.Events.MANIFEST_PARSED, () => {
+    log('info', 'hls manifest parsed');
     applyPendingSeek();
     if (wantPlay) playNow();
     else state('paused');
   });
 }
 
-audio.addEventListener('loadedmetadata', applyPendingSeek);
-audio.addEventListener('playing', () => { startPositionTimer(); state('playing'); });
+audio.addEventListener('loadedmetadata', () => {
+  log('info', `audio loadedmetadata (duration=${Number.isFinite(audio.duration) ? Math.round(audio.duration * 1000) : 0} ms)`);
+  applyPendingSeek();
+});
+audio.addEventListener('canplay', () => {
+  if (current && wantPlay && audio.paused) playNow();
+});
+audio.addEventListener('playing', () => {
+  log('info', `audio playing at ${Math.round(audio.currentTime * 1000)} ms`);
+  startPositionTimer();
+  state('playing');
+});
 audio.addEventListener('pause', () => { stopPositionTimer(); if (!audio.ended) state('paused'); });
 audio.addEventListener('waiting', () => state('buffering'));
+audio.addEventListener('waitingforkey', () => {
+  if (current) log('warning', 'audio waitingforkey: waiting for Widevine decryption key');
+});
+audio.addEventListener('stalled', () => {
+  if (current) log('warning', `audio stalled at ${Math.round(audio.currentTime * 1000)} ms (readyState=${audio.readyState})`);
+});
 audio.addEventListener('ended', () => { stopPositionTimer(); position(); state('ended'); });
 audio.addEventListener('durationchange', position);
 audio.addEventListener('seeked', () => { pendingSeekSec = null; position(); });
 audio.addEventListener('error', () => {
   if (!current) return;
   fail('media', audio.error ? audio.error.message || audio.error.code : 'error');
+});
+window.addEventListener('error', (event) => {
+  log('error', `page error: ${event.message || 'unknown'}`);
+});
+window.addEventListener('unhandledrejection', (event) => {
+  log('error', `page unhandledrejection: ${event.reason || 'unknown'}`);
 });
 
 window.noctara.onCommand((command) => {

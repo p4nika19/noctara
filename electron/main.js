@@ -6,13 +6,14 @@
 // or media cache on disk), a network allowlist (SoundCloud's media and license hosts only), and nothing that could
 // record, extract or store media, keys or licenses. userData holds only Chromium's profile and the Widevine CDM
 // component. See docs/drm-helper.md and docs/ipc.md.
-const { app, BrowserWindow, components, ipcMain, session } = require('electron');
+const { app, BrowserWindow, components, ipcMain, powerSaveBlocker, session } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const readline = require('node:readline');
 const protocol = require('./protocol');
 
 const ALLOWED_HOSTS = [/\.media-streaming\.soundcloud\.cloud$/];  // playback.* (media), license.* (Widevine)
+const IS_MAC = process.platform === 'darwin';
 
 function argument(name) {
   const prefix = `--${name}=`;
@@ -65,9 +66,6 @@ if (userData) {
   app.setPath('userData', userData);
   app.setPath('sessionData', userData);
 }
-if (process.platform === 'darwin' && app.dock) {
-  app.dock.hide();
-}
 // When a manual proxy is configured, bypass it for Chromium's Widevine component updater hosts so the CDM can still
 // download/update on restricted proxies (e.g. SOCKS5 relays that only tunnel HTTPS CONNECT).
 if (argument('proxy-server')) {
@@ -80,7 +78,11 @@ if (argument('proxy-server')) {
 // Audio only: no GPU unless Noctara asks for it, no disk cache, no throttling of the hidden page.
 if (!process.argv.includes('--noctara-gpu')) {
   app.disableHardwareAcceleration();
-  app.commandLine.appendSwitch('in-process-gpu');
+  // --in-process-gpu is only safe under headless Linux (--ozone-platform=headless); on macOS Cocoa/Metal it can
+  // stall GPU/media IPC and leave <audio> stuck at 0:00.
+  if (!IS_MAC) {
+    app.commandLine.appendSwitch('in-process-gpu');
+  }
 }
 // 0 would mean "the default size" to Chromium: 1 byte leaves the default session's disk cache unusable (the
 // player's session is in memory anyway).
@@ -89,15 +91,25 @@ app.commandLine.appendSwitch('media-cache-size', '1');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-background-timer-throttling');
-// Memory: the network and audio services have no sandbox of their own here, so a separate process buys nothing. The
-// renderer and the Widevine CDM stay in their own sandboxed processes.
-app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess');
-app.commandLine.appendSwitch('disable-features',
-  'MediaSessionService,HardwareMediaKeyHandling,Translate,AutofillServerCommunication,SpareRendererForSitePerProcess,'
-  + 'AudioServiceOutOfProcess');
+// Memory: on Linux the network and audio services have no sandbox of their own here, so running them in-process
+// saves two processes. On macOS keep Chromium's out-of-process AudioService (CoreAudio AUHAL) and NetworkService:
+// forcing CoreAudio in-process in a dockless/windowless helper can stall audio output silently at 0:00.
+const disabledFeatures = [
+  'MediaSessionService',
+  'HardwareMediaKeyHandling',
+  'Translate',
+  'AutofillServerCommunication',
+  'SpareRendererForSitePerProcess',
+];
+if (!IS_MAC) {
+  app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess');
+  disabledFeatures.push('AudioServiceOutOfProcess');
+}
+app.commandLine.appendSwitch('disable-features', disabledFeatures.join(','));
 
 let player = null;     // the hidden BrowserWindow
 let pageReady = false;
+let wakeLockId = null; // prevents macOS App Nap from suspending a dockless/hidden audio helper
 const pending = [];    // page commands that arrived before the page could take them
 let proxyCredentials = null;
 const triedProxyAuth = new Set();  // prevents infinite 407 loops on bad proxy credentials
@@ -105,6 +117,24 @@ let drmSession = null;
 let resolveConfigured;
 // Resolves once the first "configure" has been applied.
 const configured = new Promise((resolve) => { resolveConfigured = resolve; });
+
+function setWakeLock(active) {
+  if (!IS_MAC) return;
+  if (active) {
+    if (wakeLockId === null || !powerSaveBlocker.isStarted(wakeLockId)) {
+      wakeLockId = powerSaveBlocker.start('prevent-app-suspension');
+    }
+  } else if (wakeLockId !== null) {
+    if (powerSaveBlocker.isStarted(wakeLockId)) {
+      powerSaveBlocker.stop(wakeLockId);
+    }
+    wakeLockId = null;
+  }
+}
+
+function sanitizeText(text) {
+  return String(text || '').replace(/\?[^\s"'<>)]*/g, '?<redacted>');
+}
 
 function toPage(message) {
   if (pageReady && player && !player.isDestroyed()) {
@@ -163,7 +193,12 @@ async function handle(message) {
       send({ type: 'pong', seq: message.seq });
       break;
     case 'shutdown':
+      setWakeLock(false);
       app.quit();
+      break;
+    case 'stop':
+      setWakeLock(false);
+      toPage(message);
       break;
     default:
       toPage(message);
@@ -198,7 +233,10 @@ app.on('session-created', (created) => {
 });
 
 let quitting = false;
-app.on('before-quit', () => { quitting = true; });
+app.on('before-quit', () => {
+  quitting = true;
+  setWakeLock(false);
+});
 app.on('window-all-closed', () => app.quit());
 // Nothing may open windows, navigate or attach devtools.
 app.on('web-contents-created', (_event, contents) => {
@@ -208,6 +246,11 @@ app.on('web-contents-created', (_event, contents) => {
 });
 
 app.whenReady().then(async () => {
+  // Hide the dock icon after app readiness rather than synchronously before init to avoid macOS WindowServer /
+  // CoreAudio early-lifecycle races.
+  if (IS_MAC && app.dock) {
+    app.dock.hide();
+  }
   // DNS over HTTPS before anything else: Chromium checks its CDM component right after start (the proxy and host
   // mappings are command-line switches already).
   const doh = argument('noctara-doh');
@@ -230,9 +273,13 @@ app.whenReady().then(async () => {
     // Local: the helper's own page (file), Media Source buffers (blob), key data in playlists (data).
     const local = url.protocol === 'file:' || url.protocol === 'blob:' || url.protocol === 'data:';
     const allowed = local || (url.protocol === 'https:' && ALLOWED_HOSTS.some((host) => host.test(url.hostname)));
+    if (!allowed) {
+      log('warning', `blocked request to ${url.protocol}//${url.hostname}`);
+    }
     callback({ cancel: !allowed });
   });
   drmSession.setPermissionRequestHandler((_contents, permission, callback) => callback(permission === 'mediaKeySystem'));
+  drmSession.setPermissionCheckHandler((_contents, permission) => permission === 'mediaKeySystem');
 
   // Commands run strictly in order, so the network configuration is in place before anything loads.
   let queue = Promise.resolve();
@@ -262,6 +309,13 @@ app.whenReady().then(async () => {
   try {
     await components.whenReady();
     widevine = true;
+    if (typeof components.status === 'function') {
+      const status = components.status();
+      const summary = Object.entries(status || {})
+        .map(([id, info]) => `${info && info.name ? info.name : id}:${info && info.status ? info.status : '?'}@${info && info.version ? info.version : '?'}`)
+        .join(', ');
+      if (summary) log('info', `components: ${summary}`);
+    }
   } catch (error) {
     detail = String(error && error.message ? error.message : error);
     if (hasExistingCdm(userData)) {
@@ -273,6 +327,7 @@ app.whenReady().then(async () => {
 
   player = new BrowserWindow({
     show: false,
+    paintWhenInitiallyHidden: true,
     width: 320,
     height: 200,
     webPreferences: {
@@ -287,6 +342,18 @@ app.whenReady().then(async () => {
     },
   });
 
+  // Forward renderer warnings/errors so EME, MSE, CSP or audio failures are never lost silently.
+  player.webContents.on('console-message', (arg1, arg2, arg3) => {
+    const isEventObj = arg1 && typeof arg1 === 'object' && 'level' in arg1;
+    const rawLevel = isEventObj ? arg1.level : arg2;
+    const rawMessage = isEventObj ? arg1.message : arg3;
+    if (rawLevel === 'error' || rawLevel === 3) {
+      log('error', `page: ${sanitizeText(rawMessage)}`);
+    } else if (rawLevel === 'warning' || rawLevel === 2) {
+      log('warning', `page: ${sanitizeText(rawMessage)}`);
+    }
+  });
+
   // The page's renderer died (killed, crashed): this process would keep answering pings for a page that no longer
   // plays. Exiting lets Noctara see a crash, restart the helper and resume the track.
   player.webContents.on('render-process-gone', (_event, details) => {
@@ -295,7 +362,13 @@ app.whenReady().then(async () => {
     app.exit(1);
   });
   ipcMain.on('noctara:event', (event, message) => {
-    if (player && !player.isDestroyed() && event.sender === player.webContents) send(message);
+    if (!player || player.isDestroyed() || event.sender !== player.webContents) return;
+    if (message && message.type === 'state') {
+      setWakeLock(message.state === 'loading' || message.state === 'buffering' || message.state === 'playing');
+    } else if (message && message.type === 'error') {
+      setWakeLock(false);
+    }
+    send(message);
   });
   ipcMain.once('noctara:page-ready', () => {
     pageReady = true;
