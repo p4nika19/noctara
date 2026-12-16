@@ -80,7 +80,7 @@ private:
 
     QString m_senderId;
     std::optional<CastDevice> m_device;
-    std::unique_ptr<QSslSocket> m_socket;
+    QSslSocket* m_socket = nullptr;
     QByteArray m_readBuffer;
     bool m_connecting = false;
     bool m_connected = false;

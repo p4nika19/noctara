@@ -54,6 +54,9 @@ Result<void> win32Failure(std::string_view what, DWORD err)
 Result<void> FileOps::writeAt(int fd, QByteArrayView data, std::int64_t offset)
 {
 #ifdef _WIN32
+    if (fd < 0) {
+        return errnoFailure("pwrite", EBADF);
+    }
     HANDLE handle = reinterpret_cast<HANDLE>(::_get_osfhandle(fd));
     if (handle == INVALID_HANDLE_VALUE) {
         return errnoFailure("pwrite", EBADF);
@@ -144,6 +147,9 @@ Result<QByteArray> readAt(int fd, std::int64_t offset, std::int64_t size)
     QByteArray data(static_cast<qsizetype>(size), Qt::Uninitialized);
     qsizetype done = 0;
 #ifdef _WIN32
+    if (fd < 0) {
+        return std::unexpected(errnoFailure("pread", EBADF).error());
+    }
     HANDLE handle = reinterpret_cast<HANDLE>(::_get_osfhandle(fd));
     if (handle == INVALID_HANDLE_VALUE) {
         return std::unexpected(errnoFailure("pread", EBADF).error());

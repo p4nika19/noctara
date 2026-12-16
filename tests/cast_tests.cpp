@@ -23,16 +23,12 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSignalSpy>
-#include <QSslCertificate>
-#include <QSslKey>
-#include <QSslServer>
-#include <QSslSocket>
 #include <QTcpSocket>
 #include <QTemporaryDir>
 
-#include <openssl/bio.h>
-#include <openssl/evp.h>
-#include <openssl/pem.h>
+#include <array>
+#include <atomic>
+#include <mutex>
 #include <openssl/ssl.h>
 
 using namespace noctara;
@@ -501,48 +497,49 @@ TEST_SUITE("cast.client")
     TEST_CASE("connects over TLS, launches CC1AD845 and A12D4273, plays media, and reports DRM failure")
     {
         test::TestCertificate cert;
-        QFile pem(cert.pemPath());
-        REQUIRE(pem.open(QIODevice::ReadOnly));
-        const QByteArray certPem = pem.readAll();
-        const QSslCertificate sslCert(certPem, QSsl::Pem);
-        REQUIRE_FALSE(sslCert.isNull());
-
-        auto* sslCtx = static_cast<SSL_CTX*>(cert.context());
-        EVP_PKEY* evpKey = SSL_CTX_get0_privatekey(sslCtx);
-        REQUIRE(evpKey != nullptr);
-        BIO* keyBio = BIO_new(BIO_s_mem());
-        REQUIRE(keyBio != nullptr);
-        REQUIRE(PEM_write_bio_PrivateKey(keyBio, evpKey, nullptr, nullptr, 0, nullptr, nullptr) == 1);
-        char* keyData = nullptr;
-        const long keyLen = BIO_get_mem_data(keyBio, &keyData);
-        const QByteArray keyPem(keyData, static_cast<qsizetype>(keyLen));
-        BIO_free(keyBio);
-        const QSslKey sslKey(keyPem, EVP_PKEY_base_id(evpKey) == EVP_PKEY_EC ? QSsl::Ec : QSsl::Rsa, QSsl::Pem);
-        REQUIRE_FALSE(sslKey.isNull());
-
-        QSslServer server;
-        QSslConfiguration srvCfg = QSslConfiguration::defaultConfiguration();
-        srvCfg.setLocalCertificate(sslCert);
-        srvCfg.setPrivateKey(sslKey);
-        srvCfg.setPeerVerifyMode(QSslSocket::VerifyNone);
-        server.setSslConfiguration(srvCfg);
-        REQUIRE(server.listen(QHostAddress::LocalHost, 0));
-
+        std::mutex stateMutex;
         QStringList launchedApps;
         QString lastLicenseUrl;
-        bool failDrmLoad = true;
-        QByteArray srvBuf;
+        const bool failDrmLoad = true;
 
-        QObject::connect(&server, &QTcpServer::pendingConnectionAvailable, &server, [&] {
-            auto* peer = qobject_cast<QSslSocket*>(server.nextPendingConnection());
-            if (peer == nullptr) {
+        // Use OpenSSL directly on test::TcpServer so the mock Cast TLS receiver works identically on Linux,
+        // macOS (SecureTransport) and Windows (Schannel), where QSslServer rejects raw PEM private keys.
+        const test::TcpServer server([&](test::SocketHandle fd) {
+            SSL* ssl = SSL_new(static_cast<SSL_CTX*>(cert.context()));
+            if (ssl == nullptr) {
                 return;
             }
-            const auto drain = [&, peer] {
-                srvBuf.append(peer->readAll());
+            const auto freeSsl = [&] {
+                SSL_shutdown(ssl);
+                SSL_free(ssl);
+            };
+            SSL_set_fd(ssl, static_cast<int>(fd));
+            if (SSL_accept(ssl) != 1) {
+                SSL_free(ssl);
+                return;
+            }
+            const auto writeAll = [ssl](const QByteArray& bytes) {
+                qsizetype sent = 0;
+                while (sent < bytes.size()) {
+                    const int n = SSL_write(ssl, bytes.constData() + sent, static_cast<int>(bytes.size() - sent));
+                    if (n <= 0) {
+                        return false;
+                    }
+                    sent += n;
+                }
+                return true;
+            };
+            QByteArray srvBuf;
+            std::array<char, 4096> chunk{};
+            while (true) {
+                const int got = SSL_read(ssl, chunk.data(), static_cast<int>(chunk.size()));
+                if (got <= 0) {
+                    break;
+                }
+                srvBuf.append(chunk.data(), got);
                 Result<std::vector<CastMessage>> msgs = extractFrames(srvBuf);
                 if (!msgs) {
-                    return;
+                    continue;
                 }
                 for (const CastMessage& msg : *msgs) {
                     const std::optional<QJsonObject> json = parseJsonPayload(msg);
@@ -552,10 +549,13 @@ TEST_SUITE("cast.client")
                     const QString type = json->value(QStringLiteral("type")).toString();
                     const int reqId = json->value(QStringLiteral("requestId")).toInt();
                     if (msg.ns == QLatin1StringView(kNsHeartbeat) && type == u"PING") {
-                        (void)peer->write(frameCastMessage(makePong(msg.destinationId, msg.sourceId)));
+                        (void)writeAll(frameCastMessage(makePong(msg.destinationId, msg.sourceId)));
                     } else if (msg.ns == QLatin1StringView(kNsReceiver) && type == u"LAUNCH") {
                         const QString appId = json->value(QStringLiteral("appId")).toString();
-                        launchedApps.append(appId);
+                        {
+                            const std::scoped_lock lock(stateMutex);
+                            launchedApps.append(appId);
+                        }
                         const QJsonObject status{
                             {QStringLiteral("type"), QStringLiteral("RECEIVER_STATUS")},
                             {QStringLiteral("requestId"), reqId},
@@ -570,7 +570,7 @@ TEST_SUITE("cast.client")
                                               {QStringLiteral("namespaces"),
                                                QJsonArray{QJsonObject{
                                                    {QStringLiteral("name"), QString::fromLatin1(kNsMedia)}}}}}}}}}};
-                        (void)peer->write(
+                        (void)writeAll(
                             frameCastMessage(makeJsonMessage(QString::fromLatin1(kDefaultReceiverId), msg.sourceId,
                                                              QString::fromLatin1(kNsReceiver), status)));
                     } else if (msg.ns == QLatin1StringView(kNsMedia) && type == u"LOAD") {
@@ -580,12 +580,15 @@ TEST_SUITE("cast.client")
                                                     .value(QStringLiteral("exoPlayerConfig"))
                                                     .toObject();
                         if (!exo.isEmpty()) {
-                            lastLicenseUrl = exo.value(QStringLiteral("licenseUrl")).toString();
+                            {
+                                const std::scoped_lock lock(stateMutex);
+                                lastLicenseUrl = exo.value(QStringLiteral("licenseUrl")).toString();
+                            }
                             if (failDrmLoad) {
                                 const QJsonObject failed{{QStringLiteral("type"), QStringLiteral("LOAD_FAILED")},
                                                          {QStringLiteral("requestId"), reqId},
                                                          {QStringLiteral("reason"), QStringLiteral("DRM_ERROR")}};
-                                (void)peer->write(frameCastMessage(makeJsonMessage(
+                                (void)writeAll(frameCastMessage(makeJsonMessage(
                                     msg.destinationId, msg.sourceId, QString::fromLatin1(kNsMedia), failed)));
                                 continue;
                             }
@@ -597,23 +600,21 @@ TEST_SUITE("cast.client")
                              QJsonArray{QJsonObject{{QStringLiteral("mediaSessionId"), 1},
                                                     {QStringLiteral("playerState"), QStringLiteral("PLAYING")},
                                                     {QStringLiteral("currentTime"), 1.0}}}}};
-                        (void)peer->write(frameCastMessage(
+                        (void)writeAll(frameCastMessage(
                             makeJsonMessage(msg.destinationId, msg.sourceId, QString::fromLatin1(kNsMedia), playing)));
                     }
                 }
-            };
-            QObject::connect(peer, &QIODevice::readyRead, peer, drain);
-            if (peer->bytesAvailable() > 0) {
-                drain();
             }
+            freeSsl();
         });
+        REQUIRE(server.port() != 0);
 
         CastClient client;
         CastDevice dev;
         dev.id = QStringLiteral("mock-tv");
         dev.name = QStringLiteral("Mock TV");
         dev.address = QHostAddress::LocalHost;
-        dev.port = server.serverPort();
+        dev.port = server.port();
         client.connectToDevice(dev);
         REQUIRE(test::waitUntil([&] { return client.connected(); }));
 
@@ -625,7 +626,10 @@ TEST_SUITE("cast.client")
         regular.title = QStringLiteral("Track One");
         client.loadMedia(regular, QString::fromLatin1(kDefaultReceiverAppId));
         REQUIRE(test::waitUntil([&] { return client.mediaState() == MediaPlayerState::Playing; }));
-        CHECK(launchedApps.contains(QString::fromLatin1(kDefaultReceiverAppId)));
+        {
+            const std::scoped_lock lock(stateMutex);
+            CHECK(launchedApps.contains(QString::fromLatin1(kDefaultReceiverAppId)));
+        }
         CHECK(client.deviceVolume() == doctest::Approx(0.8));
 
         // 2. DRM track switches to A12D4273 with exoPlayerConfig; simulated LOAD_FAILED reports drm=true.
@@ -638,11 +642,31 @@ TEST_SUITE("cast.client")
         drmLoad.drm = CastDrmConfig{.licenseUrl = QStringLiteral("https://license.test/wv?license_token=tok123")};
         client.loadMedia(drmLoad, QString::fromLatin1(kDrmReceiverAppId));
         REQUIRE(test::waitUntil([&] { return failSpy.count() == 1; }));
-        CHECK(launchedApps.contains(QString::fromLatin1(kDrmReceiverAppId)));
-        CHECK(lastLicenseUrl == u"https://license.test/wv?license_token=tok123");
+        {
+            const std::scoped_lock lock(stateMutex);
+            CHECK(launchedApps.contains(QString::fromLatin1(kDrmReceiverAppId)));
+            CHECK(lastLicenseUrl == u"https://license.test/wv?license_token=tok123");
+        }
         CHECK(failSpy.at(0).at(1).toBool() == true);
 
         client.disconnectFromDevice(false);
+        CHECK_FALSE(client.connected());
+    }
+
+    TEST_CASE("immediate remote close during TLS handshake emits disconnected without crashing")
+    {
+        const test::TcpServer closingServer([](test::SocketHandle) {});
+        REQUIRE(closingServer.port() != 0);
+
+        CastClient client;
+        QSignalSpy disconnectedSpy(&client, &CastClient::disconnected);
+        CastDevice dev;
+        dev.id = QStringLiteral("closing-tv");
+        dev.name = QStringLiteral("Closing TV");
+        dev.address = QHostAddress::LocalHost;
+        dev.port = closingServer.port();
+        client.connectToDevice(dev);
+        REQUIRE(test::waitUntil([&] { return disconnectedSpy.count() >= 1; }));
         CHECK_FALSE(client.connected());
     }
 }

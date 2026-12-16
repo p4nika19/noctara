@@ -67,7 +67,7 @@ jobs:
         run: xmake build -y -a
 
       - name: Unit tests
-        run: xmake run noctara-tests
+        run: QT_FORCE_STDERR_LOGGING=1 xmake run noctara-tests -d
 
       - name: Smoke test (offscreen, both themes and languages)
         if: matrix.mode == 'release'

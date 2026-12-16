@@ -6,6 +6,7 @@
 #include <QApplication>
 
 #include <csignal>
+#include <cstdio>
 #include <cstdlib>
 
 // One Qt application (offscreen platform) for the whole run, so Qt-dependent tests can use
@@ -13,6 +14,8 @@
 // and the scene graph's software backend.
 int main(int argc, char** argv)
 {
+    (void)std::setvbuf(stdout, nullptr, _IONBF, 0);
+    (void)std::setvbuf(stderr, nullptr, _IONBF, 0);
     // Mock servers write to sockets the client may already have closed.
 #ifdef SIGPIPE
     (void)std::signal(SIGPIPE, SIG_IGN);

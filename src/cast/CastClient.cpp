@@ -89,23 +89,22 @@ void CastClient::connectToDevice(const CastDevice& device)
     m_expectingEnd = false;
     m_positionClock.invalidate();
 
-    auto socket = std::make_unique<QSslSocket>(this);
+    auto* socket = new QSslSocket(this);  // NOLINT(cppcoreguidelines-owning-memory): child of CastClient
     QSslConfiguration ssl = QSslConfiguration::defaultConfiguration();
     // Cast devices present self-signed / Google Cast Device CA certificates over LAN IP addresses.
     ssl.setPeerVerifyMode(QSslSocket::VerifyNone);
     ssl.setProtocol(QSsl::TlsV1_2OrLater);
     socket->setSslConfiguration(ssl);
 
-    connect(socket.get(), &QSslSocket::encrypted, this, &CastClient::onEncrypted);
-    connect(socket.get(), &QIODevice::readyRead, this, &CastClient::onReadyRead);
-    connect(socket.get(), &QAbstractSocket::errorOccurred, this, &CastClient::onSocketError);
-    connect(socket.get(), &QAbstractSocket::disconnected, this, &CastClient::onSocketDisconnected);
-    connect(socket.get(), &QSslSocket::sslErrors, socket.get(),
-            [sock = socket.get()](const QList<QSslError>&) { sock->ignoreSslErrors(); });
+    connect(socket, &QSslSocket::encrypted, this, &CastClient::onEncrypted);
+    connect(socket, &QIODevice::readyRead, this, &CastClient::onReadyRead);
+    connect(socket, &QAbstractSocket::errorOccurred, this, &CastClient::onSocketError);
+    connect(socket, &QAbstractSocket::disconnected, this, &CastClient::onSocketDisconnected);
+    connect(socket, &QSslSocket::sslErrors, socket, [socket](const QList<QSslError>&) { socket->ignoreSslErrors(); });
 
     qCInfo(lcCast) << "connecting to Cast device" << device.name << "at" << device.address.toString() << ":"
                    << device.port;
-    m_socket = std::move(socket);
+    m_socket = socket;
     m_connectTimeout.start();
     m_socket->connectToHostEncrypted(device.address.toString(), device.port);
     Q_EMIT connectedChanged();
@@ -477,10 +476,11 @@ void CastClient::cleanupConnection(const QString& reason, bool emitDisconnected)
     m_positionTick.stop();
     m_positionClock.invalidate();
 
-    if (m_socket) {
+    if (m_socket != nullptr) {
         m_socket->disconnect(this);
         m_socket->abort();
-        m_socket.reset();
+        m_socket->deleteLater();  // we may be inside one of its own signals (errorOccurred / disconnected / readyRead)
+        m_socket = nullptr;
     }
     const bool changed = m_connected || m_connecting;
     m_connected = false;
