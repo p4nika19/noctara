@@ -11,6 +11,7 @@
 #include <string>
 // clang-format off
 #include <windows.h>
+#include <objbase.h>
 #include <inspectable.h>
 #include <roapi.h>
 #include <winstring.h>
