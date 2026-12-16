@@ -54,10 +54,9 @@ RelaunchGuard::~RelaunchGuard()
     QStringList args;
     args.reserve(static_cast<qsizetype>(m_arguments.size()));
     for (const std::string& argument : m_arguments) {
-        args.append(QFile::decodeName(QByteArrayView(argument.data(), static_cast<qsizetype>(argument.size()))));
+        args.append(QFile::decodeName(argument.c_str()));
     }
-    if (!QProcess::startDetached(
-            QFile::decodeName(QByteArrayView(m_program->data(), static_cast<qsizetype>(m_program->size()))), args)) {
+    if (!QProcess::startDetached(QFile::decodeName(m_program->c_str()), args)) {
         std::println(stderr, "relaunch failed");
     }
 #else

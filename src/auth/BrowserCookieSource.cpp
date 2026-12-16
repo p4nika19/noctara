@@ -430,9 +430,9 @@ Result<QByteArray> readChromium(const BrowserProfile& profile, const ChromiumPas
                 keyError = password.error();
             } else if (*password) {
 #ifdef Q_OS_WIN
-                if (password->size() == 32) {
+                if ((*password)->size() == 32) {
                     ChromiumGcmKey gcm;
-                    std::memcpy(gcm.bytes.data(), password->constData(), gcm.bytes.size());
+                    std::memcpy(gcm.bytes.data(), (*password)->constData(), gcm.bytes.size());
                     safeStorageGcmKey = gcm;
                 }
 #endif
