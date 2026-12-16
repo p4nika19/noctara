@@ -219,7 +219,8 @@ private:
         }
         const auto ensure = [&](QSocketNotifier*& notifier, QSocketNotifier::Type type, int event) {
             if (notifier == nullptr) {
-                notifier = new QSocketNotifier(fd, type);  // NOLINT(cppcoreguidelines-owning-memory)
+                notifier =
+                    new QSocketNotifier(static_cast<qintptr>(fd), type);  // NOLINT(cppcoreguidelines-owning-memory)
                 QObject::connect(notifier, &QSocketNotifier::activated, notifier,
                                  [this, fd, event] { action(fd, event); });
             }
