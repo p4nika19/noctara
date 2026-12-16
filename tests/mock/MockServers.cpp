@@ -156,8 +156,10 @@ void setRecvTimeout(SocketHandle fd, int seconds) noexcept
 
 void setReuseAddr(SocketHandle fd) noexcept
 {
+    // On Windows SO_REUSEADDR allows two sockets to bind the same address/port simultaneously;
+    // SO_EXCLUSIVEADDRUSE restores POSIX semantics so binding an already-listening port fails.
     const int one = 1;
-    ::setsockopt(toNative(fd), SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&one), sizeof(one));
+    ::setsockopt(toNative(fd), SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&one), sizeof(one));
 }
 #else
 int toNative(SocketHandle fd) noexcept

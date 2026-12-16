@@ -475,8 +475,10 @@ TEST_SUITE("settings.file")
         CHECK(file.load().isEmpty());
         file.flush();
         REQUIRE(QFile::exists(path));
+#ifndef _WIN32
         CHECK(QFileInfo(path).permissions() ==
               (QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ReadUser | QFileDevice::WriteUser));
+#endif
 
         REQUIRE(store.setUserValue(keys::ThemeMode, QStringLiteral("dark")).has_value());
         REQUIRE(test::waitUntil([&] { return readWholeFile(path)->contains("\nmode = \"dark\""); }));
@@ -699,9 +701,10 @@ TEST_SUITE("settings.file")
         const QByteArray previousHome = qgetenv("XDG_CONFIG_HOME");
         const QByteArray previousDirs = qgetenv("XDG_CONFIG_DIRS");
         qputenv("XDG_CONFIG_HOME", QFile::encodeName(dir.filePath(QStringLiteral("home"))));
-        qputenv("XDG_CONFIG_DIRS", QFile::encodeName(kdeDefaults + u':' + etc));
+        const QChar sep = QDir::listSeparator();
+        qputenv("XDG_CONFIG_DIRS", QFile::encodeName(kdeDefaults + sep + etc));
         const QString found = AppPaths::standard().systemConfigFile;
-        qputenv("XDG_CONFIG_DIRS", QFile::encodeName(kdeDefaults + u':' + dir.filePath(QStringLiteral("none"))));
+        qputenv("XDG_CONFIG_DIRS", QFile::encodeName(kdeDefaults + sep + dir.filePath(QStringLiteral("none"))));
         const QString fallback = AppPaths::standard().systemConfigFile;
         const auto restore = [](const char* name, const QByteArray& previous) {
             if (previous.isNull()) {

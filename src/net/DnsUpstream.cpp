@@ -257,6 +257,11 @@ private:
             m_pending = framed + m_query;
             m_write = std::make_unique<QSocketNotifier>(static_cast<qintptr>(m_fd.get()), QSocketNotifier::Write);
             connect(m_write.get(), &QSocketNotifier::activated, this, [this] { onWritable(); });
+#ifdef _WIN32
+            // Winsock reports failed non-blocking connect() on the exception set rather than write.
+            m_except = std::make_unique<QSocketNotifier>(static_cast<qintptr>(m_fd.get()), QSocketNotifier::Exception);
+            connect(m_except.get(), &QSocketNotifier::activated, this, [this] { onWritable(); });
+#endif
         } else if (::send(m_fd.get(), m_query.constData(),
 #ifdef _WIN32
                           static_cast<int>(m_query.size()),
@@ -298,6 +303,11 @@ private:
         m_pending.remove(0, static_cast<qsizetype>(sent));
         if (m_pending.isEmpty()) {
             m_write->setEnabled(false);
+#ifdef _WIN32
+            if (m_except) {
+                m_except->setEnabled(false);
+            }
+#endif
         }
     }
 
@@ -360,7 +370,13 @@ private:
         // Only disable: this may run inside a notifier's own signal, and `done` may release the upstream
         // that parents this exchange. Everything is torn down later through deleteLater.
         m_timer.stop();
-        for (QSocketNotifier* notifier : {m_read.get(), m_write.get()}) {
+        for (QSocketNotifier* notifier : {
+                 m_read.get(),
+                 m_write.get(),
+#ifdef _WIN32
+                 m_except.get(),
+#endif
+             }) {
             if (notifier != nullptr) {
                 notifier->setEnabled(false);
             }
@@ -377,6 +393,9 @@ private:
     UniqueSocket m_fd;
     std::unique_ptr<QSocketNotifier> m_read;
     std::unique_ptr<QSocketNotifier> m_write;
+#ifdef _WIN32
+    std::unique_ptr<QSocketNotifier> m_except;
+#endif
     QTimer m_timer;
     QByteArray m_pending;
     QByteArray m_received;

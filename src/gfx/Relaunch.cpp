@@ -2,6 +2,7 @@
 
 #include <QFile>
 #include <QProcess>
+#include <QProcessEnvironment>
 
 #include <cerrno>
 #include <cstdio>
@@ -32,7 +33,11 @@ void RelaunchGuard::request(const QString& program, const QStringList& arguments
 
 RelaunchGuard::RelaunchGuard()
 {
-#ifndef _WIN32
+#ifdef _WIN32
+    for (const QString& entry : QProcessEnvironment::systemEnvironment().toStringList()) {
+        m_environment.push_back(entry.toUtf8().toStdString());
+    }
+#else
 #ifdef __APPLE__
     char* const* env = *_NSGetEnviron();
 #else

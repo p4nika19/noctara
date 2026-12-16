@@ -152,6 +152,9 @@ public:
         for (auto& [fd, watch] : m_watches) {
             delete watch.read;   // NOLINT(cppcoreguidelines-owning-memory): owned by the watch map
             delete watch.write;  // NOLINT(cppcoreguidelines-owning-memory)
+#ifdef _WIN32
+            delete watch.except;  // NOLINT(cppcoreguidelines-owning-memory)
+#endif
         }
     }
 
@@ -183,6 +186,9 @@ private:
     struct Watch {
         QSocketNotifier* read = nullptr;
         QSocketNotifier* write = nullptr;
+#ifdef _WIN32
+        QSocketNotifier* except = nullptr;
+#endif
     };
 
     static int onSocket(CURL* /*easy*/, curl_socket_t fd, int what, void* user, void* /*socketData*/)
@@ -208,7 +214,13 @@ private:
         Watch& watch = m_watches[fd];
         if (what == CURL_POLL_REMOVE) {
             // May run inside this socket's own notifier signal: disable now, delete later.
-            for (QSocketNotifier* notifier : {watch.read, watch.write}) {
+            for (QSocketNotifier* notifier : {
+                     watch.read,
+                     watch.write,
+#ifdef _WIN32
+                     watch.except,
+#endif
+                 }) {
                 if (notifier != nullptr) {
                     notifier->setEnabled(false);
                     notifier->deleteLater();
@@ -234,6 +246,12 @@ private:
         if (wantWrite || watch.write != nullptr) {
             ensure(watch.write, QSocketNotifier::Write, CURL_CSELECT_OUT)->setEnabled(wantWrite);
         }
+#ifdef _WIN32
+        // Winsock reports failed non-blocking connect() on the exception set rather than write.
+        if (wantWrite || watch.except != nullptr) {
+            ensure(watch.except, QSocketNotifier::Exception, CURL_CSELECT_ERR)->setEnabled(wantWrite);
+        }
+#endif
     }
 
     void action(curl_socket_t fd, int events)

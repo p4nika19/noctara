@@ -125,11 +125,11 @@ public:
     [[nodiscard]] std::uint16_t port() const noexcept { return m_port; }
     [[nodiscard]] bool received() const
     {
-        char byte = 0;
+        std::array<char, 512> peek{};
 #ifdef _WIN32
-        return ::recv(m_fd, &byte, 1, MSG_PEEK) >= 0;
+        return ::recv(m_fd, peek.data(), static_cast<int>(peek.size()), MSG_PEEK) >= 0;
 #else
-        return ::recv(m_fd, &byte, 1, MSG_DONTWAIT | MSG_PEEK) >= 0;
+        return ::recv(m_fd, peek.data(), peek.size(), MSG_DONTWAIT | MSG_PEEK) >= 0;
 #endif
     }
 

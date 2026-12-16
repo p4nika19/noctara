@@ -89,14 +89,18 @@ TEST_SUITE("auth.encrypted-secret-store")
         QFile encrypted(onlySecretFile(path));
         REQUIRE(encrypted.open(QIODevice::ReadOnly));
         CHECK_FALSE(encrypted.readAll().contains(secret));
+#ifndef _WIN32
         const auto permissions = encrypted.permissions();
         CHECK((permissions & (QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup |
                               QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther)) ==
               QFileDevice::Permissions{});
+#endif
         QFile key(path + QStringLiteral("/master.key"));
         REQUIRE(key.open(QIODevice::ReadOnly));
         CHECK(key.readAll().size() == 32);
+#ifndef _WIN32
         CHECK_FALSE(QFileInfo(path).permissions().testFlag(QFileDevice::ReadOther));
+#endif
     }
 
     TEST_CASE("rejects tampering, a secret moved to another key and a wrong master key")
@@ -150,7 +154,9 @@ TEST_SUITE("auth.encrypted-secret-store")
         REQUIRE(stored);
         CHECK(*stored == QByteArray(32, 'a'));
         CHECK(QDir(directory.path()).entryList(QDir::Files | QDir::Hidden).size() == 1);  // no temp file left
+#ifndef _WIN32
         CHECK_FALSE(QFileInfo(path).permissions().testFlag(QFileDevice::ReadOther));
+#endif
 
         auth::EncryptedFileSecretStore store(directory.path());
         writeSecret(store, QStringLiteral("key"), QByteArrayLiteral("secret"));
