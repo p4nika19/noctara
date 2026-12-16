@@ -85,7 +85,7 @@ long sockRecv(SocketHandle fd, char* buf, std::size_t size) noexcept
 
 long sockSend(SocketHandle fd, const char* data, std::size_t size) noexcept
 {
-    return static_cast<long>(::send(toNative(fd), data, static_cast<int>(size), 0));
+    return static_cast<long>(::send(toNative(fd), data, static_cast<int>(size), kSendNoSignal));
 }
 
 SocketHandle openSocket(int family, int type)
