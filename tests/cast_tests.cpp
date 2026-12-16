@@ -462,6 +462,38 @@ TEST_SUITE("cast.media_server")
         REQUIRE(sep > 0);
         CHECK(resp.mid(sep + 4).size() == 1024);
     }
+
+    TEST_CASE("cancelling active streams rapidly does not self-join worker threads")
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("large.mp3"));
+        const QByteArray body(4 * 1024 * 1024, 'Z');
+        {
+            QFile f(path);
+            REQUIRE(f.open(QIODevice::WriteOnly));
+            REQUIRE(f.write(body) == body.size());
+        }
+
+        CastMediaServer server;
+        Result<std::uint16_t> port = server.start(0);
+        REQUIRE(port.has_value());
+
+        for (int i = 0; i < 8; ++i) {
+            Result<PublishedMedia> pub = server.publishLocalFile(path, QHostAddress::LocalHost);
+            REQUIRE(pub.has_value());
+            QTcpSocket client;
+            client.connectToHost(QHostAddress::LocalHost, *port);
+            REQUIRE(test::waitUntil([&] { return client.state() == QAbstractSocket::ConnectedState; }));
+            (void)client.write("GET " + pub->url.path().toUtf8() +
+                               " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+            (void)client.flush();
+            REQUIRE(test::waitUntil([&] { return client.bytesAvailable() > 0; }));
+            // Interrupt mid-stream (the exact race that previously dropped ActiveStream's last shared_ptr on the
+            // worker thread and threw std::system_error EDEADLK).
+            server.clearMedia();
+            client.abort();
+        }
+    }
 }
 
 TEST_SUITE("cast.client")

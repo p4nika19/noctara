@@ -18,6 +18,7 @@
 #include <cstring>
 #include <limits>
 #include <thread>
+#include <utility>
 
 namespace noctara::cast {
 
@@ -195,6 +196,19 @@ template <class StreamState> void finishSocket(const std::shared_ptr<StreamState
         },
         Qt::QueuedConnection);
 }
+
+template <class StreamState> struct FinishGuard {
+    std::shared_ptr<StreamState> state;
+    explicit FinishGuard(std::shared_ptr<StreamState> s)
+        : state(std::move(s))
+    {
+    }
+    FinishGuard(const FinishGuard&) = delete;
+    FinishGuard& operator=(const FinishGuard&) = delete;
+    FinishGuard(FinishGuard&&) = delete;
+    FinishGuard& operator=(FinishGuard&&) = delete;
+    ~FinishGuard() { state->finished.store(true, std::memory_order_release); }
+};
 
 QByteArray floatSamplesToPcm16(const std::vector<float>& samples)
 {
@@ -572,19 +586,21 @@ void CastMediaServer::serveLocalFile(QTcpSocket* socket, const QString& path, co
     }
 
     file.close();
-    auto stream = std::make_shared<ActiveStream>();
-    stream->socket = socket;
-    connect(socket, &QAbstractSocket::disconnected, this, [stream] {
-        stream->alive.store(false, std::memory_order_release);
-        stream->stop.request_stop();
+    const auto state = std::make_shared<StreamState>();
+    state->socket = socket;
+    connect(socket, &QAbstractSocket::disconnected, this, [state] {
+        state->alive.store(false, std::memory_order_release);
+        state->stop.request_stop();
     });
-    connect(socket, &QIODevice::bytesWritten, this, [stream, socket](qint64) {
-        stream->pendingBytes.store(socket->bytesToWrite(), std::memory_order_release);
-    });
-    stream->worker = std::jthread([path, start, length, stream, stop = stream->stop.get_token()] {
+    connect(socket, &QIODevice::bytesWritten, this,
+            [state, socket](qint64) { state->pendingBytes.store(socket->bytesToWrite(), std::memory_order_release); });
+    ActiveStream active;
+    active.state = state;
+    active.worker = std::jthread([path, start, length, state, stop = state->stop.get_token()] {
+        const FinishGuard guard{state};
         QFile f(path);
         if (!f.open(QIODevice::ReadOnly) || !f.seek(start)) {
-            finishSocket(stream);
+            finishSocket(state);
             return;
         }
         std::int64_t remaining = length;
@@ -594,37 +610,39 @@ void CastMediaServer::serveLocalFile(QTcpSocket* socket, const QString& path, co
             if (chunk.isEmpty()) {
                 break;
             }
-            if (!writeToSocket(stream, chunk, stop)) {
+            if (!writeToSocket(state, chunk, stop)) {
                 return;
             }
             remaining -= chunk.size();
         }
-        finishSocket(stream);
+        finishSocket(state);
     });
-    m_streams.push_back(std::move(stream));
+    m_streams.push_back(std::move(active));
 }
 
 void CastMediaServer::serveProgressiveReader(QTcpSocket* socket, cache::AudioReaderPtr reader,
                                              const QString& contentType, bool headOnly, const QString& rangeHeader)
 {
-    auto stream = std::make_shared<ActiveStream>();
-    stream->socket = socket;
-    connect(socket, &QAbstractSocket::disconnected, this, [stream] {
-        stream->alive.store(false, std::memory_order_release);
-        stream->stop.request_stop();
+    const auto state = std::make_shared<StreamState>();
+    state->socket = socket;
+    connect(socket, &QAbstractSocket::disconnected, this, [state] {
+        state->alive.store(false, std::memory_order_release);
+        state->stop.request_stop();
     });
-    connect(socket, &QIODevice::bytesWritten, this, [stream, socket](qint64) {
-        stream->pendingBytes.store(socket->bytesToWrite(), std::memory_order_release);
-    });
-    stream->worker = std::jthread([reader = std::move(reader), contentType, headOnly, rangeHeader, stream,
-                                   stop = stream->stop.get_token()] {
+    connect(socket, &QIODevice::bytesWritten, this,
+            [state, socket](qint64) { state->pendingBytes.store(socket->bytesToWrite(), std::memory_order_release); });
+    ActiveStream active;
+    active.state = state;
+    active.worker = std::jthread([reader = std::move(reader), contentType, headOnly, rangeHeader, state,
+                                  stop = state->stop.get_token()] {
+        const FinishGuard guard{state};
         // Ensure piece 0 is fetched so contentLength() becomes known for exact Range/Content-Length headers.
         if (reader->contentLength() < 0) {
             if (const Result<QByteArray> first = reader->read(0, stop, media::StreamSource::kPieceTimeout); !first) {
                 const QByteArray resp = QByteArrayLiteral(
                     "HTTP/1.1 502 Bad Gateway\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n");
-                (void)writeToSocket(stream, resp, stop);
-                finishSocket(stream);
+                (void)writeToSocket(state, resp, stop);
+                finishSocket(state);
                 return;
             }
         }
@@ -636,8 +654,8 @@ void CastMediaServer::serveProgressiveReader(QTcpSocket* socket, cache::AudioRea
                 QByteArrayLiteral("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */") +
                 QByteArray::number(static_cast<qlonglong>(totalSize)) +
                 QByteArrayLiteral("\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n");
-            (void)writeToSocket(stream, resp, stop);
-            finishSocket(stream);
+            (void)writeToSocket(state, resp, stop);
+            finishSocket(state);
             return;
         }
 
@@ -664,11 +682,11 @@ void CastMediaServer::serveProgressiveReader(QTcpSocket* socket, cache::AudioRea
         header += QByteArrayLiteral("Cache-Control: no-store\r\n"
                                     "Access-Control-Allow-Origin: *\r\n"
                                     "Connection: close\r\n\r\n");
-        if (!writeToSocket(stream, header, stop)) {
+        if (!writeToSocket(state, header, stop)) {
             return;
         }
         if (headOnly) {
-            finishSocket(stream);
+            finishSocket(state);
             return;
         }
 
@@ -689,17 +707,17 @@ void CastMediaServer::serveProgressiveReader(QTcpSocket* socket, cache::AudioRea
                 break;
             }
             const QByteArray payload = knownSize ? *bytes : makeChunkedFrame(*bytes);
-            if (!writeToSocket(stream, payload, stop)) {
+            if (!writeToSocket(state, payload, stop)) {
                 return;
             }
             pos += bytes->size();
         }
         if (!knownSize && !stop.stop_requested()) {
-            (void)writeToSocket(stream, makeChunkedFrame({}), stop);
+            (void)writeToSocket(state, makeChunkedFrame({}), stop);
         }
-        finishSocket(stream);
+        finishSocket(state);
     });
-    m_streams.push_back(std::move(stream));
+    m_streams.push_back(std::move(active));
 }
 
 void CastMediaServer::serveWavTranscode(QTcpSocket* socket, const MediaEntry& entry, bool headOnly,
@@ -717,17 +735,19 @@ void CastMediaServer::serveWavTranscode(QTcpSocket* socket, const MediaEntry& en
         return;
     }
 
-    auto stream = std::make_shared<ActiveStream>();
-    stream->socket = socket;
-    connect(socket, &QAbstractSocket::disconnected, this, [stream] {
-        stream->alive.store(false, std::memory_order_release);
-        stream->stop.request_stop();
+    const auto state = std::make_shared<StreamState>();
+    state->socket = socket;
+    connect(socket, &QAbstractSocket::disconnected, this, [state] {
+        state->alive.store(false, std::memory_order_release);
+        state->stop.request_stop();
     });
-    connect(socket, &QIODevice::bytesWritten, this, [stream, socket](qint64) {
-        stream->pendingBytes.store(socket->bytesToWrite(), std::memory_order_release);
-    });
-    stream->worker = std::jthread(
-        [localPath = entry.localPath, reader = entry.reader, startMs, stream, stop = stream->stop.get_token()] {
+    connect(socket, &QIODevice::bytesWritten, this,
+            [state, socket](qint64) { state->pendingBytes.store(socket->bytesToWrite(), std::memory_order_release); });
+    ActiveStream active;
+    active.state = state;
+    active.worker = std::jthread(
+        [localPath = entry.localPath, reader = entry.reader, startMs, state, stop = state->stop.get_token()] {
+            const FinishGuard guard{state};
             media::installFfmpegLogging();
             const media::AudioFormat fmt{.sampleRate = kWavSampleRate, .channels = kWavChannels};
 
@@ -767,7 +787,7 @@ void CastMediaServer::serveWavTranscode(QTcpSocket* socket, const MediaEntry& en
             if (!decoder) {
                 qCWarning(lcCast) << "Cast WAV transcode open failed:"
                                   << QString::fromStdString(decoder.error().describe());
-                finishSocket(stream);
+                finishSocket(state);
                 return;
             }
             if (!localPath.isEmpty() && startMs > 0) {
@@ -779,7 +799,7 @@ void CastMediaServer::serveWavTranscode(QTcpSocket* socket, const MediaEntry& en
             }
 
             const QByteArray wavHeader = buildWavHeader(fmt.sampleRate, fmt.channels);
-            if (!writeToSocket(stream, makeChunkedFrame(wavHeader), stop)) {
+            if (!writeToSocket(state, makeChunkedFrame(wavHeader), stop)) {
                 return;
             }
 
@@ -795,7 +815,7 @@ void CastMediaServer::serveWavTranscode(QTcpSocket* socket, const MediaEntry& en
                 }
                 if (!samples.empty()) {
                     const QByteArray pcm = floatSamplesToPcm16(samples);
-                    if (!writeToSocket(stream, makeChunkedFrame(pcm), stop)) {
+                    if (!writeToSocket(state, makeChunkedFrame(pcm), stop)) {
                         return;
                     }
                 }
@@ -804,11 +824,11 @@ void CastMediaServer::serveWavTranscode(QTcpSocket* socket, const MediaEntry& en
                 }
             }
             if (!stop.stop_requested()) {
-                (void)writeToSocket(stream, makeChunkedFrame({}), stop);
+                (void)writeToSocket(state, makeChunkedFrame({}), stop);
             }
-            finishSocket(stream);
+            finishSocket(state);
         });
-    m_streams.push_back(std::move(stream));
+    m_streams.push_back(std::move(active));
 }
 
 void CastMediaServer::sendSimpleResponse(QTcpSocket* socket, int status, const QByteArray& reason,
@@ -823,29 +843,23 @@ void CastMediaServer::sendSimpleResponse(QTcpSocket* socket, int status, const Q
 
 void CastMediaServer::reapFinishedStreams()
 {
-    std::erase_if(m_streams, [](const std::shared_ptr<ActiveStream>& s) {
-        if (!s || s->socket.isNull()) {
-            if (s) {
-                s->stop.request_stop();
-            }
-            return true;
-        }
-        return false;
-    });
+    std::erase_if(m_streams,
+                  [](const ActiveStream& s) { return !s.state || s.state->finished.load(std::memory_order_acquire); });
 }
 
 void CastMediaServer::stopAllStreams()
 {
-    for (const std::shared_ptr<ActiveStream>& s : m_streams) {
-        if (s) {
-            s->alive.store(false, std::memory_order_release);
-            s->stop.request_stop();
-            if (s->socket) {
-                s->socket->disconnectFromHost();
+    const std::vector<ActiveStream> doomed = std::exchange(m_streams, {});
+    for (const ActiveStream& s : doomed) {
+        if (s.state) {
+            s.state->alive.store(false, std::memory_order_release);
+            s.state->stop.request_stop();
+            if (s.state->socket) {
+                s.state->socket->disconnectFromHost();
             }
         }
     }
-    m_streams.clear();
+    // `doomed` destroys and joins every worker jthread on the server's owning thread (never self-joining).
 }
 
 QUrl CastMediaServer::makeUrl(const QHostAddress& peer, const QString& path, const QString& query) const

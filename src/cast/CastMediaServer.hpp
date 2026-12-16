@@ -87,12 +87,17 @@ private:
         QString contentType;
     };
 
-    struct ActiveStream {
+    struct StreamState {
         std::stop_source stop;
         std::atomic<bool> alive{true};
+        std::atomic<bool> finished{false};
         std::atomic<qint64> pendingBytes{0};
-        std::jthread worker;
         QPointer<QTcpSocket> socket;
+    };
+
+    struct ActiveStream {
+        std::shared_ptr<StreamState> state;
+        std::jthread worker;
     };
 
     void onNewConnection();
@@ -112,7 +117,7 @@ private:
     std::uint16_t m_requestedPort = 0;
     std::optional<MediaEntry> m_media;
     std::optional<CoverEntry> m_cover;
-    std::vector<std::shared_ptr<ActiveStream>> m_streams;
+    std::vector<ActiveStream> m_streams;
 };
 
 }  // namespace noctara::cast
