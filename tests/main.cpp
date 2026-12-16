@@ -14,9 +14,15 @@
 int main(int argc, char** argv)
 {
     // Mock servers write to sockets the client may already have closed.
+#ifdef SIGPIPE
     (void)std::signal(SIGPIPE, SIG_IGN);
-    ::setenv("QT_QPA_PLATFORM", "offscreen", 0);
-    ::setenv("QT_QUICK_BACKEND", "software", 0);
+#endif
+    if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM")) {
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+    }
+    if (!qEnvironmentVariableIsSet("QT_QUICK_BACKEND")) {
+        qputenv("QT_QUICK_BACKEND", "software");
+    }
     QApplication app(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("noctara-tests"));
 
