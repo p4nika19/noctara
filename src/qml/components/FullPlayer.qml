@@ -88,6 +88,20 @@ FocusScope {
         spacing: Theme.space.sm
         opacity: root.shown
         IconButton {
+            id: fullCastButton
+            visible: Cast.enabled
+            iconName: "cast"
+            checked: Cast.connected || fullCastPopup.visible
+            text: Cast.connected ? qsTr("Casting to %1").arg(Cast.deviceName) : qsTr("Cast to device")
+            onClicked: {
+                if (fullCastPopup.visible) {
+                    fullCastPopup.close()
+                } else {
+                    fullCastPopup.openNear(fullCastButton, true)
+                }
+            }
+        }
+        IconButton {
             visible: !root.wide || !Layout.fullPlayerQueue
             iconName: "list-music"
             checked: Window.window && Window.window.queuePanel
@@ -105,6 +119,9 @@ FocusScope {
             text: qsTr("Close the player")
             onClicked: root.closeRequested()
         }
+    }
+    CastPopup {
+        id: fullCastPopup
     }
     Text {
         anchors.left: parent.left

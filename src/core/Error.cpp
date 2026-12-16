@@ -63,6 +63,9 @@ std::string_view errorCodeName(ErrorCode code) noexcept
     case ErrorCode::ProtectedPlayerFailed: return "ProtectedPlayerFailed";
     case ErrorCode::ProtectedNetworkUnsupported: return "ProtectedNetworkUnsupported";
     case ErrorCode::LicenseDenied: return "LicenseDenied";
+    case ErrorCode::CastConnectionFailed: return "CastConnectionFailed";
+    case ErrorCode::CastPlaybackFailed: return "CastPlaybackFailed";
+    case ErrorCode::CastDrmSkipped: return "CastDrmSkipped";
     }
     return "Unknown";
 }

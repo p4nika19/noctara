@@ -7,6 +7,7 @@ function find_tool(name)
     local dirs = {}
     local qt = config.get("qt")
     if qt and #qt > 0 then
+        table.insert(dirs, path.join(qt, "lib/qt6/bin"))
         table.insert(dirs, path.join(qt, "bin"))
         table.insert(dirs, path.join(qt, "libexec"))
     end

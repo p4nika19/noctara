@@ -18,12 +18,13 @@ GlassPanel {
 
     readonly property real inset: Math.max(Theme.space.md, cornerInset)
     readonly property bool roomy: width > 900 * Theme.scale
+    readonly property real sectionGap: roomy ? Theme.space.lg : Theme.space.sm
     // When the bar is too narrow for the inline volume slider, hovering the mute button reveals a vertical slider.
     readonly property bool compactVolume: !roomy && Layout.playerVolume
     readonly property bool volumeInteractive: muteButton.hovered || volumePopupHover.hovered
                                               || volumePopupSlider.hovered || volumePopupSlider.pressed
     // Between the transport and the volume controls; the times give up their room before the scrubber gets too short.
-    readonly property real scrubRoom: volume.x - transport.x - transport.width - Theme.space.lg * 2
+    readonly property real scrubRoom: volume.x - transport.x - transport.width - sectionGap * 2
     readonly property bool showTimes: scrubRoom - elapsed.implicitWidth - total.implicitWidth - Theme.space.md * 2
                                       >= 96 * Theme.scale
     readonly property bool fullPlayerOpen: bar.Window.window && bar.Window.window.fullPlayer === true
@@ -65,10 +66,22 @@ GlassPanel {
     onCompactVolumeChanged: syncVolumePopup()
     onVisibleChanged: syncVolumePopup()
     onVolumeInteractiveChanged: syncVolumePopup()
-    onWidthChanged: if (volumePopup.visible) positionVolumePopup()
-    onHeightChanged: if (volumePopup.visible) positionVolumePopup()
-    onXChanged: if (volumePopup.visible) positionVolumePopup()
-    onYChanged: if (volumePopup.visible) positionVolumePopup()
+    onWidthChanged: {
+        if (volumePopup.visible) positionVolumePopup()
+        if (castPopup.visible) castPopup.reposition()
+    }
+    onHeightChanged: {
+        if (volumePopup.visible) positionVolumePopup()
+        if (castPopup.visible) castPopup.reposition()
+    }
+    onXChanged: {
+        if (volumePopup.visible) positionVolumePopup()
+        if (castPopup.visible) castPopup.reposition()
+    }
+    onYChanged: {
+        if (volumePopup.visible) positionVolumePopup()
+        if (castPopup.visible) castPopup.reposition()
+    }
 
     level: 1
     liquid: true
@@ -105,9 +118,9 @@ GlassPanel {
     Column {
         id: info
         anchors.left: cover.right
-        anchors.leftMargin: Theme.space.md
+        anchors.leftMargin: bar.roomy ? Theme.space.md : Theme.space.sm
         anchors.verticalCenter: parent.verticalCenter
-        width: Math.max(120 * Theme.scale, Math.min(260 * Theme.scale, bar.width * 0.2))
+        width: Math.max((bar.roomy ? 120 : 100) * Theme.scale, Math.min(260 * Theme.scale, bar.width * 0.2))
         spacing: Theme.space.xxs
 
         Text {
@@ -159,7 +172,7 @@ GlassPanel {
     Row {
         id: transport
         anchors.left: info.right
-        anchors.leftMargin: Theme.space.lg
+        anchors.leftMargin: bar.sectionGap
         anchors.verticalCenter: parent.verticalCenter
         spacing: Theme.space.xs
 
@@ -234,7 +247,7 @@ GlassPanel {
     Text {
         id: elapsed
         anchors.left: transport.right
-        anchors.leftMargin: Theme.space.lg
+        anchors.leftMargin: bar.sectionGap
         anchors.verticalCenter: parent.verticalCenter
         visible: bar.showTimes
         width: bar.showTimes ? implicitWidth : 0
@@ -266,7 +279,7 @@ GlassPanel {
     Text {
         id: total
         anchors.right: volume.left
-        anchors.rightMargin: Theme.space.lg
+        anchors.rightMargin: bar.sectionGap
         anchors.verticalCenter: parent.verticalCenter
         visible: bar.showTimes
         width: bar.showTimes ? implicitWidth : 0
@@ -277,7 +290,7 @@ GlassPanel {
 
     Row {
         id: volume
-        anchors.right: queueButton.left
+        anchors.right: castButton.visible ? castButton.left : queueButton.left
         anchors.rightMargin: Theme.space.sm
         anchors.verticalCenter: parent.verticalCenter
         spacing: Theme.space.xs
@@ -388,6 +401,31 @@ GlassPanel {
         exit: Transition {
             NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Math.round(Theme.motion.fast / 2) }
         }
+    }
+    IconButton {
+        id: castButton
+        objectName: "castButton"
+        anchors.right: queueButton.visible ? queueButton.left : parent.right
+        anchors.rightMargin: queueButton.visible ? Theme.space.xs : bar.inset
+        anchors.verticalCenter: parent.verticalCenter
+        visible: Cast.enabled
+        width: visible ? Theme.space.controlHeightSmall : 0
+        height: Theme.space.controlHeightSmall
+        iconSize: Theme.space.iconSizeSmall
+        iconName: "cast"
+        checked: Cast.connected || castPopup.visible
+        text: Cast.connected ? qsTr("Casting to %1").arg(Cast.deviceName) : qsTr("Cast to device")
+        onClicked: {
+            if (castPopup.visible) {
+                castPopup.close()
+            } else {
+                castPopup.openNear(castButton, Layout.playerPosition === "top")
+            }
+        }
+    }
+    CastPopup {
+        id: castPopup
+        objectName: "castPopup"
     }
     IconButton {
         id: queueButton

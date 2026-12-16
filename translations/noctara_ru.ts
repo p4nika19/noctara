@@ -93,13 +93,13 @@
         <translation>Вы вошли</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>@%1</source>
         <extracomment>Shown under the account name; %1 is the SoundCloud username</extracomment>
         <translation>@%1</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+22"/>
         <location line="+97"/>
         <source>Your session is saved, but the desktop keyring is locked. Unlock it to sign in.</source>
         <translation>Сессия сохранена, но связка ключей рабочего стола заблокирована. Разблокируйте её, чтобы войти.</translation>
@@ -305,6 +305,156 @@
     </message>
 </context>
 <context>
+    <name>Cast</name>
+    <message>
+        <location filename="../src/cast/CastService.cpp" line="+137"/>
+        <source>Connected to %1</source>
+        <translation>Подключено к %1</translation>
+    </message>
+    <message>
+        <location line="-62"/>
+        <source>Disconnected from %1</source>
+        <translation>Отключено от %1</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>This Cast device could not play the protected track; playing it on this computer instead.</source>
+        <translation>Это устройство Cast не смогло воспроизвести защищённый трек — воспроизводится на этом компьютере.</translation>
+    </message>
+    <message>
+        <location line="+131"/>
+        <source>Off</source>
+        <translation>Выкл.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Casting to %1</source>
+        <translation>Трансляция на %1</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Connecting to %1…</source>
+        <translation>Подключение к %1…</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>No devices found on this network</source>
+        <translation>Устройства в этой сети не найдены</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+2"/>
+        <source>%n device(s) found</source>
+        <translation>
+            <numerusform>Найдено %n устройство</numerusform>
+            <numerusform>Найдено %n устройства</numerusform>
+            <numerusform>Найдено %n устройств</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+42"/>
+        <source>Enter a valid IP address or host name (e.g. 192.168.1.50).</source>
+        <translation>Введите корректный IP-адрес или имя хоста (например, 192.168.1.50).</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Could not find Cast device at %1.</source>
+        <translation>Не удалось найти устройство Cast по адресу %1.</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>No IPv4 address found for %1.</source>
+        <translation>Для %1 не найден IPv4-адрес.</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Stopped casting</source>
+        <translation>Трансляция остановлена</translation>
+    </message>
+</context>
+<context>
+    <name>CastPopup</name>
+    <message>
+        <location filename="../src/qml/components/CastPopup.qml" line="+178"/>
+        <source>Cast to device</source>
+        <translation>Трансляция на устройство</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Scan again</source>
+        <translation>Обновить список</translation>
+    </message>
+    <message>
+        <location line="+68"/>
+        <source>Disconnect</source>
+        <translation>Отключить</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Unmute device</source>
+        <translation>Включить звук на устройстве</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Mute device</source>
+        <translation>Выключить звук на устройстве</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Cast device volume</source>
+        <translation>Громкость устройства Cast</translation>
+    </message>
+    <message>
+        <location line="+95"/>
+        <source>Connected</source>
+        <translation>Подключено</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Connecting…</source>
+        <translation>Подключение…</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>No Cast or DLNA devices found yet. Make sure your TV or speaker is on the same network, or enter a Google Cast IP address below.</source>
+        <translation>Устройства Cast и DLNA пока не найдены. Убедитесь, что телевизор или колонка в той же сети, или введите IP-адрес Google Cast ниже.</translation>
+    </message>
+    <message>
+        <location line="+24"/>
+        <source>Cast IP address (e.g. 192.168.1.50)</source>
+        <translation>IP-адрес Cast (напр. 192.168.1.50)</translation>
+    </message>
+    <message>
+        <location line="+77"/>
+        <source>About DLNA / UPnP</source>
+        <translation>О протоколе DLNA / UPnP</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Close</source>
+        <translation>Закрыть</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>• Protected (DRM) tracks cannot play over DLNA because the protocol lacks Widevine. They will play on this computer or be skipped according to your settings.</source>
+        <translation>• Защищённые (DRM) треки не воспроизводятся по DLNA, так как протокол не поддерживает Widevine. Они сыграют на этом компьютере или будут пропущены согласно настройкам.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>• Seeking, volume control and buffering delay depend on your TV or receiver model.</source>
+        <translation>• Перемотка, регулировка громкости и задержка буферизации зависят от модели телевизора или ресивера.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>• Regular and local tracks stream from this computer over your local network.</source>
+        <translation>• Обычные и локальные треки передаются с этого компьютера по локальной сети.</translation>
+    </message>
+    <message>
+        <location line="-101"/>
+        <source>Connect</source>
+        <translation>Подключить</translation>
+    </message>
+</context>
+<context>
     <name>CatalogRow</name>
     <message>
         <location filename="../src/qml/components/CatalogRow.qml" line="+42"/>
@@ -432,7 +582,7 @@
 <context>
     <name>CollectionView</name>
     <message>
-        <location filename="../src/qml/components/CollectionView.qml" line="+244"/>
+        <location filename="../src/qml/components/CollectionView.qml" line="+276"/>
         <source>Try again</source>
         <translation>Повторить</translation>
     </message>
@@ -445,7 +595,7 @@
 <context>
     <name>ColorPicker</name>
     <message>
-        <location filename="../src/qml/components/ColorPicker.qml" line="+79"/>
+        <location filename="../src/qml/components/ColorPicker.qml" line="+78"/>
         <source>Hex color</source>
         <translation>Цвет в HEX</translation>
     </message>
@@ -649,7 +799,7 @@
         <location line="+14"/>
         <location line="+1"/>
         <location line="+304"/>
-        <location line="+272"/>
+        <location line="+277"/>
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n трек</numerusform>
@@ -658,7 +808,7 @@
         </translation>
     </message>
     <message>
-        <location line="-567"/>
+        <location line="-572"/>
         <source>Search in downloads</source>
         <translation>Поиск в скачанном</translation>
     </message>
@@ -901,7 +1051,7 @@
         <translation>Обложки · %1</translation>
     </message>
     <message>
-        <location line="+57"/>
+        <location line="+62"/>
         <source>All</source>
         <translation>Все</translation>
     </message>
@@ -985,7 +1135,7 @@
         <translation>Защищённые треки не учитывают: %1.</translation>
     </message>
     <message>
-        <location line="+105"/>
+        <location line="+106"/>
         <source>Setting up the protected player: downloading, %1 % of %2 MB…</source>
         <extracomment>%1 = percent done, %2 = total size in MB</extracomment>
         <translation>Установка защищённого плеера: загрузка, %1 % из %2 МБ…</translation>
@@ -1104,12 +1254,12 @@
     <name>Errors</name>
     <message>
         <location filename="../src/i18n/ErrorMessages.cpp" line="+11"/>
-        <location line="+116"/>
+        <location line="+122"/>
         <source>Something went wrong.</source>
         <translation>Что-то пошло не так.</translation>
     </message>
     <message>
-        <location line="-115"/>
+        <location line="-121"/>
         <source>The operation was cancelled.</source>
         <translation>Операция отменена.</translation>
     </message>
@@ -1384,13 +1534,28 @@
         <translation>SoundCloud не разрешил воспроизвести здесь этот защищённый трек.</translation>
     </message>
     <message>
+        <location line="+2"/>
+        <source>Could not connect to the Cast device.</source>
+        <translation>Не удалось подключиться к устройству Cast.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The Cast device could not play this track.</source>
+        <translation>Устройство Cast не смогло воспроизвести этот трек.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Skipped a protected track while casting.</source>
+        <translation>Защищённый трек пропущен во время трансляции.</translation>
+    </message>
+    <message>
         <location line="+11"/>
         <source>%1 (%2 in %3, line %4)</source>
         <extracomment>%1 = explanation, %2 = setting key, %3 = file name, %4 = line number</extracomment>
         <translation>%1 (%2 в файле %3, строка %4)</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+5"/>
         <source>%1 (%2, line %3)</source>
         <extracomment>%1 = explanation, %2 = file name, %3 = line number</extracomment>
         <translation>%1 (%2, строка %3)</translation>
@@ -1410,7 +1575,7 @@
         <translation>Нажмите, чтобы искать</translation>
     </message>
     <message>
-        <location line="+73"/>
+        <location line="+75"/>
         <source>Clear the search</source>
         <translation>Очистить поиск</translation>
     </message>
@@ -1534,12 +1699,22 @@
     </message>
     <message>
         <location line="+20"/>
-        <location line="+65"/>
+        <location line="+82"/>
         <source>Now playing</source>
         <translation>Сейчас играет</translation>
     </message>
     <message>
-        <location line="-20"/>
+        <location line="-36"/>
+        <source>Casting to %1</source>
+        <translation>Трансляция на %1</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Cast to device</source>
+        <translation>Трансляция на устройство</translation>
+    </message>
+    <message>
+        <location line="+13"/>
         <source>Queue</source>
         <translation>Очередь</translation>
     </message>
@@ -1559,12 +1734,12 @@
         <translation>Закрыть плеер</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+12"/>
         <source>Playing from %1</source>
         <translation>Играет из «%1»</translation>
     </message>
     <message>
-        <location line="+146"/>
+        <location line="+148"/>
         <source>Shuffle: on</source>
         <translation>Перемешивание: вкл.</translation>
     </message>
@@ -1832,7 +2007,7 @@
         <translation>Подключите аккаунт SoundCloud, чтобы видеть ленту, лайки и плейлисты.</translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+46"/>
         <location line="+2"/>
         <source>Daily Drops</source>
         <translation>Daily Drops</translation>
@@ -1894,7 +2069,7 @@
         <translation>Чарты</translation>
     </message>
     <message>
-        <location line="+398"/>
+        <location line="+406"/>
         <source>Play</source>
         <translation>Воспроизвести</translation>
     </message>
@@ -1904,7 +2079,7 @@
         <translation>Перемешать</translation>
     </message>
     <message>
-        <location line="-508"/>
+        <location line="-517"/>
         <source>Now playing</source>
         <translation>Сейчас играет</translation>
     </message>
@@ -2344,7 +2519,7 @@
         <translation>Добавить в плейлист…</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Remove from playlist</source>
         <translation>Удалить из плейлиста</translation>
     </message>
@@ -2399,7 +2574,7 @@
         <translation>Добавить альтернативный источник…</translation>
     </message>
     <message>
-        <location line="+471"/>
+        <location line="+476"/>
         <source>Download protected player directly?</source>
         <translation>Скачать защищённый плеер напрямую?</translation>
     </message>
@@ -2414,8 +2589,8 @@
         <translation>Скачать напрямую</translation>
     </message>
     <message>
-        <location line="-655"/>
-        <location line="+157"/>
+        <location line="-661"/>
+        <location line="+158"/>
         <location line="+42"/>
         <location line="+19"/>
         <location line="+29"/>
@@ -2423,16 +2598,16 @@
         <translation>Воспроизвести</translation>
     </message>
     <message>
-        <location line="-244"/>
-        <location line="+155"/>
+        <location line="-245"/>
+        <location line="+156"/>
         <location line="+42"/>
         <location line="+19"/>
         <source>Play next</source>
         <translation>Играть следующим</translation>
     </message>
     <message>
-        <location line="-217"/>
-        <location line="+157"/>
+        <location line="-218"/>
+        <location line="+158"/>
         <location line="+42"/>
         <source>Add to queue</source>
         <translation>Добавить в очередь</translation>
@@ -2500,8 +2675,8 @@
         <translation>Предыдущий трек</translation>
     </message>
     <message>
-        <location line="-249"/>
-        <location line="+251"/>
+        <location line="-250"/>
+        <location line="+252"/>
         <source>Shuffle</source>
         <translation>Перемешать</translation>
     </message>
@@ -2556,7 +2731,7 @@
         <translation>Копировать ссылку на %1</translation>
     </message>
     <message>
-        <location line="+163"/>
+        <location line="+168"/>
         <source>Got it</source>
         <translation>Понятно</translation>
     </message>
@@ -2754,17 +2929,17 @@
 <context>
     <name>NowPlayingBar</name>
     <message>
-        <location filename="../src/qml/components/NowPlayingBar.qml" line="+78"/>
+        <location filename="../src/qml/components/NowPlayingBar.qml" line="+92"/>
         <source>Now playing</source>
         <translation>Сейчас играет</translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+58"/>
         <source>Preview · %1</source>
         <translation>Фрагмент · %1</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+36"/>
         <source>Shuffle: on</source>
         <translation>Перемешивание: вкл.</translation>
     </message>
@@ -2789,7 +2964,7 @@
         <translation>Воспроизвести</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+27"/>
         <source>Next</source>
         <translation>Следующий</translation>
     </message>
@@ -2809,7 +2984,7 @@
         <translation>Повтор: выкл.</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+65"/>
         <source>Unmute</source>
         <translation>Включить звук</translation>
     </message>
@@ -2825,7 +3000,17 @@
         <translation>Громкость</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+36"/>
+        <source>Casting to %1</source>
+        <translation>Трансляция на %1</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Cast to device</source>
+        <translation>Трансляция на устройство</translation>
+    </message>
+    <message>
+        <location line="+22"/>
         <source>Queue</source>
         <translation>Очередь</translation>
     </message>
@@ -3200,7 +3385,7 @@
 <context>
     <name>QueueList</name>
     <message>
-        <location filename="../src/qml/components/QueueList.qml" line="+117"/>
+        <location filename="../src/qml/components/QueueList.qml" line="+145"/>
         <source>Loading</source>
         <translation>Загрузка</translation>
     </message>
@@ -3210,17 +3395,19 @@
         <translation>%1, %2</translation>
     </message>
     <message>
-        <location line="+116"/>
+        <location line="+123"/>
+        <location line="+107"/>
         <source>Loading…</source>
         <translation>Загрузка…</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="-99"/>
+        <location line="+107"/>
         <source>%1 · Protected</source>
         <translation>%1 · защищён</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="-64"/>
         <source>Remove from queue</source>
         <translation>Убрать из очереди</translation>
     </message>
@@ -3282,7 +3469,7 @@
 <context>
     <name>Settings</name>
     <message>
-        <location filename="../src/app/main.cpp" line="+210"/>
+        <location filename="../src/app/main.cpp" line="+218"/>
         <source>The installed libcurl was built without HTTP/3.</source>
         <translation>Установленная libcurl собрана без поддержки HTTP/3.</translation>
     </message>
@@ -3302,13 +3489,13 @@
         <translation>Недоступно на этом графическом устройстве.</translation>
     </message>
     <message>
-        <location filename="../src/settings/BuiltinSchema.cpp" line="+189"/>
-        <location line="+111"/>
+        <location filename="../src/settings/BuiltinSchema.cpp" line="+202"/>
+        <location line="+114"/>
         <source>Language</source>
         <translation>Язык</translation>
     </message>
     <message>
-        <location line="-110"/>
+        <location line="-113"/>
         <source>Interface language.</source>
         <translation>Язык интерфейса.</translation>
     </message>
@@ -3324,23 +3511,23 @@
     </message>
     <message>
         <location line="+2"/>
-        <location line="+133"/>
+        <location line="+136"/>
         <source>Theme</source>
         <translation>Тема</translation>
     </message>
     <message>
-        <location line="-132"/>
+        <location line="-135"/>
         <source>Midnight (dark), Frost (light) or follow the system.</source>
         <translation>Midnight (тёмная), Frost (светлая) или как в системе.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+165"/>
+        <location line="+168"/>
         <source>Accent color</source>
         <translation>Акцентный цвет</translation>
     </message>
     <message>
-        <location line="-164"/>
+        <location line="-167"/>
         <source>The whole palette is generated from a single accent color.</source>
         <translation>Вся палитра строится из одного акцентного цвета.</translation>
     </message>
@@ -3391,17 +3578,17 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+608"/>
+        <location line="+680"/>
         <source>Icons</source>
         <translation>Значки</translation>
     </message>
     <message>
-        <location line="-607"/>
+        <location line="-679"/>
         <source>Icon appearance.</source>
         <translation>Внешний вид значков.</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+40"/>
         <source>Graphics</source>
         <translation>Графика</translation>
     </message>
@@ -3477,13 +3664,13 @@
     </message>
     <message>
         <location line="+6"/>
-        <location line="+618"/>
-        <location line="+347"/>
+        <location line="+687"/>
+        <location line="+348"/>
         <source>System</source>
         <translation>Как в системе</translation>
     </message>
     <message>
-        <location line="-964"/>
+        <location line="-1034"/>
         <source>Midnight (dark)</source>
         <translation>Midnight (тёмная)</translation>
     </message>
@@ -3523,7 +3710,7 @@
         <translation>Базовый цвет всей палитры, когда подбор по обложке выключен.</translation>
     </message>
     <message>
-        <location line="-163"/>
+        <location line="-166"/>
         <source>The light behind the interface.</source>
         <translation>Свет за интерфейсом.</translation>
     </message>
@@ -3569,12 +3756,12 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+630"/>
+        <location line="+702"/>
         <source>Volume</source>
         <translation>Громкость</translation>
     </message>
     <message>
-        <location line="-629"/>
+        <location line="-701"/>
         <source>Volume when Noctara starts.</source>
         <translation>Громкость при запуске Noctara.</translation>
     </message>
@@ -3599,7 +3786,7 @@
         <translation>Управление воспроизведением вне окна.</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+16"/>
         <source>Data usage</source>
         <translation>Трафик</translation>
     </message>
@@ -3847,9 +4034,9 @@
     <message>
         <location line="+4"/>
         <location line="+189"/>
-        <location line="+364"/>
+        <location line="+433"/>
         <location line="+13"/>
-        <location line="+12"/>
+        <location line="+13"/>
         <location line="+58"/>
         <location line="+111"/>
         <location line="+127"/>
@@ -3857,19 +4044,19 @@
         <translation>Авто</translation>
     </message>
     <message>
-        <location line="-873"/>
+        <location line="-943"/>
         <source>Low</source>
         <translation>Низкое</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+413"/>
+        <location line="+482"/>
         <location line="+25"/>
         <source>Medium</source>
         <translation>Среднее</translation>
     </message>
     <message>
-        <location line="-437"/>
+        <location line="-506"/>
         <source>High</source>
         <translation>Высокое</translation>
     </message>
@@ -3890,7 +4077,7 @@
         <translation>Матовое стекло</translation>
     </message>
     <message>
-        <location line="-249"/>
+        <location line="-252"/>
         <source>Protected tracks</source>
         <translation>Защищённые треки</translation>
     </message>
@@ -3900,7 +4087,7 @@
         <translation>Треки, которые SoundCloud передаёт только в зашифрованном виде (DRM). Они играют в небольшом фоновом плеере с Widevine и никогда не сохраняются на этом компьютере.</translation>
     </message>
     <message>
-        <location line="+301"/>
+        <location line="+304"/>
         <source>Animate discovery cards</source>
         <translation>Анимировать карточки «Открытия»</translation>
     </message>
@@ -4043,13 +4230,13 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+590"/>
+        <location line="+660"/>
         <location line="+23"/>
         <source>Custom</source>
         <translation>Свои</translation>
     </message>
     <message>
-        <location line="-611"/>
+        <location line="-681"/>
         <source>Corner radius</source>
         <translation>Скругление углов</translation>
     </message>
@@ -4172,12 +4359,12 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+198"/>
+        <location line="+267"/>
         <source>Regular</source>
         <translation>Обычные</translation>
     </message>
     <message>
-        <location line="-197"/>
+        <location line="-266"/>
         <source>Bold</source>
         <translation>Жирные</translation>
     </message>
@@ -4193,12 +4380,12 @@
     </message>
     <message>
         <location line="+6"/>
-        <location line="+187"/>
+        <location line="+256"/>
         <source>Compact</source>
         <translation>Плотно</translation>
     </message>
     <message>
-        <location line="-186"/>
+        <location line="-255"/>
         <source>Comfortable</source>
         <translation>Обычно</translation>
     </message>
@@ -4368,7 +4555,72 @@
         <translation>Он только воспроизводит звук, и GPU ему не нужен. Применяется при следующем запуске.</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+26"/>
+        <source>Through Noctara (recommended)</source>
+        <translation>Через Noctara (рекомендуется)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Direct stream URL</source>
+        <translation>Прямая ссылка на поток</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Stream delivery</source>
+        <translation>Способ передачи потока</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Through Noctara streams from the local audio cache and honours your proxy, DNS and local tracks. Direct hands SoundCloud&apos;s URL straight to the Cast device (local tracks still use the local bridge).</source>
+        <translation>«Через Noctara» передаёт аудио из локального кеша с учётом прокси, DNS и локальных треков. «Прямая ссылка» отдаёт URL SoundCloud напрямую устройству Cast (локальные треки всё равно идут через локальный мост).</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Play on Cast device (Widevine)</source>
+        <translation>Воспроизводить на устройстве Cast (Widevine)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Play on this computer</source>
+        <translation>Воспроизводить на этом компьютере</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Skip protected tracks</source>
+        <translation>Пропускать защищённые треки</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Protected tracks while casting</source>
+        <translation>Защищённые треки при трансляции</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Streams protected tracks natively to the Cast device&apos;s built-in Widevine player, falling back to this computer if the device cannot play them.</source>
+        <translation>Передаёт защищённые треки на встроенный Widevine-плеер устройства Cast; если устройство не сможет их воспроизвести, трек сыграет на этом компьютере.</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Local media server port</source>
+        <translation>Порт локального медиасервера</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>TCP port for the local Cast media bridge. 0 picks any free port automatically; set a fixed port if your firewall needs an explicit rule.</source>
+        <translation>TCP-порт локального медиамоста Cast. 0 выбирает любой свободный порт автоматически; задайте фиксированный порт, если этого требует брандмауэр.</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Custom Cast receiver ID</source>
+        <translation>Свой ID ресивера Cast</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Optional 8-character Cast receiver application ID. Empty uses Google&apos;s Default Media Receiver (CC1AD845) and the DRM-capable receiver (A12D4273) for protected tracks.</source>
+        <translation>Необязательный 8-символьный ID приложения-ресивера Google Cast. Если пусто, используются стандартный Default Media Receiver (CC1AD845) и ресивер с поддержкой DRM (A12D4273) для защищённых треков.</translation>
+    </message>
+    <message>
+        <location line="+10"/>
         <source>Left</source>
         <translation>Слева</translation>
     </message>
@@ -4761,12 +5013,12 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+58"/>
+        <location line="+59"/>
         <source>Off</source>
         <translation>Выкл.</translation>
     </message>
     <message>
-        <location line="-56"/>
+        <location line="-57"/>
         <source>Hardware acceleration</source>
         <translation>Аппаратное ускорение</translation>
     </message>
@@ -4776,7 +5028,7 @@
         <translation>«Авто» использует видеокарту, если она есть, не является программным растеризатором и не известна проблемами. «Выкл.» рисует на процессоре и отключает размытие.</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>Graphics API</source>
         <translation>Графический API</translation>
     </message>
@@ -5052,8 +5304,8 @@
         <translation>HTTP подходит и для сайтов по HTTPS и работает с большинством прокси, в том числе с указанными как HTTP(S). HTTPS шифрует соединение с самим прокси и работает, только если прокси это поддерживает. С SOCKS4 и SOCKS5 Noctara сама определяет адреса серверов, остальные типы поручают это прокси.</translation>
     </message>
     <message>
-        <location line="-617"/>
-        <location line="+568"/>
+        <location line="-687"/>
+        <location line="+638"/>
         <location line="+11"/>
         <location line="+12"/>
         <location line="+96"/>
@@ -5062,7 +5314,7 @@
         <translation>с</translation>
     </message>
     <message>
-        <location line="-1172"/>
+        <location line="-1245"/>
         <source>Navigation</source>
         <translation>Навигация</translation>
     </message>
@@ -5103,12 +5355,12 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+779"/>
+        <location line="+851"/>
         <source>Full-screen player</source>
         <translation>Полноэкранный плеер</translation>
     </message>
     <message>
-        <location line="-778"/>
+        <location line="-850"/>
         <source>The large player with the cover art.</source>
         <translation>Большой плеер с обложкой.</translation>
     </message>
@@ -5143,7 +5395,17 @@
         <translation>Сочетания, которые работают, пока Noctara в фоне.</translation>
     </message>
     <message>
-        <location line="+104"/>
+        <location line="+15"/>
+        <source>Casting (Google Cast &amp; DLNA)</source>
+        <translation>Трансляция (Google Cast и DLNA)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Stream playback to Google Cast, Chromecast, Android TV and DLNA/UPnP TVs or speakers on your local network.</source>
+        <translation>Трансляция воспроизведения на Google Cast, Chromecast, Android TV и телевизоры/колонки с DLNA/UPnP в локальной сети.</translation>
+    </message>
+    <message>
+        <location line="+91"/>
         <source>Custom theme</source>
         <translation>Своя тема</translation>
     </message>
@@ -5218,7 +5480,27 @@
         <translation>Папка с вашим собственным защищённым плеером (как создаёт `xmake drm-helper`). Если пусто, используется плеер рядом с Noctara, в её каталоге установки или установленный самой Noctara.</translation>
     </message>
     <message>
-        <location line="+206"/>
+        <location line="+34"/>
+        <source>Enable network casting</source>
+        <translation>Включить сетевую трансляцию</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Show the Cast button in the player and discover Google Cast and DLNA devices on your local network.</source>
+        <translation>Показывать кнопку трансляции в плеере и искать устройства Google Cast и DLNA в локальной сети.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Discover DLNA / UPnP devices</source>
+        <translation>Искать устройства DLNA / UPnP</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Find Smart TVs (LG webOS, Samsung, Sony) and audio receivers that support DLNA/UPnP MediaRenderer. DLNA does not support Widevine DRM.</source>
+        <translation>Поиск Smart TV (LG webOS, Samsung, Sony) и аудиоресиверов с поддержкой DLNA/UPnP MediaRenderer. Протокол DLNA не поддерживает Widevine DRM.</translation>
+    </message>
+    <message>
+        <location line="+232"/>
         <source>Hide to the tray when closed</source>
         <translation>Сворачивать в трей при закрытии</translation>
     </message>
@@ -5228,7 +5510,7 @@
         <translation>Закрытие окна убирает его в трей, а воспроизведение продолжается; «Выход» в меню трея завершает Noctara. Если выключено, закрытие окна завершает программу. Нужен значок в трее.</translation>
     </message>
     <message>
-        <location line="+283"/>
+        <location line="+284"/>
         <source>Maximum lifetime</source>
         <translation>Максимальное время жизни</translation>
     </message>
@@ -5553,7 +5835,7 @@
         <translation>Пусто — определяется автоматически по веб-плееру SoundCloud. Указывайте вручную, только если это перестало работать; он не секретный и не связан с вашей учётной записью.</translation>
     </message>
     <message>
-        <location filename="../src/settings/Schema.cpp" line="+139"/>
+        <location filename="../src/settings/Schema.cpp" line="+160"/>
         <source>General</source>
         <translation>Общие</translation>
     </message>
@@ -5613,7 +5895,7 @@
         <translation>О программе</translation>
     </message>
     <message>
-        <location filename="../src/ui/SettingsModel.cpp" line="+165"/>
+        <location filename="../src/ui/SettingsModel.cpp" line="+193"/>
         <source>Set by a command-line flag for this session.</source>
         <translation>Задано флагом командной строки на этот сеанс.</translation>
     </message>
@@ -5638,12 +5920,12 @@
 <context>
     <name>SettingsRow</name>
     <message>
-        <location filename="../src/qml/settings/SettingsRow.qml" line="+118"/>
+        <location filename="../src/qml/settings/SettingsRow.qml" line="+126"/>
         <source>Reset section</source>
         <translation>Сбросить раздел</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+48"/>
         <source>Restart required</source>
         <translation>Нужен перезапуск</translation>
     </message>
@@ -5653,12 +5935,12 @@
         <translation>Сбросить по умолчанию</translation>
     </message>
     <message>
-        <location line="+173"/>
+        <location line="+191"/>
         <source>Default</source>
         <translation>По умолчанию</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+47"/>
         <source>Comma-separated values</source>
         <translation>Значения через запятую</translation>
     </message>
@@ -5671,7 +5953,7 @@
         <translation>Поиск настроек</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+36"/>
         <source>Settings categories</source>
         <translation>Разделы настроек</translation>
     </message>
@@ -5963,7 +6245,7 @@
 <context>
     <name>TitleBar</name>
     <message>
-        <location filename="../src/qml/components/TitleBar.qml" line="+42"/>
+        <location filename="../src/qml/components/TitleBar.qml" line="+54"/>
         <source>Minimize</source>
         <translation>Свернуть</translation>
     </message>
@@ -5978,7 +6260,8 @@
         <translation>Развернуть</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="-16"/>
+        <location line="+25"/>
         <source>Close</source>
         <translation>Закрыть</translation>
     </message>
@@ -5986,7 +6269,7 @@
 <context>
     <name>Toast</name>
     <message>
-        <location filename="../src/qml/components/Toast.qml" line="+69"/>
+        <location filename="../src/qml/components/Toast.qml" line="+74"/>
         <source>Dismiss</source>
         <translation>Закрыть</translation>
     </message>
@@ -5994,7 +6277,7 @@
 <context>
     <name>TrackPage</name>
     <message>
-        <location filename="../src/qml/pages/TrackPage.qml" line="+81"/>
+        <location filename="../src/qml/pages/TrackPage.qml" line="+83"/>
         <source>Track</source>
         <translation>Трек</translation>
     </message>
@@ -6014,7 +6297,7 @@
         <translation>Вашей учётной записи доступен только 30-секундный фрагмент.</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+36"/>
         <source>from %1</source>
         <translation>из «%1»</translation>
     </message>
@@ -6258,7 +6541,7 @@
         <translation>Здесь пока пусто.</translation>
     </message>
     <message>
-        <location line="+184"/>
+        <location line="+218"/>
         <source>Verified</source>
         <translation>Подтверждён</translation>
     </message>
@@ -6278,7 +6561,7 @@
         <translation>Повторить</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+28"/>
         <source>Play</source>
         <translation>Воспроизвести</translation>
     </message>
@@ -6303,37 +6586,37 @@
         <translation>Ссылка скопирована.</translation>
     </message>
     <message>
-        <location line="+38"/>
-        <location line="+209"/>
+        <location line="+42"/>
+        <location line="+219"/>
         <source>Followers</source>
         <translation>Подписчики</translation>
     </message>
     <message>
-        <location line="-203"/>
-        <location line="+202"/>
+        <location line="-212"/>
+        <location line="+211"/>
         <source>Following</source>
         <translation>Подписки</translation>
     </message>
     <message>
-        <location line="-196"/>
-        <location line="+191"/>
+        <location line="-204"/>
+        <location line="+199"/>
         <source>Tracks</source>
         <translation>Треки</translation>
     </message>
     <message>
-        <location line="-185"/>
-        <location line="+187"/>
+        <location line="-192"/>
+        <location line="+194"/>
         <source>Playlists</source>
         <translation>Плейлисты</translation>
     </message>
     <message>
-        <location line="-181"/>
-        <location line="+183"/>
+        <location line="-187"/>
+        <location line="+189"/>
         <source>Likes</source>
         <translation>Лайки</translation>
     </message>
     <message>
-        <location line="-151"/>
+        <location line="-156"/>
         <source>About</source>
         <translation>Об авторе</translation>
     </message>
@@ -6353,7 +6636,7 @@
         <translation>В фокусе</translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+50"/>
         <source>All</source>
         <translation>Всё</translation>
     </message>
@@ -6373,7 +6656,7 @@
         <translation>Репосты</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+33"/>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
     </message>
@@ -6389,7 +6672,7 @@
 <context>
     <name>noctara::auth::SecretServiceStore</name>
     <message>
-        <location filename="../src/auth/SecretStore.cpp" line="+379"/>
+        <location filename="../src/auth/SecretStore.cpp" line="+234"/>
         <source>Noctara saved secret</source>
         <translation>Сохранённый секрет Noctara</translation>
     </message>
@@ -6588,12 +6871,12 @@
         <translation>Войдите, чтобы ставить лайки.</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+22"/>
         <source>Could not change the like: %1</source>
         <translation>Не удалось изменить лайк: %1</translation>
     </message>
     <message>
-        <location line="+114"/>
+        <location line="+115"/>
         <source>Sign in to add tracks to playlists.</source>
         <translation>Войдите, чтобы добавлять треки в плейлисты.</translation>
     </message>
@@ -6624,7 +6907,7 @@
         <translation>Не удалось удалить трек: %1</translation>
     </message>
     <message>
-        <location line="-161"/>
+        <location line="-165"/>
         <source>Added to local likes.</source>
         <translation>Добавлено в локальные лайки.</translation>
     </message>
@@ -6634,7 +6917,7 @@
         <translation>Удалено из локальных лайков.</translation>
     </message>
     <message>
-        <location line="+130"/>
+        <location line="+134"/>
         <source>Added to playlist locally.</source>
         <translation>Добавлено в плейлист локально.</translation>
     </message>
@@ -6678,7 +6961,7 @@
 <context>
     <name>noctara::ui::KeyboardController</name>
     <message>
-        <location filename="../src/ui/KeyboardController.cpp" line="+77"/>
+        <location filename="../src/ui/KeyboardController.cpp" line="+80"/>
         <source>Media keys</source>
         <translation>Мультимедийные клавиши</translation>
     </message>
@@ -6731,7 +7014,7 @@
         <translation>yt-dlp установлен.</translation>
     </message>
     <message>
-        <location line="+156"/>
+        <location line="+165"/>
         <source>Enter a valid YouTube link (youtube.com, music.youtube.com or youtu.be).</source>
         <translation>Введите корректную ссылку на YouTube (youtube.com, music.youtube.com или youtu.be).</translation>
     </message>
@@ -6747,39 +7030,39 @@
     </message>
     <message>
         <location line="+18"/>
-        <location line="+206"/>
+        <location line="+204"/>
         <source>YouTube requires sign-in on this connection (common with VPN/proxy). Pick your browser&apos;s cookies or a cookies.txt file below and try again.</source>
         <translation>YouTube потребовал подтверждение входа на этом подключении (часто бывает с VPN/прокси). Выберите ниже cookies вашего браузера или файл cookies.txt и нажмите «Проверить» снова.</translation>
     </message>
     <message>
-        <location line="-200"/>
-        <location line="+207"/>
+        <location line="-198"/>
+        <location line="+205"/>
         <source>YouTube requires Node.js or Deno on this system so yt-dlp can load audio formats. Install Node.js or Deno and try again.</source>
         <translation>Для загрузки форматов с YouTube через yt-dlp в системе нужен Node.js или Deno. Установите Node.js или Deno и попробуйте снова.</translation>
     </message>
     <message>
-        <location line="-202"/>
+        <location line="-200"/>
         <source>Could not inspect the YouTube link.</source>
         <translation>Не удалось проверить ссылку YouTube.</translation>
     </message>
     <message>
         <location line="+61"/>
-        <location line="+192"/>
+        <location line="+194"/>
         <source>The chosen audio file could not be opened.</source>
         <translation>Не удалось открыть выбранный аудиофайл.</translation>
     </message>
     <message>
-        <location line="-187"/>
+        <location line="-189"/>
         <source>Reading audio file…</source>
         <translation>Чтение аудиофайла…</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+19"/>
         <source>This file does not contain supported audio.</source>
         <translation>В этом файле нет поддерживаемого аудиопотока.</translation>
     </message>
     <message>
-        <location line="+49"/>
+        <location line="+48"/>
         <source>Could not read the chosen cover image.</source>
         <translation>Не удалось прочитать выбранное изображение обложки.</translation>
     </message>
@@ -6814,7 +7097,7 @@
         <translation>Загрузка обложки…</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+41"/>
         <source>Importing audio and computing waveform…</source>
         <translation>Импорт аудио и расчёт волноформы…</translation>
     </message>
@@ -6824,17 +7107,17 @@
         <translation>Анализ аудио и расчёт волноформы…</translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+36"/>
         <source>Could not create the local tracks folder.</source>
         <translation>Не удалось создать папку для своих треков.</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+25"/>
         <source>Could not save the audio file.</source>
         <translation>Не удалось сохранить аудиофайл.</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+63"/>
         <source>Could not save the local tracks index.</source>
         <translation>Не удалось сохранить индекс своих треков.</translation>
     </message>
@@ -6849,7 +7132,7 @@
         <translation>Трек добавлен в «Свои».</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+17"/>
         <source>Could not update track metadata.</source>
         <translation>Не удалось обновить метаданные трека.</translation>
     </message>
@@ -6887,13 +7170,13 @@
 <context>
     <name>noctara::ui::NetworkController</name>
     <message>
-        <location filename="../src/ui/NetworkController.cpp" line="+55"/>
+        <location filename="../src/ui/NetworkController.cpp" line="+56"/>
         <source>%1 ms</source>
         <extracomment>Duration in milliseconds, e.g. &quot;42 ms&quot;</extracomment>
         <translation>%1 мс</translation>
     </message>
     <message>
-        <location line="+85"/>
+        <location line="+91"/>
         <source>System resolver</source>
         <translation>Системный DNS</translation>
     </message>
@@ -6933,13 +7216,13 @@
     </message>
     <message>
         <location line="+0"/>
-        <location line="+246"/>
-        <location line="+28"/>
+        <location line="+252"/>
+        <location line="+37"/>
         <source>direct</source>
         <translation>напрямую</translation>
     </message>
     <message>
-        <location line="-258"/>
+        <location line="-273"/>
         <source>With SOCKS4 and SOCKS5 Noctara looks up server names itself, using the DNS settings above, and sends only addresses to the proxy. Choose SOCKS5 with remote DNS to let the proxy look them up.</source>
         <translation>С SOCKS4 и SOCKS5 Noctara сама определяет адреса серверов по настройкам DNS выше и передаёт прокси только адреса. Выберите «SOCKS5 с удалённым DNS», чтобы это делал прокси.</translation>
     </message>
@@ -6999,7 +7282,7 @@
         <translation>Учётные данные прокси Noctara</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+8"/>
         <source>No keyring is available, so the proxy credentials are kept only until Noctara quits.</source>
         <translation>Связка ключей недоступна, поэтому учётные данные прокси хранятся только до выхода из Noctara.</translation>
     </message>
@@ -7014,7 +7297,7 @@
         <translation>Учётные данные прокси сохранены в зашифрованном локальном хранилище Noctara, так как системная связка ключей недоступна.</translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="+50"/>
         <source>DNS cache cleared.</source>
         <translation>Кэш DNS очищен.</translation>
     </message>
@@ -7024,8 +7307,8 @@
         <translation>IP-адрес</translation>
     </message>
     <message>
-        <location line="-342"/>
-        <location line="+343"/>
+        <location line="-354"/>
+        <location line="+355"/>
         <source>host override</source>
         <translation>свой адрес хоста</translation>
     </message>
@@ -7035,13 +7318,13 @@
         <translation>кэш</translation>
     </message>
     <message>
-        <location line="-342"/>
-        <location line="+343"/>
+        <location line="-354"/>
+        <location line="+355"/>
         <source>system resolver</source>
         <translation>системный DNS</translation>
     </message>
     <message>
-        <location line="-347"/>
+        <location line="-359"/>
         <source>resolved by the proxy</source>
         <translation>разрешил прокси</translation>
     </message>
@@ -7057,12 +7340,12 @@
     </message>
     <message>
         <location line="+2"/>
-        <location line="+343"/>
+        <location line="+355"/>
         <source>system resolver (fallback)</source>
         <translation>системный DNS (резервный)</translation>
     </message>
     <message>
-        <location line="-342"/>
+        <location line="-354"/>
         <source>DNS servers</source>
         <translation>DNS-серверы</translation>
     </message>
@@ -7072,7 +7355,7 @@
         <translation>DNS over HTTPS</translation>
     </message>
     <message>
-        <location line="+345"/>
+        <location line="+357"/>
         <source>DNS over HTTPS (%1)</source>
         <extracomment>%1 = DoH server host name</extracomment>
         <translation>DNS over HTTPS (%1)</translation>
@@ -7084,7 +7367,7 @@
         <translation>Доступен (HTTP %1, %2)</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+57"/>
         <source>Noctara network report (%1, %2)</source>
         <extracomment>Title of the copied network report; %1 = app version, %2 = date and time</extracomment>
         <translation>Сетевой отчёт Noctara (%1, %2)</translation>
@@ -7259,7 +7542,7 @@
 <context>
     <name>noctara::ui::TrayIcon</name>
     <message>
-        <location filename="../src/ui/TrayIcon.cpp" line="+120"/>
+        <location filename="../src/ui/TrayIcon.cpp" line="+134"/>
         <source>Previous</source>
         <translation>Предыдущий</translation>
     </message>
@@ -7297,7 +7580,7 @@
 <context>
     <name>noctara::ui::YtDlpTool</name>
     <message>
-        <location filename="../src/ui/YtDlpTool.cpp" line="+450"/>
+        <location filename="../src/ui/YtDlpTool.cpp" line="+465"/>
         <source>Could not create the tools folder.</source>
         <translation>Не удалось создать папку инструментов.</translation>
     </message>
@@ -7347,7 +7630,7 @@
         <translation>Не удалось переместить yt-dlp в папку инструментов.</translation>
     </message>
     <message>
-        <location line="+288"/>
+        <location line="+300"/>
         <source>Cancelled.</source>
         <translation>Отменено.</translation>
     </message>

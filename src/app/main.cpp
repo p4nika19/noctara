@@ -2,6 +2,7 @@
 #include "api/LocalSources.hpp"
 #include "api/Session.hpp"
 #include "api/Snapshot.hpp"
+#include "cast/CastService.hpp"
 
 #include "auth/BrowserCookieSource.hpp"
 #include "auth/SecretStore.hpp"
@@ -494,14 +495,30 @@ int main(int argc, char** argv)
                              appController.showToast(QStringLiteral("warning"), warning);
                          }
                      });
+    cast::CastService castService(store, cache.audio(), &localSources);
+    QObject::connect(
+        &castService, &cast::CastService::notice, &appController,
+        [&appController](const QString& kind, const QString& message) { appController.showToast(kind, message); });
+    const auto showCastStatus = [&settingsUi, &castService] {
+        settingsUi.setRowStatus(QString::fromLatin1(settings::keys::CastEnabled), castService.statusText());
+    };
+    showCastStatus();
+    QObject::connect(&castService, &cast::CastService::statusChanged, &settingsUi, showCastStatus);
+    QObject::connect(&languages, &i18n::LanguageManager::languageChanged, &settingsUi, showCastStatus);
+
     media::PlaybackController player({.settings = store,
                                       .api = soundcloud.client(),
                                       .cache = &cache,
                                       .native = nativePlayback,
                                       .protectedBackend = &protectedPlayback.backend(),
+                                      .castBackend = &castService.backend(),
                                       .localSources = &localSources,
                                       .metered = [&network] { return network.meteredActive(); },
                                       .statePath = paths.stateDir + QStringLiteral("/session.json")});
+    QObject::connect(&castService, &cast::CastService::activeChanged, &player,
+                     &media::PlaybackController::setCastActive);
+    QObject::connect(&castService, &cast::CastService::drmFallbackRequested, &player,
+                     &media::PlaybackController::fallbackCastDrmToLocal);
     QObject::connect(&network, &net::NetworkService::configChanged, &player,
                      [&network, &cache, &player, lastProxy = network.config().proxy] mutable {
                          const net::ProxyConfig& current = network.config().proxy;
@@ -663,6 +680,7 @@ int main(int argc, char** argv)
     qmlRegisterSingletonInstance("Noctara", 1, 0, "Artwork", &accent);
     qmlRegisterSingletonInstance("Noctara", 1, 0, "Network", &networkUi);
     qmlRegisterSingletonInstance("Noctara", 1, 0, "Drm", &protectedPlayback);
+    qmlRegisterSingletonInstance("Noctara", 1, 0, "Cast", &castService);
     qmlRegisterSingletonInstance("Noctara", 1, 0, "Storage", &storageUi);
     qmlRegisterSingletonInstance("Noctara", 1, 0, "Catalog", &catalog);
     qmlRegisterSingletonInstance("Noctara", 1, 0, "Downloads", &downloads);

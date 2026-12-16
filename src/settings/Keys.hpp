@@ -87,6 +87,12 @@ inline constexpr std::string_view ProtectedHelper = "playback.protected.helper";
 inline constexpr std::string_view ProtectedAutoInstall = "playback.protected.auto_install";
 inline constexpr std::string_view ProtectedIdle = "playback.protected.idle_shutdown";
 inline constexpr std::string_view ProtectedGpu = "playback.protected.gpu";
+inline constexpr std::string_view CastEnabled = "playback.cast.enabled";
+inline constexpr std::string_view CastDlnaEnabled = "playback.cast.dlna_enabled";
+inline constexpr std::string_view CastDelivery = "playback.cast.delivery";
+inline constexpr std::string_view CastDrmBehavior = "playback.cast.drm_behavior";
+inline constexpr std::string_view CastPort = "playback.cast.port";
+inline constexpr std::string_view CastReceiverAppId = "playback.cast.receiver_app_id";
 
 // One per keyboard action: "keyboard.shortcuts.<action>" (see ui/KeyboardController).
 inline constexpr std::string_view ShortcutPrefix = "keyboard.shortcuts.";

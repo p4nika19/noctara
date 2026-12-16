@@ -267,6 +267,10 @@ noctara_module("media", {qt = qt_with_linux({"QtCore", "QtGui", "QtMultimedia"},
 -- Protected playback: the castlabs Electron helper's host process, IPC and playback backend.
 noctara_module("drm", {qt = {"QtCore", "QtNetwork"}, deps = {"noctara_core", "noctara_settings", "noctara_i18n", "noctara_net",
     "noctara_cache", "noctara_api", "noctara_media"}, packages = {"libarchive"}})
+-- Google Cast / Chromecast: mDNS discovery, CastV2 TLS client, LAN HTTP media bridge and playback backend.
+noctara_module("cast", {qt = {"QtCore", "QtNetwork"},
+    deps = {"noctara_core", "noctara_settings", "noctara_i18n", "noctara_cache", "noctara_api", "noctara_media"},
+    packages = {"avformat", "avcodec", "avutil", "swresample"}})
 noctara_module("auth", {qt = qt_with_linux({"QtCore", "QtConcurrent"}, {"QtDBus"}),
     macos_frameworks = {"Security", "CoreFoundation", "Foundation"},
     deps = {"noctara_core"},
@@ -274,7 +278,7 @@ noctara_module("auth", {qt = qt_with_linux({"QtCore", "QtConcurrent"}, {"QtDBus"
 noctara_module("ui", {qt = qt_with_linux({"QtCore", "QtGui", "QtQml", "QtQuick", "QtSvg", "QtMultimedia", "QtWidgets"}, {"QtDBus"}),
     macos_frameworks = {"Carbon", "UserNotifications", "AppKit", "Foundation"},
     deps = {"noctara_core", "noctara_settings", "noctara_i18n", "noctara_theme", "noctara_gfx", "noctara_net",
-            "noctara_cache", "noctara_api", "noctara_models", "noctara_media", "noctara_drm", "noctara_auth"}})
+            "noctara_cache", "noctara_api", "noctara_models", "noctara_media", "noctara_drm", "noctara_cast", "noctara_auth"}})
 
 -- On macOS, qt.quickapp runs macdeployqt into a placeholder .app on every build (even for tests).
 -- qt.console loads the exact same Qt frameworks without auto-bundling; scripts/package-macos.sh handles the .app/.dmg.

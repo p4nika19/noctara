@@ -81,6 +81,11 @@ enum class ErrorCode : std::uint16_t {
     ProtectedPlayerFailed,        // the helper would not start, kept crashing, or has no working Widevine
     ProtectedNetworkUnsupported,  // the network settings cannot be honoured by the helper without leaking
     LicenseDenied,                // SoundCloud's license server refused to play the track here
+
+    // Google Cast / Chromecast
+    CastConnectionFailed,  // could not connect to or lost connection with the Cast device
+    CastPlaybackFailed,    // the Cast device refused or failed to play the media
+    CastDrmSkipped,        // protected track skipped while casting (by user setting)
 };
 
 // Stable English identifier, used in logs and diagnostics.

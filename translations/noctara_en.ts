@@ -93,13 +93,13 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>@%1</source>
         <extracomment>Shown under the account name; %1 is the SoundCloud username</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+22"/>
         <location line="+97"/>
         <source>Your session is saved, but the desktop keyring is locked. Unlock it to sign in.</source>
         <translation type="unfinished"></translation>
@@ -305,6 +305,155 @@
     </message>
 </context>
 <context>
+    <name>Cast</name>
+    <message>
+        <location filename="../src/cast/CastService.cpp" line="+137"/>
+        <source>Connected to %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-62"/>
+        <source>Disconnected from %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>This Cast device could not play the protected track; playing it on this computer instead.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+131"/>
+        <source>Off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Casting to %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Connecting to %1…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>No devices found on this network</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <location line="+2"/>
+        <source>%n device(s) found</source>
+        <translation>
+            <numerusform>%n device found</numerusform>
+            <numerusform>%n devices found</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+42"/>
+        <source>Enter a valid IP address or host name (e.g. 192.168.1.50).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Could not find Cast device at %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>No IPv4 address found for %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Stopped casting</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>CastPopup</name>
+    <message>
+        <location filename="../src/qml/components/CastPopup.qml" line="+178"/>
+        <source>Cast to device</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Scan again</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+68"/>
+        <source>Disconnect</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Unmute device</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Mute device</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Cast device volume</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+95"/>
+        <source>Connected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Connecting…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>No Cast or DLNA devices found yet. Make sure your TV or speaker is on the same network, or enter a Google Cast IP address below.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+24"/>
+        <source>Cast IP address (e.g. 192.168.1.50)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+77"/>
+        <source>About DLNA / UPnP</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Close</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>• Protected (DRM) tracks cannot play over DLNA because the protocol lacks Widevine. They will play on this computer or be skipped according to your settings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>• Seeking, volume control and buffering delay depend on your TV or receiver model.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>• Regular and local tracks stream from this computer over your local network.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-101"/>
+        <source>Connect</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>CatalogRow</name>
     <message>
         <location filename="../src/qml/components/CatalogRow.qml" line="+42"/>
@@ -431,7 +580,7 @@
 <context>
     <name>CollectionView</name>
     <message>
-        <location filename="../src/qml/components/CollectionView.qml" line="+244"/>
+        <location filename="../src/qml/components/CollectionView.qml" line="+276"/>
         <source>Try again</source>
         <translation type="unfinished"></translation>
     </message>
@@ -444,7 +593,7 @@
 <context>
     <name>ColorPicker</name>
     <message>
-        <location filename="../src/qml/components/ColorPicker.qml" line="+79"/>
+        <location filename="../src/qml/components/ColorPicker.qml" line="+78"/>
         <source>Hex color</source>
         <translation type="unfinished"></translation>
     </message>
@@ -646,7 +795,7 @@
         <location line="+14"/>
         <location line="+1"/>
         <location line="+304"/>
-        <location line="+272"/>
+        <location line="+277"/>
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n track</numerusform>
@@ -654,7 +803,7 @@
         </translation>
     </message>
     <message>
-        <location line="-567"/>
+        <location line="-572"/>
         <source>Search in downloads</source>
         <translation type="unfinished"></translation>
     </message>
@@ -894,7 +1043,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+57"/>
+        <location line="+62"/>
         <source>All</source>
         <translation type="unfinished"></translation>
     </message>
@@ -978,7 +1127,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+105"/>
+        <location line="+106"/>
         <source>Setting up the protected player: downloading, %1 % of %2 MB…</source>
         <extracomment>%1 = percent done, %2 = total size in MB</extracomment>
         <translation type="unfinished"></translation>
@@ -1097,12 +1246,12 @@
     <name>Errors</name>
     <message>
         <location filename="../src/i18n/ErrorMessages.cpp" line="+11"/>
-        <location line="+116"/>
+        <location line="+122"/>
         <source>Something went wrong.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-115"/>
+        <location line="-121"/>
         <source>The operation was cancelled.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1377,13 +1526,28 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location line="+2"/>
+        <source>Could not connect to the Cast device.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The Cast device could not play this track.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Skipped a protected track while casting.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+11"/>
         <source>%1 (%2 in %3, line %4)</source>
         <extracomment>%1 = explanation, %2 = setting key, %3 = file name, %4 = line number</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+5"/>
         <source>%1 (%2, line %3)</source>
         <extracomment>%1 = explanation, %2 = file name, %3 = line number</extracomment>
         <translation type="unfinished"></translation>
@@ -1403,7 +1567,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+73"/>
+        <location line="+75"/>
         <source>Clear the search</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1521,12 +1685,22 @@
     </message>
     <message>
         <location line="+20"/>
-        <location line="+65"/>
+        <location line="+82"/>
         <source>Now playing</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-20"/>
+        <location line="-36"/>
+        <source>Casting to %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Cast to device</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
         <source>Queue</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1546,12 +1720,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+12"/>
         <source>Playing from %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+146"/>
+        <location line="+148"/>
         <source>Shuffle: on</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1819,7 +1993,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+46"/>
         <location line="+2"/>
         <source>Daily Drops</source>
         <translation type="unfinished"></translation>
@@ -1881,7 +2055,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+398"/>
+        <location line="+406"/>
         <source>Play</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1891,7 +2065,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-508"/>
+        <location line="-517"/>
         <source>Now playing</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2328,7 +2502,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Remove from playlist</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2383,7 +2557,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+471"/>
+        <location line="+476"/>
         <source>Download protected player directly?</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2398,8 +2572,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-655"/>
-        <location line="+157"/>
+        <location line="-661"/>
+        <location line="+158"/>
         <location line="+42"/>
         <location line="+19"/>
         <location line="+29"/>
@@ -2407,16 +2581,16 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-244"/>
-        <location line="+155"/>
+        <location line="-245"/>
+        <location line="+156"/>
         <location line="+42"/>
         <location line="+19"/>
         <source>Play next</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-217"/>
-        <location line="+157"/>
+        <location line="-218"/>
+        <location line="+158"/>
         <location line="+42"/>
         <source>Add to queue</source>
         <translation type="unfinished"></translation>
@@ -2484,8 +2658,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-249"/>
-        <location line="+251"/>
+        <location line="-250"/>
+        <location line="+252"/>
         <source>Shuffle</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2540,7 +2714,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+163"/>
+        <location line="+168"/>
         <source>Got it</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2738,17 +2912,17 @@
 <context>
     <name>NowPlayingBar</name>
     <message>
-        <location filename="../src/qml/components/NowPlayingBar.qml" line="+78"/>
+        <location filename="../src/qml/components/NowPlayingBar.qml" line="+92"/>
         <source>Now playing</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+58"/>
         <source>Preview · %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+36"/>
         <source>Shuffle: on</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2773,7 +2947,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+27"/>
         <source>Next</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2793,7 +2967,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+65"/>
         <source>Unmute</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2809,7 +2983,17 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+36"/>
+        <source>Casting to %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Cast to device</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+22"/>
         <source>Queue</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3182,7 +3366,7 @@
 <context>
     <name>QueueList</name>
     <message>
-        <location filename="../src/qml/components/QueueList.qml" line="+117"/>
+        <location filename="../src/qml/components/QueueList.qml" line="+145"/>
         <source>Loading</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3192,17 +3376,19 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+116"/>
+        <location line="+123"/>
+        <location line="+107"/>
         <source>Loading…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="-99"/>
+        <location line="+107"/>
         <source>%1 · Protected</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="-64"/>
         <source>Remove from queue</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3264,7 +3450,7 @@
 <context>
     <name>Settings</name>
     <message>
-        <location filename="../src/app/main.cpp" line="+210"/>
+        <location filename="../src/app/main.cpp" line="+218"/>
         <source>The installed libcurl was built without HTTP/3.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3284,13 +3470,13 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/settings/BuiltinSchema.cpp" line="+189"/>
-        <location line="+111"/>
+        <location filename="../src/settings/BuiltinSchema.cpp" line="+202"/>
+        <location line="+114"/>
         <source>Language</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-110"/>
+        <location line="-113"/>
         <source>Interface language.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3306,23 +3492,23 @@
     </message>
     <message>
         <location line="+2"/>
-        <location line="+133"/>
+        <location line="+136"/>
         <source>Theme</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-132"/>
+        <location line="-135"/>
         <source>Midnight (dark), Frost (light) or follow the system.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+165"/>
+        <location line="+168"/>
         <source>Accent color</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-164"/>
+        <location line="-167"/>
         <source>The whole palette is generated from a single accent color.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3373,17 +3559,17 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+608"/>
+        <location line="+680"/>
         <source>Icons</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-607"/>
+        <location line="-679"/>
         <source>Icon appearance.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+40"/>
         <source>Graphics</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3459,13 +3645,13 @@
     </message>
     <message>
         <location line="+6"/>
-        <location line="+618"/>
-        <location line="+347"/>
+        <location line="+687"/>
+        <location line="+348"/>
         <source>System</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-964"/>
+        <location line="-1034"/>
         <source>Midnight (dark)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3505,7 +3691,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-163"/>
+        <location line="-166"/>
         <source>The light behind the interface.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3551,12 +3737,12 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+630"/>
+        <location line="+702"/>
         <source>Volume</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-629"/>
+        <location line="-701"/>
         <source>Volume when Noctara starts.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3581,7 +3767,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+16"/>
         <source>Data usage</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3829,9 +4015,9 @@
     <message>
         <location line="+4"/>
         <location line="+189"/>
-        <location line="+364"/>
+        <location line="+433"/>
         <location line="+13"/>
-        <location line="+12"/>
+        <location line="+13"/>
         <location line="+58"/>
         <location line="+111"/>
         <location line="+127"/>
@@ -3839,19 +4025,19 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-873"/>
+        <location line="-943"/>
         <source>Low</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+413"/>
+        <location line="+482"/>
         <location line="+25"/>
         <source>Medium</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-437"/>
+        <location line="-506"/>
         <source>High</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3872,7 +4058,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-249"/>
+        <location line="-252"/>
         <source>Protected tracks</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3882,7 +4068,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+301"/>
+        <location line="+304"/>
         <source>Animate discovery cards</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4025,13 +4211,13 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+590"/>
+        <location line="+660"/>
         <location line="+23"/>
         <source>Custom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-611"/>
+        <location line="-681"/>
         <source>Corner radius</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4154,12 +4340,12 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+198"/>
+        <location line="+267"/>
         <source>Regular</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-197"/>
+        <location line="-266"/>
         <source>Bold</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4175,12 +4361,12 @@
     </message>
     <message>
         <location line="+6"/>
-        <location line="+187"/>
+        <location line="+256"/>
         <source>Compact</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-186"/>
+        <location line="-255"/>
         <source>Comfortable</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4350,7 +4536,72 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+26"/>
+        <source>Through Noctara (recommended)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Direct stream URL</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Stream delivery</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Through Noctara streams from the local audio cache and honours your proxy, DNS and local tracks. Direct hands SoundCloud&apos;s URL straight to the Cast device (local tracks still use the local bridge).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Play on Cast device (Widevine)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Play on this computer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Skip protected tracks</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Protected tracks while casting</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Streams protected tracks natively to the Cast device&apos;s built-in Widevine player, falling back to this computer if the device cannot play them.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Local media server port</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>TCP port for the local Cast media bridge. 0 picks any free port automatically; set a fixed port if your firewall needs an explicit rule.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Custom Cast receiver ID</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Optional 8-character Cast receiver application ID. Empty uses Google&apos;s Default Media Receiver (CC1AD845) and the DRM-capable receiver (A12D4273) for protected tracks.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
         <source>Left</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4743,12 +4994,12 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+58"/>
+        <location line="+59"/>
         <source>Off</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-56"/>
+        <location line="-57"/>
         <source>Hardware acceleration</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4758,7 +5009,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>Graphics API</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5029,8 +5280,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-617"/>
-        <location line="+568"/>
+        <location line="-687"/>
+        <location line="+638"/>
         <location line="+11"/>
         <location line="+12"/>
         <location line="+96"/>
@@ -5039,7 +5290,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1172"/>
+        <location line="-1245"/>
         <source>Navigation</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5080,12 +5331,12 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+779"/>
+        <location line="+851"/>
         <source>Full-screen player</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-778"/>
+        <location line="-850"/>
         <source>The large player with the cover art.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5120,7 +5371,17 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+104"/>
+        <location line="+15"/>
+        <source>Casting (Google Cast &amp; DLNA)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Stream playback to Google Cast, Chromecast, Android TV and DLNA/UPnP TVs or speakers on your local network.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+91"/>
         <source>Custom theme</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5195,7 +5456,27 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+206"/>
+        <location line="+34"/>
+        <source>Enable network casting</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Show the Cast button in the player and discover Google Cast and DLNA devices on your local network.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Discover DLNA / UPnP devices</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Find Smart TVs (LG webOS, Samsung, Sony) and audio receivers that support DLNA/UPnP MediaRenderer. DLNA does not support Widevine DRM.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+232"/>
         <source>Hide to the tray when closed</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5205,7 +5486,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+114"/>
+        <location line="+115"/>
         <source>While active, Noctara pauses the animated backdrop, uses the lighter Dual Kawase blur instead of Liquid Glass or Gaussian, and limits animations that play by themselves to 30 frames per second; scrolling and clicks stay at full speed. Automatic turns it on only while the computer runs on battery.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5535,7 +5816,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/settings/Schema.cpp" line="+139"/>
+        <location filename="../src/settings/Schema.cpp" line="+160"/>
         <source>General</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5595,7 +5876,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/ui/SettingsModel.cpp" line="+165"/>
+        <location filename="../src/ui/SettingsModel.cpp" line="+193"/>
         <source>Set by a command-line flag for this session.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5620,12 +5901,12 @@
 <context>
     <name>SettingsRow</name>
     <message>
-        <location filename="../src/qml/settings/SettingsRow.qml" line="+118"/>
+        <location filename="../src/qml/settings/SettingsRow.qml" line="+126"/>
         <source>Reset section</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+48"/>
         <source>Restart required</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5635,12 +5916,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+173"/>
+        <location line="+191"/>
         <source>Default</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+47"/>
         <source>Comma-separated values</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5653,7 +5934,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+36"/>
         <source>Settings categories</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5944,7 +6225,7 @@
 <context>
     <name>TitleBar</name>
     <message>
-        <location filename="../src/qml/components/TitleBar.qml" line="+42"/>
+        <location filename="../src/qml/components/TitleBar.qml" line="+54"/>
         <source>Minimize</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5959,7 +6240,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="-16"/>
+        <location line="+25"/>
         <source>Close</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5967,7 +6249,7 @@
 <context>
     <name>Toast</name>
     <message>
-        <location filename="../src/qml/components/Toast.qml" line="+69"/>
+        <location filename="../src/qml/components/Toast.qml" line="+74"/>
         <source>Dismiss</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5975,7 +6257,7 @@
 <context>
     <name>TrackPage</name>
     <message>
-        <location filename="../src/qml/pages/TrackPage.qml" line="+81"/>
+        <location filename="../src/qml/pages/TrackPage.qml" line="+83"/>
         <source>Track</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5995,7 +6277,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+36"/>
         <source>from %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6235,7 +6517,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+184"/>
+        <location line="+218"/>
         <source>Verified</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6255,7 +6537,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+28"/>
         <source>Play</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6280,37 +6562,37 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+38"/>
-        <location line="+209"/>
+        <location line="+42"/>
+        <location line="+219"/>
         <source>Followers</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-203"/>
-        <location line="+202"/>
+        <location line="-212"/>
+        <location line="+211"/>
         <source>Following</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-196"/>
-        <location line="+191"/>
+        <location line="-204"/>
+        <location line="+199"/>
         <source>Tracks</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-185"/>
-        <location line="+187"/>
+        <location line="-192"/>
+        <location line="+194"/>
         <source>Playlists</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-181"/>
-        <location line="+183"/>
+        <location line="-187"/>
+        <location line="+189"/>
         <source>Likes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-151"/>
+        <location line="-156"/>
         <source>About</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6330,7 +6612,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+50"/>
         <source>All</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6350,7 +6632,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+33"/>
         <source>%1: %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6366,7 +6648,7 @@
 <context>
     <name>noctara::auth::SecretServiceStore</name>
     <message>
-        <location filename="../src/auth/SecretStore.cpp" line="+379"/>
+        <location filename="../src/auth/SecretStore.cpp" line="+234"/>
         <source>Noctara saved secret</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6565,12 +6847,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+22"/>
         <source>Could not change the like: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+114"/>
+        <location line="+115"/>
         <source>Sign in to add tracks to playlists.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6601,7 +6883,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-161"/>
+        <location line="-165"/>
         <source>Added to local likes.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6611,7 +6893,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+130"/>
+        <location line="+134"/>
         <source>Added to playlist locally.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6655,7 +6937,7 @@
 <context>
     <name>noctara::ui::KeyboardController</name>
     <message>
-        <location filename="../src/ui/KeyboardController.cpp" line="+77"/>
+        <location filename="../src/ui/KeyboardController.cpp" line="+80"/>
         <source>Media keys</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6708,7 +6990,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+156"/>
+        <location line="+165"/>
         <source>Enter a valid YouTube link (youtube.com, music.youtube.com or youtu.be).</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6724,39 +7006,39 @@
     </message>
     <message>
         <location line="+18"/>
-        <location line="+206"/>
+        <location line="+204"/>
         <source>YouTube requires sign-in on this connection (common with VPN/proxy). Pick your browser&apos;s cookies or a cookies.txt file below and try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-200"/>
-        <location line="+207"/>
+        <location line="-198"/>
+        <location line="+205"/>
         <source>YouTube requires Node.js or Deno on this system so yt-dlp can load audio formats. Install Node.js or Deno and try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-202"/>
+        <location line="-200"/>
         <source>Could not inspect the YouTube link.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+61"/>
-        <location line="+192"/>
+        <location line="+194"/>
         <source>The chosen audio file could not be opened.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-187"/>
+        <location line="-189"/>
         <source>Reading audio file…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+19"/>
         <source>This file does not contain supported audio.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+49"/>
+        <location line="+48"/>
         <source>Could not read the chosen cover image.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6791,7 +7073,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+41"/>
         <source>Importing audio and computing waveform…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6801,17 +7083,17 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+36"/>
         <source>Could not create the local tracks folder.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+25"/>
         <source>Could not save the audio file.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+63"/>
         <source>Could not save the local tracks index.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6826,7 +7108,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+17"/>
         <source>Could not update track metadata.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6864,13 +7146,13 @@
 <context>
     <name>noctara::ui::NetworkController</name>
     <message>
-        <location filename="../src/ui/NetworkController.cpp" line="+55"/>
+        <location filename="../src/ui/NetworkController.cpp" line="+56"/>
         <source>%1 ms</source>
         <extracomment>Duration in milliseconds, e.g. &quot;42 ms&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+85"/>
+        <location line="+91"/>
         <source>System resolver</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6910,13 +7192,13 @@
     </message>
     <message>
         <location line="+0"/>
-        <location line="+246"/>
-        <location line="+28"/>
+        <location line="+252"/>
+        <location line="+37"/>
         <source>direct</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-258"/>
+        <location line="-273"/>
         <source>With SOCKS4 and SOCKS5 Noctara looks up server names itself, using the DNS settings above, and sends only addresses to the proxy. Choose SOCKS5 with remote DNS to let the proxy look them up.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6976,7 +7258,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+8"/>
         <source>No keyring is available, so the proxy credentials are kept only until Noctara quits.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6991,7 +7273,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="+50"/>
         <source>DNS cache cleared.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7001,8 +7283,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-342"/>
-        <location line="+343"/>
+        <location line="-354"/>
+        <location line="+355"/>
         <source>host override</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7012,13 +7294,13 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-342"/>
-        <location line="+343"/>
+        <location line="-354"/>
+        <location line="+355"/>
         <source>system resolver</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-347"/>
+        <location line="-359"/>
         <source>resolved by the proxy</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7034,12 +7316,12 @@
     </message>
     <message>
         <location line="+2"/>
-        <location line="+343"/>
+        <location line="+355"/>
         <source>system resolver (fallback)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-342"/>
+        <location line="-354"/>
         <source>DNS servers</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7049,7 +7331,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+345"/>
+        <location line="+357"/>
         <source>DNS over HTTPS (%1)</source>
         <extracomment>%1 = DoH server host name</extracomment>
         <translation type="unfinished"></translation>
@@ -7061,7 +7343,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+57"/>
         <source>Noctara network report (%1, %2)</source>
         <extracomment>Title of the copied network report; %1 = app version, %2 = date and time</extracomment>
         <translation type="unfinished"></translation>
@@ -7236,7 +7518,7 @@
 <context>
     <name>noctara::ui::TrayIcon</name>
     <message>
-        <location filename="../src/ui/TrayIcon.cpp" line="+120"/>
+        <location filename="../src/ui/TrayIcon.cpp" line="+134"/>
         <source>Previous</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7274,7 +7556,7 @@
 <context>
     <name>noctara::ui::YtDlpTool</name>
     <message>
-        <location filename="../src/ui/YtDlpTool.cpp" line="+450"/>
+        <location filename="../src/ui/YtDlpTool.cpp" line="+465"/>
         <source>Could not create the tools folder.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7324,7 +7606,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+288"/>
+        <location line="+300"/>
         <source>Cancelled.</source>
         <translation type="unfinished"></translation>
     </message>

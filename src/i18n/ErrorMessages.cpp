@@ -123,6 +123,12 @@ QString errorMessage(ErrorCode code)
                       "or use a proxy that resolves names.");
     case ErrorCode::LicenseDenied:
         return QCoreApplication::translate("Errors", "SoundCloud did not allow this protected track to play here.");
+    case ErrorCode::CastConnectionFailed:
+        return QCoreApplication::translate("Errors", "Could not connect to the Cast device.");
+    case ErrorCode::CastPlaybackFailed:
+        return QCoreApplication::translate("Errors", "The Cast device could not play this track.");
+    case ErrorCode::CastDrmSkipped:
+        return QCoreApplication::translate("Errors", "Skipped a protected track while casting.");
     }
     return QCoreApplication::translate("Errors", "Something went wrong.");
 }

@@ -80,6 +80,7 @@ public:
         cache::CacheService* cache = nullptr;  // prefetching; optional (tests)
         IPlaybackBackend& native;
         IPlaybackBackend* protectedBackend = nullptr;   // protected tracks; null: they are reported and skipped
+        IPlaybackBackend* castBackend = nullptr;        // Google Cast backend; active when connected to a Cast device
         api::LocalSourceStore* localSources = nullptr;  // user-attached and standalone local audio files
         std::function<bool()> metered;                  // the connection is metered right now
         QString statePath;                              // session.json; empty: not persisted
@@ -157,6 +158,10 @@ public:
     [[nodiscard]] QueueModel* queueModel() noexcept { return &m_queueModel; }
     [[nodiscard]] const PlaybackQueue& queue() const noexcept { return m_queue; }
     void invalidateBlockedTracks();
+    // Switches active output between local backends and the Cast backend without losing track position.
+    void setCastActive(bool active);
+    // Plays the current protected track locally when the Cast device could not play it natively.
+    void fallbackCastDrmToLocal();
 
     // Loudness curve of the volume slider: what the mixer multiplies by.
     [[nodiscard]] static double gainFor(double volume, bool muted) noexcept;
@@ -221,8 +226,11 @@ private:
     cache::CacheService* m_cache;
     IPlaybackBackend& m_native;
     IPlaybackBackend* m_protected;
+    IPlaybackBackend* m_cast = nullptr;
     api::LocalSourceStore* m_localSources = nullptr;
     IPlaybackBackend* m_active;  // the backend of the current item
+    bool m_castActive = false;
+    std::uint64_t m_castDrmFallbackSerial = 0;
     std::function<bool()> m_metered;
     SessionStore m_store;
     SessionState m_session;

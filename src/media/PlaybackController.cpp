@@ -59,6 +59,7 @@ PlaybackController::PlaybackController(Dependencies dependencies, QObject* paren
     , m_cache(dependencies.cache)
     , m_native(dependencies.native)
     , m_protected(dependencies.protectedBackend)
+    , m_cast(dependencies.castBackend)
     , m_localSources(dependencies.localSources)
     , m_active(&m_native)
     , m_metered(dependencies.metered ? std::move(dependencies.metered) : [] { return false; })
@@ -80,6 +81,9 @@ PlaybackController::PlaybackController(Dependencies dependencies, QObject* paren
     connectBackend(m_native);
     if (m_protected != nullptr) {
         connectBackend(*m_protected);
+    }
+    if (m_cast != nullptr) {
+        connectBackend(*m_cast);
     }
     connect(&m_settings, &settings::SettingsStore::valueChanged, this, [this](const QString& key) {
         if (key == QLatin1StringView(keys::Crossfade)) {
@@ -184,7 +188,46 @@ void PlaybackController::connectBackend(IPlaybackBackend& backend)
 
 IPlaybackBackend& PlaybackController::backendFor(const PlaybackSource& source) noexcept
 {
+    if (m_castActive && m_cast != nullptr) {
+        if (source.info.drm) {
+            const bool localFallback =
+                m_castDrmFallbackSerial == m_trackSerial || m_settings.stringValue(keys::CastDrmBehavior) == u"local";
+            if (localFallback) {
+                return m_protected != nullptr ? *m_protected : m_native;
+            }
+        }
+        return *m_cast;
+    }
     return source.info.drm && m_protected != nullptr ? *m_protected : m_native;
+}
+
+void PlaybackController::setCastActive(bool active)
+{
+    if (m_cast == nullptr || m_castActive == active) {
+        return;
+    }
+    const bool hadTrack = hasTrack() && m_started && !m_ended;
+    const std::int64_t pos = position();
+    const bool wasPlaying = playing();
+    m_castActive = active;
+    m_castDrmFallbackSerial = 0;
+    if (hadTrack) {
+        startCurrent(pos, !wasPlaying);
+    } else if (!active && m_active == m_cast) {
+        activate(m_native);
+    }
+}
+
+void PlaybackController::fallbackCastDrmToLocal()
+{
+    if (!m_castActive || !hasTrack()) {
+        return;
+    }
+    const std::int64_t pos = position();
+    const bool wasPlaying = playing() || m_pendingPlay;
+    // startCurrent() increments m_trackSerial before calling sourceFor()/backendFor().
+    m_castDrmFallbackSerial = m_trackSerial + 1;
+    startCurrent(pos, !wasPlaying);
 }
 
 void PlaybackController::activate(IPlaybackBackend& backend)
@@ -273,6 +316,9 @@ PlaybackController::~PlaybackController()
     m_native.stop();
     if (m_protected != nullptr) {
         m_protected->stop();
+    }
+    if (m_cast != nullptr) {
+        m_cast->stop();
     }
     m_store.flush();
 }
@@ -532,6 +578,9 @@ std::optional<PlaybackSource> PlaybackController::sourceFor(const QueueItem& ite
             source.info.artist = track.artist();
             source.info.durationMs = track.durationMs;
             source.info.protocol = cache::StreamProtocol::Progressive;
+            if (!track.artwork().isEmpty()) {
+                source.info.artworkUrl = QUrl(track.artwork());
+            }
             return source;
         }
     }
@@ -542,7 +591,13 @@ std::optional<PlaybackSource> PlaybackController::sourceFor(const QueueItem& ite
         return refuse(ErrorCode::NotPlayable);
     }
     if (track.drm()) {
-        if (m_protected == nullptr || !m_settings.boolValue(keys::ProtectedEnabled)) {
+        const bool castingDrm = m_castActive && m_cast != nullptr;
+        const QString castDrmMode = castingDrm ? m_settings.stringValue(keys::CastDrmBehavior) : QString();
+        if (castingDrm && castDrmMode == u"skip") {
+            return refuse(ErrorCode::CastDrmSkipped);
+        }
+        const bool useNativeCastDrm = castingDrm && castDrmMode == u"cast" && m_castDrmFallbackSerial != m_trackSerial;
+        if (!useNativeCastDrm && (m_protected == nullptr || !m_settings.boolValue(keys::ProtectedEnabled))) {
             return refuse(ErrorCode::ProtectedPlayback);
         }
         const std::optional<api::Transcoding> transcoding = api::pickProtectedTranscoding(track, preference());
@@ -775,7 +830,9 @@ void PlaybackController::onFailed(const Error& error)
     case ErrorCode::ProtectedPlayerMissing:
     case ErrorCode::ProtectedPlayerInstalling:
     case ErrorCode::ProtectedPlayerFailed:
-    case ErrorCode::ProtectedNetworkUnsupported: skipAfterError(error.code, !m_pendingPlay); return;
+    case ErrorCode::ProtectedNetworkUnsupported:
+    case ErrorCode::CastPlaybackFailed:
+    case ErrorCode::CastDrmSkipped: skipAfterError(error.code, !m_pendingPlay); return;
     default:
         // A network problem: the track stays; playing again retries from where it stopped.
         m_error = static_cast<int>(error.code);

@@ -19,6 +19,7 @@ Q_LOGGING_CATEGORY(lcApi, "noctara.api")
 Q_LOGGING_CATEGORY(lcMedia, "noctara.media")
 Q_LOGGING_CATEGORY(lcAuth, "noctara.auth")
 Q_LOGGING_CATEGORY(lcDrm, "noctara.drm")
+Q_LOGGING_CATEGORY(lcCast, "noctara.cast")
 
 namespace noctara::log {
 

@@ -127,6 +127,19 @@ Result<void> validateClientId(const QVariant& value)
     return invalid(id, "a client ID (24–64 letters and digits)");
 }
 
+Result<void> validateCastReceiverAppId(const QVariant& value)
+{
+    const QString id = value.toString().trimmed();
+    const bool hex = std::ranges::all_of(id, [](QChar c) {
+        const char16_t u = c.unicode();
+        return (u >= u'0' && u <= u'9') || (u >= u'A' && u <= u'F') || (u >= u'a' && u <= u'f');
+    });
+    if (id.isEmpty() || (id.size() == 8 && hex)) {
+        return {};
+    }
+    return invalid(id, "an 8-character hexadecimal Cast receiver app ID (e.g. CC1AD845)");
+}
+
 Result<void> validateDohUrl(const QVariant& value)
 {
     const QString text = value.toString();
@@ -244,6 +257,9 @@ std::vector<Section> builtinSections()
         {"playback.protected", Playback, QT_TRANSLATE_NOOP("Settings", "Protected tracks"),
          QT_TRANSLATE_NOOP("Settings", "Tracks SoundCloud streams only encrypted (DRM). They play in a small "
                                        "background player with Widevine and are never stored on this computer.")},
+        {"playback.cast", Playback, QT_TRANSLATE_NOOP("Settings", "Casting (Google Cast & DLNA)"),
+         QT_TRANSLATE_NOOP("Settings", "Stream playback to Google Cast, Chromecast, Android TV and DLNA/UPnP TVs "
+                                       "or speakers on your local network.")},
 
         {"performance.gpu", Performance, QT_TRANSLATE_NOOP("Settings", "Graphics"),
          QT_TRANSLATE_NOOP("Settings", "GPU acceleration. Changes take effect after a restart.")},
@@ -802,6 +818,75 @@ std::vector<Definition> builtinDefinitions()
                         "Settings", "It only plays audio and never needs the GPU. Applies when it next starts."),
                     .flags = flag::Advanced,
                     .visibleWhen = Condition{keys::ProtectedEnabled, {"true"}}});
+
+    defs.push_back({.key = keys::CastEnabled,
+                    .type = Type::Bool,
+                    .defaultValue = true,
+                    .category = Playback,
+                    .label = QT_TRANSLATE_NOOP("Settings", "Enable network casting"),
+                    .description = QT_TRANSLATE_NOOP(
+                        "Settings", "Show the Cast button in the player and discover Google Cast and DLNA devices "
+                                    "on your local network.")});
+    defs.push_back({.key = keys::CastDlnaEnabled,
+                    .type = Type::Bool,
+                    .defaultValue = true,
+                    .category = Playback,
+                    .label = QT_TRANSLATE_NOOP("Settings", "Discover DLNA / UPnP devices"),
+                    .description = QT_TRANSLATE_NOOP(
+                        "Settings", "Find Smart TVs (LG webOS, Samsung, Sony) and audio receivers that support "
+                                    "DLNA/UPnP MediaRenderer. DLNA does not support Widevine DRM."),
+                    .visibleWhen = Condition{keys::CastEnabled, {"true"}}});
+    defs.push_back(
+        {.key = keys::CastDelivery,
+         .type = Type::Enum,
+         .defaultValue = str("bridge"),
+         .options = {{"bridge", QT_TRANSLATE_NOOP("Settings", "Through Noctara (recommended)")},
+                     {"direct", QT_TRANSLATE_NOOP("Settings", "Direct stream URL")}},
+         .category = Playback,
+         .label = QT_TRANSLATE_NOOP("Settings", "Stream delivery"),
+         .description = QT_TRANSLATE_NOOP(
+             "Settings", "Through Noctara streams from the local audio cache and honours your proxy, DNS and local "
+                         "tracks. Direct hands SoundCloud's URL straight to the Cast device (local tracks still use "
+                         "the local bridge)."),
+         .visibleWhen = Condition{keys::CastEnabled, {"true"}}});
+    defs.push_back(
+        {.key = keys::CastDrmBehavior,
+         .type = Type::Enum,
+         .defaultValue = str("cast"),
+         .options = {{"cast", QT_TRANSLATE_NOOP("Settings", "Play on Cast device (Widevine)")},
+                     {"local", QT_TRANSLATE_NOOP("Settings", "Play on this computer")},
+                     {"skip", QT_TRANSLATE_NOOP("Settings", "Skip protected tracks")}},
+         .category = Playback,
+         .label = QT_TRANSLATE_NOOP("Settings", "Protected tracks while casting"),
+         .description = QT_TRANSLATE_NOOP(
+             "Settings", "Streams protected tracks natively to the Cast device's built-in Widevine player, falling "
+                         "back to this computer if the device cannot play them."),
+         .visibleWhen = Condition{keys::CastEnabled, {"true"}}});
+    defs.push_back({.key = keys::CastPort,
+                    .type = Type::Int,
+                    .defaultValue = integer(0),
+                    .min = 0,
+                    .max = 65535,
+                    .step = 1,
+                    .category = Playback,
+                    .label = QT_TRANSLATE_NOOP("Settings", "Local media server port"),
+                    .description = QT_TRANSLATE_NOOP(
+                        "Settings", "TCP port for the local Cast media bridge. 0 picks any free port automatically; "
+                                    "set a fixed port if your firewall needs an explicit rule."),
+                    .flags = flag::Advanced,
+                    .visibleWhen = Condition{keys::CastEnabled, {"true"}}});
+    defs.push_back(
+        {.key = keys::CastReceiverAppId,
+         .type = Type::String,
+         .defaultValue = str(""),
+         .category = Playback,
+         .label = QT_TRANSLATE_NOOP("Settings", "Custom Cast receiver ID"),
+         .description = QT_TRANSLATE_NOOP(
+             "Settings", "Optional 8-character Cast receiver application ID. Empty uses Google's Default Media "
+                         "Receiver (CC1AD845) and the DRM-capable receiver (A12D4273) for protected tracks."),
+         .flags = flag::Advanced,
+         .visibleWhen = Condition{keys::CastEnabled, {"true"}},
+         .validator = validateCastReceiverAppId});
 
     defs.push_back({.key = keys::NavPosition,
                     .type = Type::Enum,

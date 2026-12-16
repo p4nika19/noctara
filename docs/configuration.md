@@ -264,6 +264,19 @@ Tracks SoundCloud streams only encrypted (DRM). They play in a small background 
 | `idle_shutdown` | integer | `5` | 1 … 60 | **Close the protected player after.** Frees its memory when no protected track has played for this long. A paused track resumes where it was. (*advanced*, env `NOCTARA_PLAYBACK_PROTECTED_IDLE_SHUTDOWN`) |
 | `gpu` | bool | `false` | — | **Protected player uses the GPU.** It only plays audio and never needs the GPU. Applies when it next starts. (*advanced*, env `NOCTARA_PLAYBACK_PROTECTED_GPU`) |
 
+### `[playback.cast]` Casting (Google Cast & DLNA)
+
+Stream playback to Google Cast, Chromecast, Android TV and DLNA/UPnP TVs or speakers on your local network.
+
+| Key | Type | Default | Allowed | Description |
+|---|---|---|---|---|
+| `enabled` | bool | `true` | — | **Enable network casting.** Show the Cast button in the player and discover Google Cast and DLNA devices on your local network. (env `NOCTARA_PLAYBACK_CAST_ENABLED`) |
+| `dlna_enabled` | bool | `true` | — | **Discover DLNA / UPnP devices.** Find Smart TVs (LG webOS, Samsung, Sony) and audio receivers that support DLNA/UPnP MediaRenderer. DLNA does not support Widevine DRM. (env `NOCTARA_PLAYBACK_CAST_DLNA_ENABLED`) |
+| `delivery` | enum | `"bridge"` | `bridge`, `direct` | **Stream delivery.** Through Noctara streams from the local audio cache and honours your proxy, DNS and local tracks. Direct hands SoundCloud's URL straight to the Cast device (local tracks still use the local bridge). (env `NOCTARA_PLAYBACK_CAST_DELIVERY`) |
+| `drm_behavior` | enum | `"cast"` | `cast`, `local`, `skip` | **Protected tracks while casting.** Streams protected tracks natively to the Cast device's built-in Widevine player, falling back to this computer if the device cannot play them. (env `NOCTARA_PLAYBACK_CAST_DRM_BEHAVIOR`) |
+| `port` | integer | `0` | 0 … 65535 | **Local media server port.** TCP port for the local Cast media bridge. 0 picks any free port automatically; set a fixed port if your firewall needs an explicit rule. (*advanced*, env `NOCTARA_PLAYBACK_CAST_PORT`) |
+| `receiver_app_id` | string | `""` | — | **Custom Cast receiver ID.** Optional 8-character Cast receiver application ID. Empty uses Google's Default Media Receiver (CC1AD845) and the DRM-capable receiver (A12D4273) for protected tracks. (*advanced*, env `NOCTARA_PLAYBACK_CAST_RECEIVER_APP_ID`) |
+
 ## Library & Content
 
 ### `[library.loading]` Loading

@@ -676,6 +676,12 @@ void installStubs(stub::Factory player)
     stub::singleton("Artwork", QStringLiteral("({hasArtwork: false, revision: 0})"));
     stub::singleton("App", QStringLiteral("({copyArtwork: url => {}, saveArtwork: (url, file) => {}, "
                                           "graphicsNotice: ''})"));
+    stub::singleton(
+        "Cast", QStringLiteral("({enabled: true, connected: false, connecting: false, deviceId: '', "
+                               "deviceName: '', deviceModel: '', deviceKind: 'tv', deviceProtocol: 'cast', "
+                               "deviceVolume: 1, deviceMuted: false, devices: [], statusText: '', "
+                               "refresh: () => {}, connectDevice: id => {}, connectManual: h => {}, "
+                               "disconnectDevice: () => {}, setDeviceVolume: v => {}, toggleDeviceMute: () => {}})"));
     if (player) {
         stub::singleton("Player", std::move(player));
     } else {
