@@ -31,9 +31,10 @@ PowerSnapshot readPowerStatus()
     return out;
 }
 
-class PowerEventFilter final : public QAbstractNativeEventFilter {
-public:
-    explicit PowerEventFilter(PowerMonitor* owner)
+}  // namespace
+
+struct PowerMonitor::Impl final : public QAbstractNativeEventFilter {
+    explicit Impl(PowerMonitor* owner)
         : m_owner(owner)
     {
     }
@@ -61,36 +62,30 @@ public:
         return false;
     }
 
-private:
     QPointer<PowerMonitor> m_owner;
-};
-
-}  // namespace
-
-struct PowerMonitor::Impl {
-    std::unique_ptr<PowerEventFilter> filter;
+    bool installed = false;
 };
 
 PowerMonitor::PowerMonitor(QObject* parent)
     : QObject(parent)
-    , m_impl(std::make_unique<Impl>())
+    , m_impl(std::make_unique<Impl>(this))
 {
     const PowerSnapshot initial = readPowerStatus();
     update(initial.reachable, initial.onBattery, initial.batteryPresent);
 
     if (auto* app = QCoreApplication::instance()) {
-        m_impl->filter = std::make_unique<PowerEventFilter>(this);
-        app->installNativeEventFilter(m_impl->filter.get());
+        app->installNativeEventFilter(m_impl.get());
+        m_impl->installed = true;
     }
 }
 
 PowerMonitor::~PowerMonitor()
 {
-    if (m_impl && m_impl->filter) {
+    if (m_impl && m_impl->installed) {
         if (auto* app = QCoreApplication::instance()) {
-            app->removeNativeEventFilter(m_impl->filter.get());
+            app->removeNativeEventFilter(m_impl.get());
         }
-        m_impl->filter.reset();
+        m_impl->installed = false;
     }
 }
 
