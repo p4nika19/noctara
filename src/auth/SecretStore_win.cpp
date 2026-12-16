@@ -14,7 +14,8 @@ namespace {
 
 std::wstring targetNameFor(const QString& key)
 {
-    return (QStringLiteral("Noctara/") + key).toStdWString();
+    const QString full = QStringLiteral("Noctara/") + key;
+    return full.toStdWString();
 }
 
 Error credError(DWORD err)
