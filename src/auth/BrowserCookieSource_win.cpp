@@ -67,10 +67,10 @@ QString roamingAppData(const QString& home)
     return env.isEmpty() ? (home + QStringLiteral("/AppData/Roaming")) : QDir::fromNativeSeparators(env);
 }
 
-QString findLocalState(const QString& profileDirectory)
+QString findLocalState(const QString& startDirectory)
 {
-    QDir dir(profileDirectory);
-    for (int depth = 0; depth < 3; ++depth) {
+    QDir dir(startDirectory);
+    for (int depth = 0; depth < 4; ++depth) {
         const QString candidate = dir.filePath(QStringLiteral("Local State"));
         if (QFileInfo::exists(candidate)) {
             return candidate;
@@ -124,7 +124,7 @@ Result<std::optional<QByteArray>> platformSafeStoragePassword(const BrowserProfi
     if (cancel != nullptr && cancel->isCancelled()) {
         return fail(ErrorCode::Cancelled, "Browser cookie import cancelled");
     }
-    const QString localStatePath = findLocalState(profile.profileDirectory);
+    const QString localStatePath = findLocalState(QFileInfo(profile.databasePath).absolutePath());
     if (localStatePath.isEmpty()) {
         return std::nullopt;
     }
