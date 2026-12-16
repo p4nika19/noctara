@@ -5,10 +5,11 @@
 #include "cache/TrackInfo.hpp"
 #include "core/FileIo.hpp"
 
+#include <QDir>
 #include <QFile>
 
-#include <cstdio>
 #include <memory>
+#include <string>
 #include <taglib/attachedpictureframe.h>
 #include <taglib/flacpicture.h>
 #include <taglib/id3v2tag.h>
@@ -67,15 +68,21 @@ bool isOpus(const QString& path)
 
 std::unique_ptr<TagLib::File> openFile(const QString& path, Container container)
 {
-    const QByteArray name = QFile::encodeName(path);
+#ifdef _WIN32
+    const std::wstring wide = QDir::toNativeSeparators(path).toStdWString();
+    const wchar_t* name = wide.c_str();
+#else
+    const QByteArray encoded = QFile::encodeName(path);
+    const char* name = encoded.constData();
+#endif
     switch (container) {
-    case Container::Mpeg: return std::make_unique<TagLib::MPEG::File>(name.constData());
-    case Container::Mp4: return std::make_unique<TagLib::MP4::File>(name.constData());
+    case Container::Mpeg: return std::make_unique<TagLib::MPEG::File>(name);
+    case Container::Mp4: return std::make_unique<TagLib::MP4::File>(name);
     case Container::Ogg:
         if (isOpus(path)) {
-            return std::make_unique<TagLib::Ogg::Opus::File>(name.constData());
+            return std::make_unique<TagLib::Ogg::Opus::File>(name);
         }
-        return std::make_unique<TagLib::Vorbis::File>(name.constData());
+        return std::make_unique<TagLib::Vorbis::File>(name);
     case Container::Unknown: break;
     }
     return nullptr;
@@ -316,9 +323,9 @@ Result<void> writeTags(const QString& path, const TagData& tags, const QByteArra
             return fail(ErrorCode::Corrupt, "tagging changed the audio properties");
         }
     }
-    if (std::rename(QFile::encodeName(temp).constData(), QFile::encodeName(path).constData()) != 0) {
+    if (!replaceFileAtomic(temp, path)) {
         discard();
-        return fail(errorCodeFromErrno(errno), "rename after tagging failed");
+        return fail(ErrorCode::IoError, "rename after tagging failed");
     }
     return {};
 }

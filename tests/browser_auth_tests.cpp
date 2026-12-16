@@ -47,6 +47,10 @@ void execute(sqlite3* database, const char* sql)
 constexpr int kPbkdf2Iterations = 1003;
 constexpr QLatin1StringView kChromiumRootSubpath("/Library/Application Support/Chromium");
 constexpr QLatin1StringView kFirefoxRootSubpath("/Library/Application Support/Firefox");
+#elif defined(NOCTARA_OS_WINDOWS)
+constexpr int kPbkdf2Iterations = 1;
+constexpr QLatin1StringView kChromiumRootSubpath("/AppData/Local/Chromium/User Data");
+constexpr QLatin1StringView kFirefoxRootSubpath("/AppData/Roaming/Mozilla/Firefox");
 #else
 constexpr int kPbkdf2Iterations = 1;
 constexpr QLatin1StringView kChromiumRootSubpath("/.config/chromium");
@@ -336,7 +340,9 @@ TEST_SUITE("auth.browser-cookies")
         auto token = importToken(source, chromiumProfile(database));
         REQUIRE(token);
         CHECK(*token == QByteArrayLiteral("v10-token"));
+#ifndef NOCTARA_OS_WINDOWS
         CHECK(keyring.calls == 0);  // no keyring prompt for a value that does not need it
+#endif
     }
 #endif
 

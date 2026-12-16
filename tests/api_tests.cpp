@@ -1233,7 +1233,12 @@ TEST_SUITE("api.snapshot")
     TEST_CASE("a store root with percent signs keeps the lists inside it")
     {
         QTemporaryDir dir;
-        const QString root = dir.filePath(QStringLiteral("dav:prefix=%2Fdav%3Ax/library"));  // like a gvfs mount
+#ifdef _WIN32
+        const QString mountName = QStringLiteral("dav_prefix=%2Fdav%3Ax");  // ':' is illegal in NTFS names
+#else
+        const QString mountName = QStringLiteral("dav:prefix=%2Fdav%3Ax");  // like a gvfs mount
+#endif
+        const QString root = dir.filePath(mountName + QStringLiteral("/library"));
         SnapshotStore store(root);
         Snapshot snapshot;
         Track track;
@@ -1244,8 +1249,7 @@ TEST_SUITE("api.snapshot")
         store.save(QStringLiteral("likes"), snapshot);
         store.flush();
         CHECK(QFile::exists(root + QStringLiteral("/7/likes.json")));
-        CHECK(QDir(dir.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot) ==
-              QStringList{QStringLiteral("dav:prefix=%2Fdav%3Ax")});
+        CHECK(QDir(dir.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot) == QStringList{mountName});
         store.forget(7);
         CHECK_FALSE(QDir(root + QStringLiteral("/7")).exists());
         store.clear();

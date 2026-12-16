@@ -57,14 +57,22 @@ constexpr std::array kFirefoxBrowsers{
 
 QString localAppData(const QString& home)
 {
-    const QString env = qEnvironmentVariable("LOCALAPPDATA");
-    return env.isEmpty() ? (home + QStringLiteral("/AppData/Local")) : QDir::fromNativeSeparators(env);
+    if (QDir::cleanPath(home) == QDir::cleanPath(QDir::homePath())) {
+        if (const QString env = qEnvironmentVariable("LOCALAPPDATA"); !env.isEmpty()) {
+            return QDir::fromNativeSeparators(env);
+        }
+    }
+    return home + QStringLiteral("/AppData/Local");
 }
 
 QString roamingAppData(const QString& home)
 {
-    const QString env = qEnvironmentVariable("APPDATA");
-    return env.isEmpty() ? (home + QStringLiteral("/AppData/Roaming")) : QDir::fromNativeSeparators(env);
+    if (QDir::cleanPath(home) == QDir::cleanPath(QDir::homePath())) {
+        if (const QString env = qEnvironmentVariable("APPDATA"); !env.isEmpty()) {
+            return QDir::fromNativeSeparators(env);
+        }
+    }
+    return home + QStringLiteral("/AppData/Roaming");
 }
 
 QString findLocalState(const QString& startDirectory)
