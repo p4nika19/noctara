@@ -24,13 +24,21 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QProcess>
 #include <QSocketNotifier>
 #include <QTimer>
 
+#include <array>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#ifdef _WIN32
+#include <io.h>
+#include <thread>
+#include <windows.h>
+#else
 #include <unistd.h>
+#endif
 
 namespace {
 
@@ -39,10 +47,27 @@ using namespace noctara;
 class MockHelper : public QObject {
 public:
     MockHelper()
+#ifndef _WIN32
         : m_stdin(STDIN_FILENO, QSocketNotifier::Read)
+#endif
     {
         m_duration = qEnvironmentVariableIntegerValue("NOCTARA_MOCK_DRM_DURATION_MS").value_or(3000);
+#ifdef _WIN32
+        m_stdinReader = std::jthread([this] {
+            std::array<char, 4096> chunk{};
+            while (true) {
+                const int got = ::_read(0, chunk.data(), static_cast<unsigned>(chunk.size()));
+                if (got <= 0) {
+                    QMetaObject::invokeMethod(this, &MockHelper::quit, Qt::QueuedConnection);
+                    return;
+                }
+                const QByteArray bytes(chunk.data(), got);
+                QMetaObject::invokeMethod(this, [this, bytes] { consumeInput(bytes); }, Qt::QueuedConnection);
+            }
+        });
+#else
         connect(&m_stdin, &QSocketNotifier::activated, this, &MockHelper::readInput);
+#endif
         connect(&m_tick, &QTimer::timeout, this, &MockHelper::tick);
         m_tick.setInterval(50);
         QJsonArray arguments;
@@ -51,6 +76,17 @@ public:
         }
         log(QStringLiteral("args ") + QString::fromUtf8(QJsonDocument(arguments).toJson(QJsonDocument::Compact)));
         if (qEnvironmentVariableIntValue("NOCTARA_MOCK_DRM_CHILD") == 1) {
+#ifdef _WIN32
+            auto* child = new QProcess(this);
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+            env.insert(QStringLiteral("NOCTARA_MOCK_DRM_SLEEP"), QStringLiteral("1"));
+            env.remove(QStringLiteral("NOCTARA_MOCK_DRM_CHILD"));
+            child->setProcessEnvironment(env);
+            child->start(QCoreApplication::applicationFilePath(), {});
+            if (child->waitForStarted(3000)) {
+                log(QStringLiteral("child %1").arg(child->processId()));
+            }
+#else
             const pid_t child = ::fork();
             if (child == 0) {
                 for (;;) {
@@ -58,6 +94,7 @@ public:
                 }
             }
             log(QStringLiteral("child %1").arg(child));
+#endif
         }
         if (qEnvironmentVariableIntValue("NOCTARA_MOCK_DRM_OVERLONG_LOG") == 1) {
             log(QString(1024 * 1024, u'x'));
@@ -106,6 +143,7 @@ private:
         return std::min<qint64>(m_duration, m_base + (m_playing ? m_clock.elapsed() : 0));
     }
 
+#ifndef _WIN32
     void readInput()
     {
         std::array<char, 4096> chunk{};
@@ -114,10 +152,19 @@ private:
             quit();  // Noctara is gone
             return;
         }
-        m_buffer.append(chunk.data(), got);
+        consumeInput(QByteArray(chunk.data(), got));
+    }
+#endif
+
+    void consumeInput(const QByteArray& chunk)
+    {
+        m_buffer.append(chunk);
         qsizetype newline = 0;
         while ((newline = m_buffer.indexOf('\n')) >= 0) {
-            const QByteArray line = m_buffer.left(newline);
+            QByteArray line = m_buffer.left(newline);
+            if (line.endsWith('\r')) {
+                line.chop(1);
+            }
             m_buffer.remove(0, newline + 1);
             if (!m_silent) {
                 log(QStringLiteral("got ") + QString::fromUtf8(line));
@@ -179,7 +226,9 @@ private:
             QCoreApplication::quit();
             return;
         }
+#ifndef _WIN32
         m_stdin.setEnabled(false);
+#endif
         if (m_quitting) {
             return;
         }
@@ -261,7 +310,11 @@ private:
         }
     }
 
+#ifdef _WIN32
+    std::jthread m_stdinReader;
+#else
     QSocketNotifier m_stdin;
+#endif
     QByteArray m_buffer;
     QTimer m_tick;
     QElapsedTimer m_clock;
@@ -277,7 +330,19 @@ private:
 
 int main(int argc, char** argv)
 {
+#ifdef _WIN32
+    if (qEnvironmentVariableIntValue("NOCTARA_MOCK_DRM_SLEEP") == 1) {
+        ::Sleep(INFINITE);
+        return 0;
+    }
+#endif
     QCoreApplication app(argc, argv);
     MockHelper helper;
-    return QCoreApplication::exec();
+    const int code = QCoreApplication::exec();
+#ifdef _WIN32
+    // The stdin reader thread may still be blocked inside _read(0) if shutdown arrived over stdin before EOF.
+    ::ExitProcess(static_cast<UINT>(code));
+#else
+    return code;
+#endif
 }

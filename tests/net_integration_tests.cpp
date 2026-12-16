@@ -15,14 +15,19 @@
 #include <QTimer>
 
 #include <algorithm>
-#include <arpa/inet.h>
 #include <array>
 #include <atomic>
 #include <map>
+#include <thread>
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
+#include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
-#include <thread>
 #include <unistd.h>
+#endif
 
 using namespace noctara;
 using namespace noctara::net;
@@ -77,7 +82,7 @@ DnsConfig customServers(std::vector<std::uint16_t> ports, bool fallback)
 // A UDP port with nothing listening: queries are refused immediately (ICMP port unreachable).
 std::uint16_t deadPort()
 {
-    const test::TcpServer probe([](int) {});
+    const test::TcpServer probe([](test::SocketHandle) {});
     return probe.port();
 }
 
@@ -85,8 +90,16 @@ std::uint16_t deadPort()
 class SilentUdpServer {
 public:
     SilentUdpServer()
-        : m_fd(::socket(AF_INET, SOCK_DGRAM, 0))
     {
+#ifdef _WIN32
+        WSADATA wsa{};
+        (void)::WSAStartup(MAKEWORD(2, 2), &wsa);
+        m_fd = ::socket(AF_INET, SOCK_DGRAM, 0);
+        u_long nb = 1;
+        (void)::ioctlsocket(m_fd, FIONBIO, &nb);
+#else
+        m_fd = ::socket(AF_INET, SOCK_DGRAM, 0);
+#endif
         sockaddr_in address{};
         address.sin_family = AF_INET;
         address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
@@ -96,7 +109,14 @@ public:
         REQUIRE(::getsockname(m_fd, raw, &length) == 0);
         m_port = ntohs(address.sin_port);
     }
-    ~SilentUdpServer() { ::close(m_fd); }
+    ~SilentUdpServer()
+    {
+#ifdef _WIN32
+        ::closesocket(m_fd);
+#else
+        ::close(m_fd);
+#endif
+    }
     SilentUdpServer(const SilentUdpServer&) = delete;
     SilentUdpServer& operator=(const SilentUdpServer&) = delete;
     SilentUdpServer(SilentUdpServer&&) = delete;
@@ -106,11 +126,19 @@ public:
     [[nodiscard]] bool received() const
     {
         char byte = 0;
+#ifdef _WIN32
+        return ::recv(m_fd, &byte, 1, MSG_PEEK) >= 0;
+#else
         return ::recv(m_fd, &byte, 1, MSG_DONTWAIT | MSG_PEEK) >= 0;
+#endif
     }
 
 private:
-    int m_fd;
+#ifdef _WIN32
+    SOCKET m_fd = INVALID_SOCKET;
+#else
+    int m_fd = -1;
+#endif
     std::uint16_t m_port = 0;
 };
 
@@ -452,9 +480,15 @@ TEST_SUITE("net.resolver")
     {
         const test::DnsServer table;
         const test::DohServer doh(table);
+#ifdef _WIN32
+        const SOCKET fd = ::socket(AF_INET, SOCK_STREAM, 0);
+        REQUIRE(fd != INVALID_SOCKET);
+        const auto closeFd = qScopeGuard([fd] { ::closesocket(fd); });
+#else
         const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
         REQUIRE(fd >= 0);
         const auto closeFd = qScopeGuard([fd] { ::close(fd); });
+#endif
         sockaddr_in address{};
         address.sin_family = AF_INET;
         address.sin_port = htons(doh.port());
@@ -462,11 +496,17 @@ TEST_SUITE("net.resolver")
         auto* raw = reinterpret_cast<sockaddr*>(&address);  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
         REQUIRE(::connect(fd, raw, sizeof(address)) == 0);
         const QByteArray request = "POST /dns-query HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n";
+#ifdef _WIN32
+        REQUIRE(::send(fd, request.constData(), static_cast<int>(request.size()), 0) == request.size());
+        std::array<char, 256> buffer{};
+        const int got = ::recv(fd, buffer.data(), static_cast<int>(buffer.size()), 0);
+#else
         REQUIRE(::send(fd, request.constData(), static_cast<std::size_t>(request.size()), 0) == request.size());
         std::array<char, 256> buffer{};
         const ssize_t got = ::recv(fd, buffer.data(), buffer.size(), 0);
+#endif
         REQUIRE(got > 0);
-        CHECK(QByteArray(buffer.data(), got).startsWith("HTTP/1.1 404 "));
+        CHECK(QByteArray(buffer.data(), static_cast<qsizetype>(got)).startsWith("HTTP/1.1 404 "));
     }
 
     TEST_CASE("DoH at an IPv6 literal address answers in strict mode")

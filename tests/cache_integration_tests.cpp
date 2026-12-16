@@ -8,6 +8,7 @@
 #include "cache/FileOps.hpp"
 #include "cache/Hash.hpp"
 #include "cache/MemoryTier.hpp"
+#include "core/FileIo.hpp"
 #include "core/UniqueFd.hpp"
 #include "net/CurlTransport.hpp"
 #include "net/DnsResolver.hpp"
@@ -21,7 +22,6 @@
 #include <QTemporaryDir>
 
 #include <algorithm>
-#include <fcntl.h>
 #include <thread>
 
 using namespace noctara;
@@ -194,7 +194,7 @@ TEST_CASE("cache benchmark" * doctest::skip())
         out.write(piece);
     }
     out.close();
-    const UniqueFd fd(::open(QFile::encodeName(file).constData(), O_RDONLY | O_CLOEXEC));
+    const UniqueFd fd = openFileReadOnly(file);
     std::vector<double> samples;
     for (int i = 0; i < 2000; ++i) {
         timer.restart();

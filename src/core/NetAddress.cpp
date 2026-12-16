@@ -1,8 +1,13 @@
 #include "core/NetAddress.hpp"
 
 #include <algorithm>
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#endif
 
 namespace noctara {
 
@@ -104,7 +109,13 @@ QString IpAddress::toString() const
 {
     std::array<char, INET6_ADDRSTRLEN> buffer{};
     const int af = m_family == AddressFamily::V4 ? AF_INET : AF_INET6;
-    if (::inet_ntop(af, m_bytes.data(), buffer.data(), static_cast<socklen_t>(buffer.size())) == nullptr) {
+    if (::inet_ntop(af, m_bytes.data(), buffer.data(),
+#ifdef _WIN32
+                    buffer.size()
+#else
+                    static_cast<socklen_t>(buffer.size())
+#endif
+                        ) == nullptr) {
         return {};
     }
     return QString::fromLatin1(buffer.data());

@@ -7,7 +7,17 @@ function find_qt_tool(target, name)
     for _, dir in ipairs({qt.bindir_host, qt.bindir, qt.libexecdir_host, qt.libexecdir}) do
         if dir then table.insert(dirs, dir) end
     end
-    local tool = find_file(name, dirs)
+    if qt.sdkdir then
+        table.insert(dirs, path.join(qt.sdkdir, "share", "qt6", "bin"))
+        table.insert(dirs, path.join(qt.sdkdir, "bin"))
+    end
+    local tool = nil
+    if is_host("windows", "msys") then
+        tool = find_file(name .. ".exe", dirs)
+    end
+    if not tool then
+        tool = find_file(name, dirs)
+    end
     if not (tool and os.isexec(tool)) then
         -- The tools ship in separate distribution packages; say which one is missing.
         local packages = {

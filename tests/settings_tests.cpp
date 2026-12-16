@@ -19,7 +19,9 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 
+#ifndef _WIN32
 #include <unistd.h>
+#endif
 
 using namespace noctara;
 using namespace noctara::settings;
@@ -558,6 +560,9 @@ TEST_SUITE("settings.file")
 
     TEST_CASE("a failed save is reported and written by the next flush")
     {
+#ifdef _WIN32
+        return;  // POSIX directory permission bits do not block owner writes on Windows
+#else
         if (::geteuid() == 0) {
             return;  // root ignores the directory permissions this case relies on
         }
@@ -585,10 +590,14 @@ TEST_SUITE("settings.file")
         REQUIRE(QFile::setPermissions(configDir, writable));
         file.flush();
         CHECK(readWholeFile(path)->contains("\ngrain = 0.4"));
+#endif
     }
 
     TEST_CASE("an unreadable config file is not overwritten when it cannot be backed up")
     {
+#ifdef _WIN32
+        return;  // POSIX chmod(0) does not make owner-owned files unreadable on Windows
+#else
         if (::geteuid() == 0) {
             return;  // root reads the file regardless of its permissions
         }
@@ -620,10 +629,14 @@ TEST_SUITE("settings.file")
         file.flush();
         CHECK(readWholeFile(backup).value_or(QByteArray()) == original);
         CHECK(readWholeFile(path).value_or(QByteArray()).contains("\ngrain = 0.2"));
+#endif
     }
 
     TEST_CASE("importing an unreadable profile reports a read error, not a syntax error")
     {
+#ifdef _WIN32
+        return;  // POSIX chmod(0) does not make owner-owned files unreadable on Windows
+#else
         if (::geteuid() == 0) {
             return;  // root reads the file regardless of its permissions
         }
@@ -642,6 +655,7 @@ TEST_SUITE("settings.file")
         const auto broken = dir.filePath(QStringLiteral("broken.toml"));
         REQUIRE(writeText(broken, "this is = = not toml"));
         CHECK(test::errorOf(file.importFrom(broken)) == ErrorCode::ConfigSyntaxError);
+#endif
     }
 
     TEST_CASE("values dropped from an imported profile are logged")

@@ -14,6 +14,13 @@
     "sha256": "3f49f11710e87974b6b7c7acb2c172c1f37c804f319f7c887e0a791bbda8dc6b",
     "size": 130924538
   },
+  "electron_win32_x64": {
+    "version": "44.9.3+wvcus",
+    "file": "electron-v44.9.3+wvcus-win32-x64.zip",
+    "url": "https://github.com/castlabs/electron-releases/releases/download/v44.9.3%2Bwvcus/electron-v44.9.3%2Bwvcus-win32-x64.zip",
+    "sha256": "1ab1e5aa4566f218873d272af1a57c6162ad83911a69bbd4b0e341c37c6c40fc",
+    "size": 158806556
+  },
   "hlsjs": {
     "version": "1.6.15",
     "file": "hls.js-1.6.15.min.js",

@@ -11,18 +11,46 @@
 #include <format>
 #include <fstream>
 #include <mutex>
+#ifdef _WIN32
+#include <windows.h>
+#else
 #include <unistd.h>
+#endif
 #include <vector>
 
 namespace noctara::trace {
 
 namespace {
 
+using ThreadId = std::int64_t;
+
+ThreadId currentProcessId() noexcept
+{
+#ifdef _WIN32
+    return static_cast<ThreadId>(::GetCurrentProcessId());
+#else
+    return static_cast<ThreadId>(::getpid());
+#endif
+}
+
+ThreadId currentThreadId() noexcept
+{
+#ifdef _WIN32
+    return static_cast<ThreadId>(::GetCurrentThreadId());
+#elif defined(__APPLE__)
+    std::uint64_t tid = 0;
+    (void)::pthread_threadid_np(nullptr, &tid);
+    return static_cast<ThreadId>(tid);
+#else
+    return static_cast<ThreadId>(::gettid());
+#endif
+}
+
 struct Event {
     const char* name;
     std::int64_t begin;
     std::int64_t end;
-    pid_t thread;
+    ThreadId thread;
 };
 
 struct Recorder {
@@ -47,7 +75,7 @@ Recorder& recorder()
             for (const Event& e : r.events) {
                 origin = std::min(origin, e.begin);
             }
-            const pid_t pid = ::getpid();
+            const ThreadId pid = currentProcessId();
             // std::format is locale-independent: timestamps keep their decimal point under any locale.
             const auto micros = [](std::int64_t ns) {
                 return static_cast<double>(ns) / 1000.0;
@@ -83,7 +111,7 @@ void record(const char* name, std::int64_t beginNs, std::int64_t endNs)
 {
     Recorder& r = recorder();
     const std::scoped_lock lock(r.mutex);
-    r.events.push_back({name, beginNs, endNs, ::gettid()});
+    r.events.push_back({name, beginNs, endNs, currentThreadId()});
 }
 
 }  // namespace noctara::trace

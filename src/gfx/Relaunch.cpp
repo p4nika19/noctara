@@ -1,12 +1,16 @@
 #include "gfx/Relaunch.hpp"
 
 #include <QFile>
+#include <QProcess>
 
 #include <cerrno>
 #include <cstdio>
 #include <print>
 #include <system_error>
+
+#ifndef _WIN32
 #include <unistd.h>
+#endif
 
 #ifdef __APPLE__
 #include <crt_externs.h>
@@ -28,6 +32,7 @@ void RelaunchGuard::request(const QString& program, const QStringList& arguments
 
 RelaunchGuard::RelaunchGuard()
 {
+#ifndef _WIN32
 #ifdef __APPLE__
     char* const* env = *_NSGetEnviron();
 #else
@@ -36,6 +41,7 @@ RelaunchGuard::RelaunchGuard()
     for (char* const* entry = env; entry != nullptr && *entry != nullptr; ++entry) {
         m_environment.emplace_back(*entry);
     }
+#endif
 }
 
 RelaunchGuard::~RelaunchGuard()
@@ -43,6 +49,18 @@ RelaunchGuard::~RelaunchGuard()
     if (!m_program) {
         return;
     }
+    (void)std::fflush(nullptr);
+#ifdef _WIN32
+    QStringList args;
+    args.reserve(static_cast<qsizetype>(m_arguments.size()));
+    for (const std::string& argument : m_arguments) {
+        args.append(QFile::decodeName(QByteArrayView(argument.data(), static_cast<qsizetype>(argument.size()))));
+    }
+    if (!QProcess::startDetached(
+            QFile::decodeName(QByteArrayView(m_program->data(), static_cast<qsizetype>(m_program->size()))), args)) {
+        std::println(stderr, "relaunch failed");
+    }
+#else
     std::vector<char*> argv;
     argv.reserve(m_arguments.size() + 2);
     argv.push_back(m_program->data());
@@ -56,10 +74,10 @@ RelaunchGuard::~RelaunchGuard()
         envp.push_back(entry.data());
     }
     envp.push_back(nullptr);
-    (void)std::fflush(nullptr);
     ::execve(m_program->c_str(), argv.data(), envp.data());
     // Only reached on failure; the process exits normally afterwards.
     std::println(stderr, "relaunch failed: {}", std::generic_category().message(errno));
+#endif
 }
 
 }  // namespace noctara::gfx

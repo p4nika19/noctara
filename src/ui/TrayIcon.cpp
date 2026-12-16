@@ -13,11 +13,14 @@
 #endif
 #include <QIcon>
 #include <QMenu>
+#include <QPointer>
 #include <QSystemTrayIcon>
 
 namespace noctara::ui {
 
 namespace {
+
+QPointer<QSystemTrayIcon> s_activeTrayIcon;
 
 #ifdef NOCTARA_OS_LINUX
 // Where StatusNotifierItem tray icons register (KDE, waybar, noctalia and most Wayland bars).
@@ -67,7 +70,17 @@ TrayIcon::TrayIcon(media::PlaybackController& player, settings::SettingsStore& s
     apply(true);
 }
 
-TrayIcon::~TrayIcon() = default;
+TrayIcon::~TrayIcon()
+{
+    if (s_activeTrayIcon == m_icon.get()) {
+        s_activeTrayIcon = nullptr;
+    }
+}
+
+QSystemTrayIcon* TrayIcon::activeIcon() noexcept
+{
+    return s_activeTrayIcon.data();
+}
 
 void TrayIcon::apply(bool hostPresent)
 {
@@ -87,6 +100,9 @@ void TrayIcon::apply(bool hostPresent)
         create();
         Q_EMIT activeChanged();
     } else if (!wanted && m_icon) {
+        if (s_activeTrayIcon == m_icon.get()) {
+            s_activeTrayIcon = nullptr;
+        }
         m_icon.reset();
         m_menu.reset();
         Q_EMIT activeChanged();
@@ -124,6 +140,7 @@ void TrayIcon::create()
     });
     retranslate();
     m_icon->show();
+    s_activeTrayIcon = m_icon.get();
 }
 
 void TrayIcon::retranslate()

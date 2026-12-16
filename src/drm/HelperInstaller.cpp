@@ -100,9 +100,16 @@ Result<void> extractZip(const QString& zip, const QString& into)
     archive_write_disk_set_options(writer.get(), ARCHIVE_EXTRACT_TIME | ARCHIVE_EXTRACT_PERM |
                                                      ARCHIVE_EXTRACT_SECURE_SYMLINKS | ARCHIVE_EXTRACT_SECURE_NODOTDOT);
     archive_write_disk_set_standard_lookup(writer.get());
+#ifdef _WIN32
+    const std::wstring wideZip = QDir::toNativeSeparators(zip).toStdWString();
+    if (archive_read_open_filename_w(reader.get(), wideZip.c_str(), kArchiveBlock) != ARCHIVE_OK) {
+        return std::unexpected(archiveError(reader.get(), "cannot open the archive"));
+    }
+#else
     if (archive_read_open_filename(reader.get(), QFile::encodeName(zip).constData(), kArchiveBlock) != ARCHIVE_OK) {
         return std::unexpected(archiveError(reader.get(), "cannot open the archive"));
     }
+#endif
     // The folder's own path is resolved first: the symlink check covers every component of the targets, so a
     // symlink in the user's prefix (a linked home or data folder) would otherwise refuse every entry.
     if (!QDir().mkpath(into)) {
@@ -112,13 +119,16 @@ Result<void> extractZip(const QString& zip, const QString& into)
     if (folder.isEmpty()) {
         return fail(ErrorCode::IoError, "cannot resolve " + into.toStdString());
     }
+#ifndef _WIN32
     const QByteArray base = QFile::encodeName(folder) + '/';
+#endif
     archive_entry* entry = nullptr;
     int status = ARCHIVE_OK;
     while ((status = archive_read_next_header(reader.get(), &entry)) == ARCHIVE_OK) {
         const QByteArray name = archive_entry_pathname(entry);
-        if (name.isEmpty() || name.startsWith('/') || name == ".." || name.startsWith("../") || name.contains("/../") ||
-            name.endsWith("/..")) {
+        if (name.isEmpty() || name.startsWith('/') || name.startsWith('\\') || name.contains(':') || name == ".." ||
+            name.startsWith("../") || name.contains("/../") || name.endsWith("/..") || name.startsWith("..\\") ||
+            name.contains("\\..\\") || name.endsWith("\\..")) {
             return fail(ErrorCode::Corrupt, "archive entry outside its folder: " + name.toStdString());
         }
         if (archive_entry_hardlink(entry) != nullptr) {
@@ -132,8 +142,13 @@ Result<void> extractZip(const QString& zip, const QString& into)
                 return fail(ErrorCode::Corrupt, "archive symlink escapes its folder: " + name.toStdString());
             }
         }
+#ifdef _WIN32
+        const std::wstring target = QDir::toNativeSeparators(folder + u'/' + QString::fromUtf8(name)).toStdWString();
+        archive_entry_copy_pathname_w(entry, target.c_str());
+#else
         const QByteArray target = base + name;
         archive_entry_set_pathname(entry, target.constData());
+#endif
         if (archive_write_header(writer.get(), entry) != ARCHIVE_OK) {
             return std::unexpected(archiveError(writer.get(), QByteArray("cannot unpack " + name).constData()));
         }
@@ -382,6 +397,17 @@ private:
                     }
                 }
             }
+            if (const QByteArrayView sig = helperWindowsVmpSignature(); !sig.isEmpty()) {
+                const QString electronDir = staging + QStringLiteral("/electron");
+                if (QFileInfo::exists(electronDir + QStringLiteral("/electron.exe"))) {
+                    if (Result<void> writtenSig = writeFileAtomic(electronDir + QStringLiteral("/electron.exe.sig"),
+                                                                  sig, 0644, Durability::Atomic);
+                        !writtenSig) {
+                        done(writtenSig.error());
+                        return;
+                    }
+                }
+            }
             if (!QFile::copy(m_downloads + u'/' + release.hlsjs.file, staging + QStringLiteral("/hls.min.js"))) {
                 done(Error{ErrorCode::IoError, "cannot copy hls.js"});
                 return;
@@ -515,10 +541,20 @@ std::optional<HelperCommand> HelperInstaller::installed() const
         if (QFileInfo(bundleBinary).isExecutable()) {
             return bundleBinary;
         }
+#elif defined(NOCTARA_OS_WINDOWS)
+        const QString exeBinary = runtimeDir() + QStringLiteral("/electron/electron.exe");
+        if (QFileInfo::exists(exeBinary)) {
+            return exeBinary;
+        }
 #endif
         return runtimeDir() + QStringLiteral("/electron/electron");
     }();
-    if (!QFileInfo::exists(runtimeDir() + QStringLiteral("/.complete")) || !QFileInfo(electron).isExecutable()) {
+#ifdef NOCTARA_OS_WINDOWS
+    const bool binaryReady = QFileInfo::exists(electron);
+#else
+    const bool binaryReady = QFileInfo(electron).isExecutable();
+#endif
+    if (!QFileInfo::exists(runtimeDir() + QStringLiteral("/.complete")) || !binaryReady) {
         m_hlsVerified = false;
         return std::nullopt;
     }

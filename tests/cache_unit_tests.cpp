@@ -25,8 +25,10 @@
 #include <QTemporaryDir>
 
 #include <limits>
+#ifndef _WIN32
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 
 using namespace noctara;
 using namespace noctara::cache;
@@ -70,12 +72,14 @@ public:
     bool failWrites = false;
 };
 
+#ifndef _WIN32
 mode_t modeOf(const QString& path)
 {
     struct stat info{};
     ::stat(QFile::encodeName(path).constData(), &info);
     return info.st_mode & 0777U;
 }
+#endif
 
 }  // namespace
 
@@ -617,9 +621,13 @@ TEST_SUITE("cache.layout")
         REQUIRE(layout);
         for (const QString& sub : {layout->audio(), layout->images(), layout->http(), layout->electron()}) {
             CHECK(QFileInfo(sub).isDir());
+#ifndef _WIN32
             CHECK(modeOf(sub) == 0700);
+#endif
         }
+#ifndef _WIN32
         CHECK(modeOf(root) == 0700);
+#endif
         CHECK(readWholeFile(layout->versionFile())->trimmed() == QByteArray::number(CacheLayout::kVersion));
         CHECK(readWholeFile(root + QStringLiteral("/CACHEDIR.TAG"))
                   ->startsWith("Signature: 8a477f597d28d172789f06886806bc55"));
@@ -653,6 +661,10 @@ TEST_SUITE("cache.layout")
 
     TEST_CASE("unwritable locations are refused")
     {
+#ifdef _WIN32
+        MESSAGE("POSIX directory mode bits do not apply on Windows; skipped");
+        return;
+#else
         if (::geteuid() == 0) {
             MESSAGE("permissions do not apply to root; skipped");
             return;
@@ -663,6 +675,7 @@ TEST_SUITE("cache.layout")
         ::chmod(QFile::encodeName(root).constData(), 0500);
         CHECK(test::errorOf(prepareLayout(root + QStringLiteral("/sub"))).has_value());
         ::chmod(QFile::encodeName(root).constData(), 0700);
+#endif
     }
 
     TEST_CASE("XDG_CACHE_HOME decides where the cache lives")

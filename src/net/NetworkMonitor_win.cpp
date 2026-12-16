@@ -1,0 +1,123 @@
+#include "net/NetworkMonitor.hpp"
+
+#include <QMetaObject>
+#include <QPointer>
+
+#include <iphlpapi.h>
+#include <netioapi.h>
+#include <netlistmgr.h>
+#include <objbase.h>
+#include <windows.h>
+#include <winsock2.h>
+
+namespace noctara::net {
+
+namespace {
+
+struct NetSnapshot {
+    Connectivity connectivity = Connectivity::Unknown;
+    bool metered = false;
+};
+
+NetSnapshot probeNetwork()
+{
+    NetSnapshot out;
+    const HRESULT initHr = ::CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    const bool needUninit = SUCCEEDED(initHr);
+    INetworkListManager* nlm = nullptr;
+    const HRESULT hr = ::CoCreateInstance(CLSID_NetworkListManager, nullptr, CLSCTX_ALL, IID_INetworkListManager,
+                                          reinterpret_cast<void**>(&nlm));
+    if (SUCCEEDED(hr) && nlm != nullptr) {
+        NLM_CONNECTIVITY conn = NLM_CONNECTIVITY_DISCONNECTED;
+        if (SUCCEEDED(nlm->GetConnectivity(&conn))) {
+            const bool internet = (conn & (NLM_CONNECTIVITY_IPV4_INTERNET | NLM_CONNECTIVITY_IPV6_INTERNET)) != 0;
+            const bool local = (conn & (NLM_CONNECTIVITY_IPV4_LOCALNETWORK | NLM_CONNECTIVITY_IPV6_LOCALNETWORK |
+                                        NLM_CONNECTIVITY_IPV4_SUBNET | NLM_CONNECTIVITY_IPV6_SUBNET)) != 0;
+            if (internet) {
+                out.connectivity = Connectivity::Full;
+            } else if (local) {
+                out.connectivity = Connectivity::Limited;
+            } else {
+                out.connectivity = Connectivity::None;
+            }
+        }
+        INetworkCostManager* costMgr = nullptr;
+        if (SUCCEEDED(nlm->QueryInterface(IID_INetworkCostManager, reinterpret_cast<void**>(&costMgr))) &&
+            costMgr != nullptr) {
+            DWORD cost = 0;
+            if (SUCCEEDED(costMgr->GetCost(&cost, nullptr))) {
+                const DWORD meteredMask = NLM_CONNECTION_COST_FIXED | NLM_CONNECTION_COST_VARIABLE |
+                                          NLM_CONNECTION_COST_OVERDATALIMIT | NLM_CONNECTION_COST_ROAMING;
+                out.metered = (cost & meteredMask) != 0;
+            }
+            costMgr->Release();
+        }
+        nlm->Release();
+    }
+    if (needUninit) {
+        ::CoUninitialize();
+    }
+    return out;
+}
+
+}  // namespace
+
+struct NetworkMonitor::Impl {
+    HANDLE notifyHandle = nullptr;
+    QPointer<NetworkMonitor> owner;
+
+    static void WINAPI onInterfaceChange(PVOID context, PMIB_IPINTERFACE_ROW /*row*/, MIB_NOTIFICATION_TYPE /*type*/)
+    {
+        auto* impl = static_cast<Impl*>(context);
+        if (impl == nullptr || impl->owner.isNull()) {
+            return;
+        }
+        const NetSnapshot snap = probeNetwork();
+        const QPointer<NetworkMonitor> owner = impl->owner;
+        QMetaObject::invokeMethod(
+            owner,
+            [owner, snap] {
+                if (!owner.isNull()) {
+                    owner->updateState(snap.connectivity, snap.metered);
+                }
+            },
+            Qt::QueuedConnection);
+    }
+};
+
+NetworkMonitor::NetworkMonitor(QObject* parent)
+    : QObject(parent)
+    , m_impl(std::make_unique<Impl>())
+{
+    m_impl->owner = this;
+    const NetSnapshot initial = probeNetwork();
+    updateState(initial.connectivity, initial.metered);
+
+    (void)::NotifyIpInterfaceChange(AF_UNSPEC, &Impl::onInterfaceChange, m_impl.get(), FALSE, &m_impl->notifyHandle);
+}
+
+NetworkMonitor::~NetworkMonitor()
+{
+    if (m_impl && m_impl->notifyHandle != nullptr) {
+        (void)::CancelMibChangeNotify2(m_impl->notifyHandle);
+        m_impl->notifyHandle = nullptr;
+    }
+}
+
+void NetworkMonitor::onPropertiesChanged(const QString& /*interface*/, const QVariantMap& /*changed*/,
+                                         const QStringList& /*invalidated*/)
+{
+}
+
+void NetworkMonitor::apply(const QVariantMap& /*properties*/) {}
+
+void NetworkMonitor::updateState(Connectivity connectivity, bool metered)
+{
+    if (connectivity != m_connectivity || metered != m_metered) {
+        m_connectivity = connectivity;
+        m_metered = metered;
+        Q_EMIT changed();
+    }
+}
+
+}  // namespace noctara::net

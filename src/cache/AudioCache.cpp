@@ -19,7 +19,6 @@
 
 #include <algorithm>
 #include <cerrno>
-#include <fcntl.h>
 #include <format>
 
 namespace noctara::cache {
@@ -105,7 +104,7 @@ std::optional<std::int64_t> contentRangeTotal(const QByteArray& header, std::int
 // Rebuilds the piece map of a finished progressive file (after tagging changed its layout).
 Result<PieceMap> mapOfFile(const QString& file)
 {
-    const UniqueFd fd(::open(QFile::encodeName(file).constData(), O_RDONLY | O_CLOEXEC));
+    const UniqueFd fd = openFileReadOnly(file);
     if (!fd) {
         return fail(errorCodeFromErrno(errno), "cannot open the tagged file");
     }
@@ -812,10 +811,10 @@ Result<void> AudioCache::loadStored(EntryState& entry, const TrackInfo& fresh)
                 }
             }
             if (file == finished && !map->complete()) {
-                QFile::rename(finished, partial);  // a finished file that lost pieces is partial again
+                (void)replaceFileAtomic(finished, partial);  // a finished file that lost pieces is partial again
             }
-            generation->fd = std::make_shared<UniqueFd>(::open(
-                QFile::encodeName(QFileInfo::exists(finished) ? finished : partial).constData(), O_RDONLY | O_CLOEXEC));
+            generation->fd =
+                std::make_shared<UniqueFd>(openFileReadOnly(QFileInfo::exists(finished) ? finished : partial));
         }
     } else {
         const Result<QByteArray> text = readWholeFile(path(dir, "playlist.m3u8"));
@@ -1622,14 +1621,13 @@ void AudioCache::storePiece(Live& live, int piece, const QByteArray& data)
                 // A finished file that lost a piece (corrupt on disk) is repaired in place: it is what readers use.
                 const QString finished = path(entry.dir, "data");
                 const QString file = QFileInfo::exists(finished) ? finished : path(entry.dir, "data.part");
-                live.writeFd.reset(::open(QFile::encodeName(file).constData(), O_RDWR | O_CREAT | O_CLOEXEC, 0600));
+                live.writeFd = openFileReadWrite(file, true, false, 0600);
                 if (!live.writeFd) {
                     return fail(errorCodeFromErrno(errno), "cannot create the data file");
                 }
                 const std::scoped_lock lock(entry.mutex);
                 if (!entry.current->fd || !entry.current->fd->valid()) {
-                    entry.current->fd =
-                        std::make_shared<UniqueFd>(::open(QFile::encodeName(file).constData(), O_RDONLY | O_CLOEXEC));
+                    entry.current->fd = std::make_shared<UniqueFd>(openFileReadOnly(file));
                 }
             }
             std::int64_t offset = 0;
@@ -1724,8 +1722,7 @@ void AudioCache::finalize(Live& live)
             return;
         }
         if (QFileInfo::exists(path(entry.dir, "data.part")) &&
-            std::rename(QFile::encodeName(path(entry.dir, "data.part")).constData(),
-                        QFile::encodeName(path(entry.dir, "data")).constData()) != 0) {
+            !replaceFileAtomic(path(entry.dir, "data.part"), path(entry.dir, "data"))) {
             qCInfo(lcCache) << "could not finalize an audio entry";
             return;
         }
@@ -1838,8 +1835,7 @@ void AudioCache::onTagged(const QByteArray& name, const std::weak_ptr<Live>& tok
         auto next = std::make_shared<Generation>();
         next->id = m_nextGeneration++;
         next->map = std::move(*map);
-        next->fd = std::make_shared<UniqueFd>(
-            ::open(QFile::encodeName(path(entry.dir, "data")).constData(), O_RDONLY | O_CLOEXEC));
+        next->fd = std::make_shared<UniqueFd>(openFileReadOnly(path(entry.dir, "data")));
         const std::scoped_lock lock(entry.mutex);
         entry.current = std::move(next);
         entry.info.taggedFor = l->tagAttemptFor;  // what was written, not what may have changed meanwhile

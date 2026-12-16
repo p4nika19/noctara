@@ -24,6 +24,9 @@
 
 namespace noctara::test {
 
+using SocketHandle = std::intptr_t;
+constexpr SocketHandle kInvalidSocketHandle = -1;
+
 // A connected byte stream: plain socket or TLS.
 class Stream {
 public:
@@ -36,7 +39,7 @@ public:
 
     virtual long read(char* buffer, std::size_t size) = 0;  // <= 0: closed or failed
     virtual bool write(const char* data, std::size_t size) = 0;
-    [[nodiscard]] virtual int fd() const = 0;
+    [[nodiscard]] virtual SocketHandle fd() const = 0;
 
     bool write(const QByteArray& data) { return write(data.constData(), static_cast<std::size_t>(data.size())); }
     // Reads until "\r\n\r\n"; returns everything read (may include the start of the body).
@@ -46,7 +49,7 @@ public:
 // Accepts TCP connections and runs `handler` for each on its own thread.
 class TcpServer {
 public:
-    using Handler = std::function<void(int fd)>;
+    using Handler = std::function<void(SocketHandle fd)>;
     // Listens on 127.0.0.1, or on ::1 when `ipv6` is set. When `port` cannot be bound, port() is 0 and nothing
     // is accepted.
     explicit TcpServer(Handler handler, std::uint16_t port = 0, bool ipv6 = false);
@@ -61,8 +64,8 @@ public:
 
 private:
     Handler m_handler;
-    int m_listen = -1;
-    std::array<int, 2> m_wake{-1, -1};
+    SocketHandle m_listen = kInvalidSocketHandle;
+    std::array<SocketHandle, 2> m_wake{kInvalidSocketHandle, kInvalidSocketHandle};
     std::uint16_t m_port = 0;
     std::atomic<int> m_connections{0};
     std::mutex m_mutex;
@@ -155,8 +158,8 @@ private:
     std::atomic<bool> m_wrongTcpId{false};
     std::atomic<int> m_udpQueries{0};
     std::atomic<int> m_tcpQueries{0};
-    int m_udp = -1;
-    std::array<int, 2> m_wake{-1, -1};
+    SocketHandle m_udp = kInvalidSocketHandle;
+    std::array<SocketHandle, 2> m_wake{kInvalidSocketHandle, kInvalidSocketHandle};
     std::uint16_t m_port = 0;
     std::jthread m_udpThread;
     std::unique_ptr<TcpServer> m_tcp;
@@ -189,7 +192,7 @@ public:
     [[nodiscard]] std::vector<QByteArray> requestLines() const;
 
 private:
-    void serve(int fd);
+    void serve(SocketHandle fd);
 
     QByteArray m_auth;
     mutable std::mutex m_mutex;
@@ -212,7 +215,7 @@ public:
     [[nodiscard]] std::vector<Connect> connects() const;
 
 private:
-    void serve(int fd);
+    void serve(SocketHandle fd);
 
     QByteArray m_auth;
     mutable std::mutex m_mutex;

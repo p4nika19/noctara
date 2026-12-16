@@ -14,7 +14,9 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#ifndef _WIN32
 #include <unistd.h>
+#endif
 
 using namespace noctara;
 
@@ -256,6 +258,10 @@ TEST_SUITE("auth.secret-chain")
 
     TEST_CASE("a newer secret kept in memory after a failed file write is not shadowed by the older file")
     {
+#ifdef _WIN32
+        MESSAGE("POSIX chmod directory permissions do not apply on Windows; skipped");
+        return;
+#else
         if (::geteuid() == 0) {
             MESSAGE("permissions do not apply to root; skipped");
             return;
@@ -274,10 +280,15 @@ TEST_SUITE("auth.secret-chain")
         settle();
         CHECK(read(store) == QByteArray("new-token"));
         REQUIRE(QFile::setPermissions(directory.path(), writable));
+#endif
     }
 
     TEST_CASE("a failed file write removes the older file copy so it does not come back next session")
     {
+#ifdef _WIN32
+        MESSAGE("POSIX chmod file permissions do not apply on Windows; skipped");
+        return;
+#else
         if (::geteuid() == 0) {
             MESSAGE("permissions do not apply to root; skipped");
             return;
@@ -303,6 +314,7 @@ TEST_SUITE("auth.secret-chain")
         }
         auth::SecretServiceStore nextSession(std::make_unique<FakeKeyring>(keyring), directory.path());
         CHECK_FALSE(read(nextSession).has_value());  // forgotten, as the user was told; never the replaced one
+#endif
     }
 
     TEST_CASE("without any persistent tier the secret lives in memory only")

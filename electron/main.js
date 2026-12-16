@@ -13,6 +13,7 @@ const readline = require('node:readline');
 const protocol = require('./protocol');
 
 const ALLOWED_HOSTS = [/\.media-streaming\.soundcloud\.cloud$/];  // playback.* (media), license.* (Widevine)
+const IS_LINUX = process.platform === 'linux';
 const IS_MAC = process.platform === 'darwin';
 
 function argument(name) {
@@ -78,9 +79,9 @@ if (argument('proxy-server')) {
 // Audio only: no GPU unless Noctara asks for it, no disk cache, no throttling of the hidden page.
 if (!process.argv.includes('--noctara-gpu')) {
   app.disableHardwareAcceleration();
-  // --in-process-gpu is only safe under headless Linux (--ozone-platform=headless); on macOS Cocoa/Metal it can
+  // --in-process-gpu is only safe under headless Linux (--ozone-platform=headless); on macOS/Windows it can
   // stall GPU/media IPC and leave <audio> stuck at 0:00.
-  if (!IS_MAC) {
+  if (IS_LINUX) {
     app.commandLine.appendSwitch('in-process-gpu');
   }
 }
@@ -92,8 +93,8 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 // Memory: on Linux the network and audio services have no sandbox of their own here, so running them in-process
-// saves two processes. On macOS keep Chromium's out-of-process AudioService (CoreAudio AUHAL) and NetworkService:
-// forcing CoreAudio in-process in a dockless/windowless helper can stall audio output silently at 0:00.
+// saves two processes. On macOS/Windows keep Chromium's out-of-process AudioService (CoreAudio/WASAPI) and
+// NetworkService so hidden audio output never stalls silently at 0:00.
 const disabledFeatures = [
   'MediaSessionService',
   'HardwareMediaKeyHandling',
@@ -101,7 +102,7 @@ const disabledFeatures = [
   'AutofillServerCommunication',
   'SpareRendererForSitePerProcess',
 ];
-if (!IS_MAC) {
+if (IS_LINUX) {
   app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess');
   disabledFeatures.push('AudioServiceOutOfProcess');
 }

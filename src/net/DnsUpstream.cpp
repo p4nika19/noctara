@@ -1,22 +1,139 @@
 #include "net/DnsUpstream.hpp"
 
 #include "core/Log.hpp"
-#include "core/UniqueFd.hpp"
 
 #include <QRandomGenerator>
 #include <QSocketNotifier>
 #include <QTimer>
 
+#include <array>
 #include <cerrno>
 #include <cstring>
-#include <fcntl.h>
 #include <format>
+#include <system_error>
+#include <utility>
+
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
+#include <unistd.h>
+#endif
 
 namespace noctara::net {
 
 namespace {
+
+#ifdef _WIN32
+using NativeSocket = SOCKET;
+constexpr NativeSocket kInvalidSocket = INVALID_SOCKET;
+
+void ensureWinsock() noexcept
+{
+    static const bool initialized = [] {
+        WSADATA wsa{};
+        return ::WSAStartup(MAKEWORD(2, 2), &wsa) == 0;
+    }();
+    (void)initialized;
+}
+
+int lastSocketError() noexcept
+{
+    return ::WSAGetLastError();
+}
+
+bool isWouldBlock(int err) noexcept
+{
+    return err == WSAEWOULDBLOCK;
+}
+
+bool isInProgress(int err) noexcept
+{
+    return err == WSAEWOULDBLOCK || err == WSAEINPROGRESS;
+}
+
+bool isConnRefused(int err) noexcept
+{
+    return err == WSAECONNREFUSED;
+}
+
+std::string socketErrorMessage(int err)
+{
+    return std::system_category().message(err);
+}
+#else
+using NativeSocket = int;
+constexpr NativeSocket kInvalidSocket = -1;
+
+int lastSocketError() noexcept
+{
+    return errno;
+}
+
+bool isWouldBlock(int err) noexcept
+{
+    return err == EAGAIN || err == EWOULDBLOCK;
+}
+
+bool isInProgress(int err) noexcept
+{
+    return err == EINPROGRESS;
+}
+
+bool isConnRefused(int err) noexcept
+{
+    return err == ECONNREFUSED;
+}
+
+std::string socketErrorMessage(int err)
+{
+    return std::generic_category().message(err);
+}
+#endif
+
+class UniqueSocket {
+public:
+    UniqueSocket() noexcept = default;
+    explicit UniqueSocket(NativeSocket s) noexcept
+        : m_socket(s)
+    {
+    }
+    ~UniqueSocket() { reset(); }
+    UniqueSocket(UniqueSocket&& other) noexcept
+        : m_socket(std::exchange(other.m_socket, kInvalidSocket))
+    {
+    }
+    UniqueSocket& operator=(UniqueSocket&& other) noexcept
+    {
+        if (this != &other) {
+            reset(std::exchange(other.m_socket, kInvalidSocket));
+        }
+        return *this;
+    }
+    UniqueSocket(const UniqueSocket&) = delete;
+    UniqueSocket& operator=(const UniqueSocket&) = delete;
+
+    [[nodiscard]] NativeSocket get() const noexcept { return m_socket; }
+    explicit operator bool() const noexcept { return m_socket != kInvalidSocket; }
+
+    void reset(NativeSocket s = kInvalidSocket) noexcept
+    {
+        if (m_socket != kInvalidSocket) {
+#ifdef _WIN32
+            ::closesocket(m_socket);
+#else
+            ::close(m_socket);
+#endif
+        }
+        m_socket = s;
+    }
+
+private:
+    NativeSocket m_socket = kInvalidSocket;
+};
 
 #ifdef MSG_NOSIGNAL
 constexpr int kSendFlags = MSG_NOSIGNAL;
@@ -24,14 +141,25 @@ constexpr int kSendFlags = MSG_NOSIGNAL;
 constexpr int kSendFlags = 0;
 #endif
 
-UniqueFd openNonBlockingSocket(int family, int sockType)
+UniqueSocket openNonBlockingSocket(int family, int sockType)
 {
-#if defined(SOCK_NONBLOCK) && defined(SOCK_CLOEXEC)
+#ifdef _WIN32
+    ensureWinsock();
+    UniqueSocket sock(::socket(family, sockType, 0));
+    if (!sock) {
+        return sock;
+    }
+    u_long nonBlocking = 1;
+    if (::ioctlsocket(sock.get(), FIONBIO, &nonBlocking) != 0) {
+        return {};
+    }
+    return sock;
+#elif defined(SOCK_NONBLOCK) && defined(SOCK_CLOEXEC)
     const auto flags =
         static_cast<unsigned>(sockType) | static_cast<unsigned>(SOCK_NONBLOCK) | static_cast<unsigned>(SOCK_CLOEXEC);
-    return UniqueFd(::socket(family, static_cast<int>(flags), 0));
+    return UniqueSocket(::socket(family, static_cast<int>(flags), 0));
 #else
-    UniqueFd fd(::socket(family, sockType, 0));
+    UniqueSocket fd(::socket(family, sockType, 0));
     if (!fd) {
         return fd;
     }
@@ -110,16 +238,16 @@ private:
         const int family = server.address.family() == AddressFamily::V4 ? AF_INET : AF_INET6;
         m_fd = openNonBlockingSocket(family, m_tcp ? SOCK_STREAM : SOCK_DGRAM);
         if (!m_fd) {
-            finish(socketError("socket"));
+            finish(socketError("socket", lastSocketError()));
             return;
         }
-        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): POSIX socket API
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): POSIX/Winsock socket API
         const int rc = ::connect(m_fd.get(), reinterpret_cast<const sockaddr*>(&address.storage), address.length);
-        if (rc != 0 && errno != EINPROGRESS) {
-            finish(socketError("connect"));
+        if (rc != 0 && !isInProgress(lastSocketError())) {
+            finish(socketError("connect", lastSocketError()));
             return;
         }
-        m_read = std::make_unique<QSocketNotifier>(m_fd.get(), QSocketNotifier::Read);
+        m_read = std::make_unique<QSocketNotifier>(static_cast<qintptr>(m_fd.get()), QSocketNotifier::Read);
         connect(m_read.get(), &QSocketNotifier::activated, this, [this] { onReadable(); });
         if (m_tcp) {
             QByteArray framed;
@@ -127,10 +255,16 @@ private:
             framed.append(static_cast<char>(size >> 8U));
             framed.append(static_cast<char>(size & 0xffU));
             m_pending = framed + m_query;
-            m_write = std::make_unique<QSocketNotifier>(m_fd.get(), QSocketNotifier::Write);
+            m_write = std::make_unique<QSocketNotifier>(static_cast<qintptr>(m_fd.get()), QSocketNotifier::Write);
             connect(m_write.get(), &QSocketNotifier::activated, this, [this] { onWritable(); });
-        } else if (::send(m_fd.get(), m_query.constData(), static_cast<std::size_t>(m_query.size()), 0) < 0) {
-            finish(socketError("send"));
+        } else if (::send(m_fd.get(), m_query.constData(),
+#ifdef _WIN32
+                          static_cast<int>(m_query.size()),
+#else
+                          static_cast<std::size_t>(m_query.size()),
+#endif
+                          0) < 0) {
+            finish(socketError("send", lastSocketError()));
         }
     }
 
@@ -138,20 +272,30 @@ private:
     {
         int error = 0;
         socklen_t length = sizeof(error);
-        if (::getsockopt(m_fd.get(), SOL_SOCKET, SO_ERROR, &error, &length) != 0 || error != 0) {
-            errno = error;
-            finish(socketError("connect"));
+#ifdef _WIN32
+        const int ok = ::getsockopt(m_fd.get(), SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&error), &length);
+#else
+        const int ok = ::getsockopt(m_fd.get(), SOL_SOCKET, SO_ERROR, &error, &length);
+#endif
+        if (ok != 0 || error != 0) {
+            finish(socketError("connect", error != 0 ? error : lastSocketError()));
             return;
         }
-        const ssize_t sent =
-            ::send(m_fd.get(), m_pending.constData(), static_cast<std::size_t>(m_pending.size()), kSendFlags);
+        const auto sent = ::send(m_fd.get(), m_pending.constData(),
+#ifdef _WIN32
+                                 static_cast<int>(m_pending.size()),
+#else
+                                 static_cast<std::size_t>(m_pending.size()),
+#endif
+                                 kSendFlags);
         if (sent < 0) {
-            if (errno != EAGAIN) {
-                finish(socketError("send"));
+            const int err = lastSocketError();
+            if (!isWouldBlock(err)) {
+                finish(socketError("send", err));
             }
             return;
         }
-        m_pending.remove(0, sent);
+        m_pending.remove(0, static_cast<qsizetype>(sent));
         if (m_pending.isEmpty()) {
             m_write->setEnabled(false);
         }
@@ -160,17 +304,24 @@ private:
     void onReadable()
     {
         std::array<char, 4096> buffer{};
-        const ssize_t received = ::recv(m_fd.get(), buffer.data(), buffer.size(), 0);
+        const auto received = ::recv(m_fd.get(), buffer.data(),
+#ifdef _WIN32
+                                     static_cast<int>(buffer.size()),
+#else
+                                     buffer.size(),
+#endif
+                                     0);
         if (received < 0) {
-            if (errno != EAGAIN) {
-                finish(socketError("recv"));
+            const int err = lastSocketError();
+            if (!isWouldBlock(err)) {
+                finish(socketError("recv", err));
             }
             return;
         }
         if (!m_tcp) {
             // Ignore anything that is not a response to this query (the socket is connected, so it came from
             // the server's address; the random id guards against blind spoofing).
-            const QByteArrayView message(buffer.data(), received);
+            const QByteArrayView message(buffer.data(), static_cast<qsizetype>(received));
             if (message.size() >= 12 && messageId(message) == m_id &&
                 (static_cast<std::uint8_t>(message[2]) & 0x80U) != 0) {
                 finish(message.toByteArray());
@@ -181,7 +332,7 @@ private:
             finish(fail(ErrorCode::ConnectionFailed, "TCP connection closed early"));
             return;
         }
-        m_received.append(buffer.data(), received);
+        m_received.append(buffer.data(), static_cast<qsizetype>(received));
         if (m_received.size() >= 2) {
             const auto length = messageId(m_received);  // same big-endian 16-bit layout
             if (m_received.size() >= 2 + static_cast<qsizetype>(length)) {
@@ -195,11 +346,10 @@ private:
         }
     }
 
-    [[nodiscard]] static std::unexpected<Error> socketError(const char* call)
+    [[nodiscard]] static std::unexpected<Error> socketError(const char* call, int err)
     {
-        const int err = errno;
-        return fail(err == ECONNREFUSED ? ErrorCode::ConnectionRefused : ErrorCode::ConnectionFailed,
-                    std::format("{}: {}", call, std::strerror(err)));  // NOLINT(concurrency-mt-unsafe)
+        return fail(isConnRefused(err) ? ErrorCode::ConnectionRefused : ErrorCode::ConnectionFailed,
+                    std::format("{}: {}", call, socketErrorMessage(err)));
     }
 
     void finish(Result<QByteArray> result)
@@ -224,7 +374,7 @@ private:
     QByteArray m_query;
     std::uint16_t m_id;
     Done m_done;
-    UniqueFd m_fd;
+    UniqueSocket m_fd;
     std::unique_ptr<QSocketNotifier> m_read;
     std::unique_ptr<QSocketNotifier> m_write;
     QTimer m_timer;

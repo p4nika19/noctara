@@ -41,6 +41,15 @@ constexpr char kRelease[] = {
 constexpr unsigned char kMacOsVmpSig[] = {
 #embed "../../electron/vmp/darwin-arm64/Electron Framework.sig"
 };
+#elif defined(NOCTARA_OS_WINDOWS)
+#if defined(__has_embed)
+#if __has_embed("../../electron/vmp/win32-x64/electron.exe.sig")
+#define NOCTARA_HAS_WINDOWS_VMP_SIG 1
+constexpr unsigned char kWindowsVmpSig[] = {
+#embed "../../electron/vmp/win32-x64/electron.exe.sig"
+};
+#endif
+#endif
 #endif
 #pragma clang diagnostic pop
 
@@ -89,6 +98,8 @@ const HelperRelease& helperRelease()
         const QJsonObject root = QJsonDocument::fromJson(QByteArray(kRelease, sizeof kRelease)).object();
 #ifdef NOCTARA_OS_MACOS
         const QJsonObject electron = root.value(u"electron_macos_arm64").toObject();
+#elif defined(NOCTARA_OS_WINDOWS)
+        const QJsonObject electron = root.value(u"electron_win32_x64").toObject();
 #else
         const QJsonObject electron = root.value(u"electron").toObject();
 #endif
@@ -102,6 +113,15 @@ QByteArrayView helperMacOsVmpSignature()
 {
 #ifdef NOCTARA_OS_MACOS
     return QByteArrayView(reinterpret_cast<const char*>(kMacOsVmpSig), sizeof kMacOsVmpSig);
+#else
+    return {};
+#endif
+}
+
+QByteArrayView helperWindowsVmpSignature()
+{
+#ifdef NOCTARA_HAS_WINDOWS_VMP_SIG
+    return QByteArrayView(reinterpret_cast<const char*>(kWindowsVmpSig), sizeof kWindowsVmpSig);
 #else
     return {};
 #endif

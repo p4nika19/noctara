@@ -1,0 +1,92 @@
+name: Windows CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: windows-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        mode: [release, debug]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up MSYS2 CLANG64
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANG64
+          update: true
+          install: >-
+            git
+            unzip
+            zip
+            mingw-w64-clang-x86_64-clang
+            mingw-w64-clang-x86_64-llvm
+            mingw-w64-clang-x86_64-lld
+            mingw-w64-clang-x86_64-pkgconf
+            mingw-w64-clang-x86_64-xmake
+            mingw-w64-clang-x86_64-qt6-base
+            mingw-w64-clang-x86_64-qt6-declarative
+            mingw-w64-clang-x86_64-qt6-svg
+            mingw-w64-clang-x86_64-qt6-shadertools
+            mingw-w64-clang-x86_64-qt6-tools
+            mingw-w64-clang-x86_64-qt6-translations
+            mingw-w64-clang-x86_64-qt6-multimedia
+            mingw-w64-clang-x86_64-vulkan-headers
+            mingw-w64-clang-x86_64-vulkan-loader
+            mingw-w64-clang-x86_64-tomlplusplus
+            mingw-w64-clang-x86_64-curl
+            mingw-w64-clang-x86_64-libarchive
+            mingw-w64-clang-x86_64-openssl
+            mingw-w64-clang-x86_64-sqlite3
+            mingw-w64-clang-x86_64-simdjson
+            mingw-w64-clang-x86_64-taglib
+            mingw-w64-clang-x86_64-xxhash
+            mingw-w64-clang-x86_64-ffmpeg
+
+      - name: Configure
+        run: |
+          WINDRES="$(command -v windres || command -v llvm-windres)"
+          xmake f -y -p mingw -a x86_64 -m ${{ matrix.mode }} \
+            --toolchain=clang --mingw=/clang64 --qt=/clang64 --mrc="$WINDRES" \
+            --werror=y --march=x86-64-v2
+
+      - name: Build
+        run: xmake build -y -a
+
+      - name: Unit tests
+        run: xmake run noctara-tests
+
+      - name: Smoke test (offscreen, both themes and languages)
+        if: matrix.mode == 'release'
+        run: xmake smoke
+
+      - name: Package portable ZIP and Inno Setup installer
+        if: matrix.mode == 'release'
+        run: bash scripts/package-windows.sh build/noctara.exe "" build/dist /clang64
+
+      - name: Upload Windows portable ZIP
+        if: matrix.mode == 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: noctara-windows-x64-portable
+          path: build/dist/Noctara-*-windows-x64-portable.zip
+
+      - name: Upload Windows installer
+        if: matrix.mode == 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: noctara-windows-x64-installer
+          path: build/dist/Noctara-*-windows-x64-setup.exe

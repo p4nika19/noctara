@@ -27,6 +27,8 @@
 #include "media/OtherPlayers.hpp"
 #elif defined(NOCTARA_OS_MACOS)
 #include "media/MediaSession_macos.hpp"
+#elif defined(NOCTARA_OS_WINDOWS)
+#include "media/MediaSession_win.hpp"
 #endif
 #include "media/NativeBackend.hpp"
 #include "media/PlaybackController.hpp"
@@ -88,6 +90,10 @@
 #include <csignal>
 #include <cstdio>
 #include <memory>
+#ifdef NOCTARA_OS_WINDOWS
+#include <dwmapi.h>
+#include <windows.h>
+#endif
 #include <print>
 #include <span>
 #include <string_view>
@@ -321,7 +327,9 @@ int main(int argc, char** argv)
     // A peer closing a connection must surface as a write error, never terminate the process.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wold-style-cast"  // glibc's SIG_IGN
+#ifndef NOCTARA_OS_WINDOWS
     (void)std::signal(SIGPIPE, SIG_IGN);
+#endif
 #pragma clang diagnostic pop
     log::install();
     QCoreApplication::setApplicationName(QString::fromLatin1(kAppId));
@@ -630,6 +638,15 @@ int main(int argc, char** argv)
         }
     });
     app->installEventFilter(&dockReopen);
+#elif defined(NOCTARA_OS_WINDOWS)
+    media::WinMediaSession mediaSession(player, &coverFiles);
+    mediaSession.setEnabled(store.boolValue(settings::keys::MediaControls));
+    QObject::connect(&store, &settings::SettingsStore::valueChanged, &mediaSession,
+                     [&mediaSession, &store](const QString& key) {
+                         if (key == QLatin1StringView(settings::keys::MediaControls)) {
+                             mediaSession.setEnabled(store.boolValue(settings::keys::MediaControls));
+                         }
+                     });
 #endif
     ui::TrayIcon tray(player, store, languages);
     QObject::connect(&tray, &ui::TrayIcon::showRequested, &tray, showWindow);
@@ -747,6 +764,18 @@ int main(int argc, char** argv)
         } else {
             window->setVisible(true);
         }
+#ifdef NOCTARA_OS_WINDOWS
+        // Sync Windows 10/11 native title bar dark mode with the active Noctara theme.
+        const auto syncTitleBar = [window, &theme] {
+            if (auto* hwnd = reinterpret_cast<HWND>(window->winId())) {
+                const BOOL dark = theme.isDark() ? TRUE : FALSE;
+                constexpr DWORD kDwmwaUseImmersiveDarkMode = 20;
+                (void)::DwmSetWindowAttribute(hwnd, kDwmwaUseImmersiveDarkMode, &dark, sizeof(dark));
+            }
+        };
+        syncTitleBar();
+        QObject::connect(&theme, &theme::Theme::changed, window, syncTitleBar);
+#endif
         QObject::connect(app.get(), &QCoreApplication::aboutToQuit, window, [window, &layout, scripted] {
             if (!scripted) {
                 layout.remember(*window, window->property("page").toString());
