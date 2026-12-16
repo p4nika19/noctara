@@ -3,8 +3,10 @@
 #include <cstring>
 #include <format>
 #include <string>
-#include <wincred.h>
+// clang-format off
 #include <windows.h>
+#include <wincred.h>
+// clang-format on
 
 namespace noctara::auth {
 

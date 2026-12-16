@@ -10,8 +10,10 @@
 
 #include <array>
 #include <atomic>
-#include <wincrypt.h>
+// clang-format off
 #include <windows.h>
+#include <wincrypt.h>
+// clang-format on
 
 namespace noctara::auth {
 

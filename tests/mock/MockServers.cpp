@@ -2,17 +2,7 @@
 
 #include <QList>
 
-#include <array>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <openssl/err.h>
-#include <openssl/evp.h>
-#include <openssl/pem.h>
-#include <openssl/ssl.h>
-#include <openssl/x509v3.h>
-#include <set>
-
+// clang-format off
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -24,6 +14,18 @@
 #include <sys/socket.h>
 #include <unistd.h>
 #endif
+// clang-format on
+
+#include <array>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <openssl/err.h>
+#include <openssl/evp.h>
+#include <openssl/pem.h>
+#include <openssl/ssl.h>
+#include <openssl/x509v3.h>
+#include <set>
 
 // Test scaffolding: raw POSIX/Winsock and OpenSSL calls are the point here.
 // NOLINTBEGIN(cppcoreguidelines-pro-type-reinterpret-cast,cppcoreguidelines-pro-type-cstyle-cast)
@@ -71,9 +73,9 @@ void shutdownSock(SocketHandle fd) noexcept
 
 using PollFd = WSAPOLLFD;
 
-int pollSockets(PollFd* fds, unsigned long count, int timeoutMs) noexcept
+int pollSockets(PollFd* fds, std::size_t count, int timeoutMs) noexcept
 {
-    return ::WSAPoll(fds, count, timeoutMs);
+    return ::WSAPoll(fds, static_cast<ULONG>(count), timeoutMs);
 }
 
 long sockRecv(SocketHandle fd, char* buf, std::size_t size) noexcept
@@ -179,9 +181,9 @@ void shutdownSock(SocketHandle fd) noexcept
 
 using PollFd = pollfd;
 
-int pollSockets(PollFd* fds, nfds_t count, int timeoutMs) noexcept
+int pollSockets(PollFd* fds, std::size_t count, int timeoutMs) noexcept
 {
-    return ::poll(fds, count, timeoutMs);
+    return ::poll(fds, static_cast<nfds_t>(count), timeoutMs);
 }
 
 long sockRecv(SocketHandle fd, char* buf, std::size_t size) noexcept

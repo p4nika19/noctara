@@ -226,7 +226,7 @@ std::int64_t directorySize(const QString& path)
         DWORD high = 0;
         const std::wstring wide = QDir::toNativeSeparators(file).toStdWString();
         const DWORD low = ::GetCompressedFileSizeW(wide.c_str(), &high);
-        if (low != INVALID_FILE_SIZE || ::GetLastError() == NO_ERROR) {
+        if (low != INVALID_FILE_SIZE || ::GetLastError() == 0U) {
             total += static_cast<std::int64_t>((static_cast<std::uint64_t>(high) << 32U) | low);
         } else {
             total += QFileInfo(file).size();

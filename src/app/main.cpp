@@ -91,8 +91,10 @@
 #include <cstdio>
 #include <memory>
 #ifdef NOCTARA_OS_WINDOWS
-#include <dwmapi.h>
+// clang-format off
 #include <windows.h>
+#include <dwmapi.h>
+// clang-format on
 #endif
 #include <print>
 #include <span>
@@ -768,13 +770,13 @@ int main(int argc, char** argv)
         // Sync Windows 10/11 native title bar dark mode with the active Noctara theme.
         const auto syncTitleBar = [window, &theme] {
             if (auto* hwnd = reinterpret_cast<HWND>(window->winId())) {
-                const BOOL dark = theme.isDark() ? TRUE : FALSE;
+                const BOOL dark = theme.dark() ? TRUE : FALSE;
                 constexpr DWORD kDwmwaUseImmersiveDarkMode = 20;
                 (void)::DwmSetWindowAttribute(hwnd, kDwmwaUseImmersiveDarkMode, &dark, sizeof(dark));
             }
         };
         syncTitleBar();
-        QObject::connect(&theme, &theme::Theme::changed, window, syncTitleBar);
+        QObject::connect(&theme, &theme::Theme::schemeChanged, window, syncTitleBar);
 #endif
         QObject::connect(app.get(), &QCoreApplication::aboutToQuit, window, [window, &layout, scripted] {
             if (!scripted) {

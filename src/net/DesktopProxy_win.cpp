@@ -7,8 +7,10 @@
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <chrono>
+// clang-format off
 #include <windows.h>
 #include <winhttp.h>
+// clang-format on
 
 namespace noctara::net {
 
@@ -165,7 +167,7 @@ std::optional<ProxyServer> queryWinHttp(const QUrl& url)
 
     if (autoDetect || !pacUrl.isEmpty()) {
         const std::unique_ptr<void, WinHttpCloser> session(
-            ::WinHttpOpen(L"Noctara", WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
+            ::WinHttpOpen(L"Noctara", WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr, 0));
         if (session) {
             WINHTTP_AUTOPROXY_OPTIONS opts{};
             std::wstring widePac;

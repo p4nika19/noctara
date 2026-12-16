@@ -25,11 +25,6 @@ namespace noctara {
 
 namespace {
 
-std::string errnoDetail(std::string_view what, const QString& path, int err)
-{
-    return std::format("{} '{}': {}", what, path.toStdString(), std::generic_category().message(err));
-}
-
 #ifdef _WIN32
 
 ErrorCode errorCodeFromWin32(DWORD err) noexcept
@@ -75,6 +70,11 @@ std::wstring toNativeWide(const QString& path)
 }
 
 #else
+
+std::string errnoDetail(std::string_view what, const QString& path, int err)
+{
+    return std::format("{} '{}': {}", what, path.toStdString(), std::generic_category().message(err));
+}
 
 Result<void> writeAll(int fd, QByteArrayView data, const QString& path)
 {

@@ -8,11 +8,13 @@
 #include <QPointer>
 
 #include <atomic>
+#include <string>
+// clang-format off
+#include <windows.h>
 #include <inspectable.h>
 #include <roapi.h>
-#include <string>
-#include <windows.h>
 #include <winstring.h>
+// clang-format on
 
 namespace noctara::media {
 
@@ -28,6 +30,9 @@ constexpr GUID kIidButtonPressedHandler = {
 struct EventToken {
     std::int64_t value = 0;
 };
+
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wnon-virtual-dtor"
 
 struct IMusicDisplayPropertiesAbi : IInspectable {
     virtual HRESULT STDMETHODCALLTYPE get_Title(HSTRING* value) = 0;
@@ -205,6 +210,11 @@ private:
     QPointer<PlaybackController> m_player;
 };
 
+#pragma clang diagnostic pop
+
+constexpr boolean kWinTrue = 1;
+constexpr boolean kWinFalse = 0;
+
 }  // namespace
 
 struct WinMediaSession::Impl {
@@ -222,7 +232,7 @@ struct WinMediaSession::Impl {
                 (void)smtc->remove_ButtonPressed(buttonToken);
                 buttonToken.value = 0;
             }
-            (void)smtc->put_IsEnabled(FALSE);
+            (void)smtc->put_IsEnabled(kWinFalse);
             (void)smtc->put_PlaybackStatus(kStatusClosed);
             smtc->Release();
             smtc = nullptr;
@@ -315,7 +325,7 @@ void WinMediaSession::setEnabled(bool enabled)
             syncAll();
         }
     } else if (m_impl && m_impl->smtc != nullptr) {
-        (void)m_impl->smtc->put_IsEnabled(FALSE);
+        (void)m_impl->smtc->put_IsEnabled(kWinFalse);
         (void)m_impl->smtc->put_PlaybackStatus(kStatusClosed);
         if (m_impl->updater != nullptr) {
             (void)m_impl->updater->ClearAll();
@@ -358,12 +368,12 @@ void WinMediaSession::syncPlaybackState()
         return;
     }
     const bool hasTrack = m_player.hasTrack();
-    (void)m_impl->smtc->put_IsEnabled(hasTrack ? TRUE : FALSE);
-    (void)m_impl->smtc->put_IsPlayEnabled(hasTrack ? TRUE : FALSE);
-    (void)m_impl->smtc->put_IsPauseEnabled(hasTrack ? TRUE : FALSE);
-    (void)m_impl->smtc->put_IsStopEnabled(hasTrack ? TRUE : FALSE);
-    (void)m_impl->smtc->put_IsNextEnabled(m_player.canGoNext() ? TRUE : FALSE);
-    (void)m_impl->smtc->put_IsPreviousEnabled(m_player.canGoPrevious() ? TRUE : FALSE);
+    (void)m_impl->smtc->put_IsEnabled(hasTrack ? kWinTrue : kWinFalse);
+    (void)m_impl->smtc->put_IsPlayEnabled(hasTrack ? kWinTrue : kWinFalse);
+    (void)m_impl->smtc->put_IsPauseEnabled(hasTrack ? kWinTrue : kWinFalse);
+    (void)m_impl->smtc->put_IsStopEnabled(hasTrack ? kWinTrue : kWinFalse);
+    (void)m_impl->smtc->put_IsNextEnabled(m_player.canGoNext() ? kWinTrue : kWinFalse);
+    (void)m_impl->smtc->put_IsPreviousEnabled(m_player.canGoPrevious() ? kWinTrue : kWinFalse);
     (void)m_impl->smtc->put_PlaybackStatus(!hasTrack            ? kStatusStopped
                                            : m_player.playing() ? kStatusPlaying
                                                                 : kStatusPaused);

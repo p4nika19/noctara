@@ -3,12 +3,14 @@
 #include <QMetaObject>
 #include <QPointer>
 
+// clang-format off
+#include <winsock2.h>
+#include <windows.h>
 #include <iphlpapi.h>
 #include <netioapi.h>
 #include <netlistmgr.h>
 #include <objbase.h>
-#include <windows.h>
-#include <winsock2.h>
+// clang-format on
 
 namespace noctara::net {
 
@@ -46,8 +48,9 @@ NetSnapshot probeNetwork()
             costMgr != nullptr) {
             DWORD cost = 0;
             if (SUCCEEDED(costMgr->GetCost(&cost, nullptr))) {
-                const DWORD meteredMask = NLM_CONNECTION_COST_FIXED | NLM_CONNECTION_COST_VARIABLE |
-                                          NLM_CONNECTION_COST_OVERDATALIMIT | NLM_CONNECTION_COST_ROAMING;
+                const auto meteredMask =
+                    static_cast<DWORD>(NLM_CONNECTION_COST_FIXED | NLM_CONNECTION_COST_VARIABLE |
+                                       NLM_CONNECTION_COST_OVERDATALIMIT | NLM_CONNECTION_COST_ROAMING);
                 out.metered = (cost & meteredMask) != 0;
             }
             costMgr->Release();
