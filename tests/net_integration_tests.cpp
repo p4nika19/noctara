@@ -96,7 +96,7 @@ public:
         (void)::WSAStartup(MAKEWORD(2, 2), &wsa);
         m_fd = ::socket(AF_INET, SOCK_DGRAM, 0);
         u_long nb = 1;
-        (void)::ioctlsocket(m_fd, FIONBIO, &nb);
+        (void)::ioctlsocket(m_fd, static_cast<long>(FIONBIO), &nb);
 #else
         m_fd = ::socket(AF_INET, SOCK_DGRAM, 0);
 #endif

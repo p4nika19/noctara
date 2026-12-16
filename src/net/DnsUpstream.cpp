@@ -150,7 +150,7 @@ UniqueSocket openNonBlockingSocket(int family, int sockType)
         return sock;
     }
     u_long nonBlocking = 1;
-    if (::ioctlsocket(sock.get(), FIONBIO, &nonBlocking) != 0) {
+    if (::ioctlsocket(sock.get(), static_cast<long>(FIONBIO), &nonBlocking) != 0) {
         return {};
     }
     return sock;

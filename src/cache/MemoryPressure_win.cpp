@@ -39,7 +39,7 @@ MemoryPressureMonitor::MemoryPressureMonitor(QObject* parent)
         while (true) {
             const DWORD wait =
                 ::WaitForMultipleObjects(static_cast<DWORD>(handles.size()), handles.data(), FALSE, INFINITE);
-            if (wait != WAIT_OBJECT_0 + 1) {
+            if (wait != WAIT_OBJECT_0 + 1U) {
                 return;  // stopEvent signaled or wait failed
             }
             if (!self.isNull()) {

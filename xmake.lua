@@ -193,7 +193,7 @@ local MACOS_FRAMEWORKS = is_plat("macosx") and {
 -- Windows system libraries linked by Noctara's Windows platform backends (MSYS2 CLANG64).
 local WIN_SYSLINKS = is_plat("windows", "mingw") and {
     "ws2_32", "winhttp", "iphlpapi", "advapi32", "crypt32", "user32",
-    "shell32", "ole32", "oleaut32", "runtimeobject", "dwmapi", "opengl32", "gdi32",
+    "shell32", "ole32", "oleaut32", "uuid", "runtimeobject", "dwmapi", "opengl32", "gdi32",
 } or {}
 
 local function qt_with_linux(base, linux_only)
@@ -272,7 +272,7 @@ noctara_module("gfx", {qt = qt_with_linux({"QtCore", "QtGui", "QtQuick"}, {"QtDB
     deps = {"noctara_core", "noctara_settings"}})
 noctara_module("net", {qt = qt_with_linux({"QtCore", "QtConcurrent"}, {"QtDBus"}),
     macos_frameworks = {"Network", "CFNetwork", "CoreFoundation", "Foundation"},
-    win_syslinks = {"ws2_32", "winhttp", "iphlpapi"},
+    win_syslinks = {"ws2_32", "winhttp", "iphlpapi", "ole32", "uuid"},
     deps = {"noctara_core", "noctara_settings"},
     packages = is_plat("linux") and {"libcurl", "libproxy"} or {"libcurl"}, extra = function ()
         -- The transport needs TLS and HTTP/2 from libcurl; refuse to build against a libcurl without them.
@@ -293,7 +293,7 @@ noctara_module("models", {qt = {"QtCore"}, deps = {"noctara_core", "noctara_api"
 -- Native playback: FFmpeg decodes what StreamSource reads from the audio cache; Qt Multimedia is the device.
 noctara_module("media", {qt = qt_with_linux({"QtCore", "QtGui", "QtMultimedia"}, {"QtDBus"}),
     macos_frameworks = {"MediaPlayer", "Foundation", "AppKit"},
-    win_syslinks = {"ole32", "oleaut32", "runtimeobject"},
+    win_syslinks = {"ole32", "oleaut32", "uuid", "runtimeobject"},
     deps = {"noctara_core", "noctara_settings", "noctara_cache", "noctara_api", "noctara_models"},
     packages = {"avformat", "avcodec", "avutil", "swresample"}})
 -- Protected playback: the castlabs Electron helper's host process, IPC and playback backend.
