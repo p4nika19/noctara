@@ -47,10 +47,10 @@ cp "$BINARY" "$STAGE/noctara.exe"
     --qmldir "$REPO_ROOT/src/qml" \
     "$STAGE/noctara.exe"
 
-# Ensure Qt TLS backend plugins (needed by QSslSocket / Google Cast) are present.
-if [[ ! -d "$STAGE/tls" && -d "$MINGW_PREFIX/share/qt6/plugins/tls" ]]; then
+# Ensure all Qt TLS backend plugins (including OpenSSL for QSslSocket / Google Cast) are present.
+if [[ -d "$MINGW_PREFIX/share/qt6/plugins/tls" ]]; then
     mkdir -p "$STAGE/tls"
-    cp "$MINGW_PREFIX/share/qt6/plugins/tls/"*.dll "$STAGE/tls/" 2>/dev/null || true
+    cp -n "$MINGW_PREFIX/share/qt6/plugins/tls/"*.dll "$STAGE/tls/" 2>/dev/null || true
 fi
 
 # Copy all transitive runtime DLLs from MSYS2 CLANG64 (FFmpeg, curl, OpenSSL, libarchive, taglib, etc.).
