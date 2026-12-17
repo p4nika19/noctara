@@ -77,19 +77,24 @@ jobs:
               grep -oE 'noctara-tests\.exe\+0x[0-9a-fA-F]+' test-output.log | sed 's/noctara-tests\.exe+//' | \
                 xargs -r llvm-symbolizer --relative-address -e "$BIN" || true
               echo "=== Nearest Qt6Core.dll exports ==="
-              llvm-objdump -p /clang64/bin/Qt6Core.dll 2>/dev/null | awk '
-                /\[[[:space:]]*[0-9]+\][[:space:]]+\+base/ {
-                  rva = strtonum("0x" $3); name = $4;
-                  if (rva > 0) printf "%016x %s\n", rva, name
-                }' | sort > qt6core-exports.txt || true
+              llvm-readobj --coff-exports /clang64/bin/Qt6Core.dll 2>/dev/null | awk '
+                /Name:/ { name = $2 }
+                /RVA:/  { rva = strtonum($2); if (rva > 0 && name != "") printf "%016x %s\n", rva, name; name = "" }
+              ' | sort > qt6core-exports.txt || true
               for hex in $(grep -oE 'Qt6Core\.dll\+0x[0-9a-fA-F]+' test-output.log | sed 's/Qt6Core\.dll+0x//' | sort -u); do
                 awk -v target="$(printf '%016x' "0x$hex")" '
                   $1 <= target { best_a = $1; best_n = $2 }
                   END { if (best_n != "") printf "Qt6Core.dll+0x%s -> %s (base 0x%s)\n", target, best_n, best_a }
                 ' qt6core-exports.txt | llvm-cxxfilt || true
               done
-              echo "=== Standalone ui_tests check ==="
-              QT_FORCE_STDERR_LOGGING=1 xmake run noctara-tests -sf="*ui_tests*" -tc="the quality governor*" -d || true
+              echo "=== Bisect trigger file for ui.effects ==="
+              for f in api_tests auth_tests browser_auth_tests cache_integration_tests cache_tests cache_unit_tests cast_tests customization_tests drm_tests encrypted_secret_tests gfx_tests i18n_tests media_tests net_integration_tests net_unit_tests secret_chain_tests settings_tests shutdown_tests testutil_tests theme_tests; do
+                if ! QT_FORCE_STDERR_LOGGING=1 "$BIN" -sf="*${f}*,*ui_tests*" -ts="*,ui.effects" -tse="ui.artwork,ui.settings,ui.presets,ui.icons,ui.qml,ui.waveform,ui.layout,ui.keyboard,ui.filter,ui.downloads,ui.local,ui.storage,ui.network,ui.themes,ui.tray,ui.notifier,ui.power,ui.global-shortcuts" >/dev/null 2>&1; then
+                  echo ">>> TRIGGERED BY: $f <<<"
+                fi
+              done
+              echo "=== Standalone full ui_tests check ==="
+              QT_FORCE_STDERR_LOGGING=1 "$BIN" -sf="*ui_tests*" -d || true
             fi
             exit "$rc"
           }
