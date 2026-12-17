@@ -98,6 +98,23 @@ jobs:
             NOCTARA_DATA_DIR="$WIN_TMP\\data" \
             QT_FORCE_STDERR_LOGGING=1 \
             build/dist/Noctara/noctara.exe --smoke-test --gpu=off --theme=dark --lang=en
+          # Also verify Explorer-style detached GUI launch (no console / no redirected stdout or stderr).
+          WIN_EXE="$(cygpath -w "$(pwd)/build/dist/Noctara/noctara.exe")"
+          env -i \
+            PATH="/c/Windows/System32:/c/Windows:/c/Windows/System32/WindowsPowerShell/v1.0" \
+            SYSTEMROOT="${SYSTEMROOT:-C:\\Windows}" \
+            WINDIR="${WINDIR:-C:\\Windows}" \
+            USERPROFILE="${USERPROFILE:-$WIN_TMP}" \
+            APPDATA="$WIN_TMP\\appdata2" \
+            LOCALAPPDATA="$WIN_TMP\\localappdata2" \
+            TEMP="$WIN_TMP" \
+            TMP="$WIN_TMP" \
+            NOCTARA_CONFIG_DIR="$WIN_TMP\\config2" \
+            NOCTARA_CACHE_DIR="$WIN_TMP\\cache2" \
+            NOCTARA_STATE_DIR="$WIN_TMP\\state2" \
+            NOCTARA_DATA_DIR="$WIN_TMP\\data2" \
+            powershell.exe -NoProfile -Command \
+              "\$p = Start-Process -FilePath '$WIN_EXE' -ArgumentList '--smoke-test','--gpu=off','--theme=dark','--lang=en' -Wait -PassThru; exit \$p.ExitCode"
 
       - name: Upload Windows portable ZIP
         if: matrix.mode == 'release'

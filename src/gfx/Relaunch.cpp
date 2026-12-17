@@ -6,10 +6,13 @@
 
 #include <cerrno>
 #include <cstdio>
-#include <print>
+#include <format>
+#include <string_view>
 #include <system_error>
 
-#ifndef _WIN32
+#ifdef _WIN32
+#include <io.h>
+#else
 #include <unistd.h>
 #endif
 
@@ -62,7 +65,10 @@ RelaunchGuard::~RelaunchGuard()
         args.append(QFile::decodeName(argument.c_str()));
     }
     if (!QProcess::startDetached(QFile::decodeName(m_program->c_str()), args)) {
-        std::println(stderr, "relaunch failed");
+        if (::_fileno(stderr) >= 0) {
+            constexpr std::string_view msg = "relaunch failed\n";
+            (void)std::fwrite(msg.data(), 1, msg.size(), stderr);
+        }
     }
 #else
     std::vector<char*> argv;
@@ -80,7 +86,8 @@ RelaunchGuard::~RelaunchGuard()
     envp.push_back(nullptr);
     ::execve(m_program->c_str(), argv.data(), envp.data());
     // Only reached on failure; the process exits normally afterwards.
-    std::println(stderr, "relaunch failed: {}", std::generic_category().message(errno));
+    const std::string line = std::format("relaunch failed: {}\n", std::generic_category().message(errno));
+    (void)std::fwrite(line.data(), 1, line.size(), stderr);
 #endif
 }
 

@@ -94,11 +94,13 @@
 // clang-format off
 #include <windows.h>
 #include <dwmapi.h>
+#include <io.h>
 #include <objbase.h>
 // clang-format on
 #endif
-#include <print>
+#include <format>
 #include <span>
+#include <string>
 #include <string_view>
 
 using namespace noctara;
@@ -234,8 +236,25 @@ CommandLine parseCommandLine(const QCoreApplication& app, const settings::Schema
 
 void printUtf8(const QString& text)
 {
+#ifdef NOCTARA_OS_WINDOWS
+    if (::_fileno(stdout) < 0) {
+        return;
+    }
+#endif
     const QByteArray bytes = text.toUtf8();
     (void)std::fwrite(bytes.constData(), 1, static_cast<std::size_t>(bytes.size()), stdout);
+}
+
+void writeStderrLine(std::string_view text) noexcept
+{
+#ifdef NOCTARA_OS_WINDOWS
+    if (::_fileno(stderr) < 0) {
+        return;
+    }
+#endif
+    (void)std::fwrite(text.data(), 1, text.size(), stderr);
+    (void)std::fputc('\n', stderr);
+    (void)std::fflush(stderr);
 }
 
 ui::Availability availability(const gfx::GraphicsDecision& decision, const net::CurlFeatures& curl)
@@ -298,7 +317,7 @@ void runSmokeTest(const QQmlApplicationEngine& engine, const ui::SettingsControl
         }
         if (*index == steps.size()) {
             const int warnings = log::warningCount() - baseline;
-            std::println(stderr, "smoke test: {} steps, {} warnings", steps.size(), warnings);
+            writeStderrLine(std::format("smoke test: {} steps, {} warnings", steps.size(), warnings));
             QCoreApplication::exit(warnings == 0 ? 0 : 2);
             return;
         }
@@ -384,7 +403,7 @@ int main(int argc, char** argv)
                                 paths.systemConfigFile);
     if (cli.resetConfig) {
         if (auto reset = config.resetToDefaults(); !reset) {
-            std::println(stderr, "reset failed: {}", reset.error().describe());
+            writeStderrLine(std::format("reset failed: {}", reset.error().describe()));
             return 1;
         }
         printUtf8(QStringLiteral("Configuration reset; previous file kept as %1.bak\n").arg(config.path()));
@@ -410,7 +429,7 @@ int main(int argc, char** argv)
     // The transport cannot work without TLS and HTTP/2 in libcurl: refuse to start rather than misbehave.
     const auto curl = net::initialiseCurl();
     if (!curl) {
-        std::println(stderr, "noctara: {}", curl.error().describe());
+        writeStderrLine(std::format("noctara: {}", curl.error().describe()));
         return 1;
     }
 

@@ -11,7 +11,6 @@
 #include <cstdlib>
 #include <format>
 #include <limits>
-#include <print>
 
 namespace noctara::settings {
 
@@ -19,7 +18,9 @@ namespace {
 
 [[noreturn]] void schemaDefect(const std::string& message)
 {
-    std::println(stderr, "settings schema defect: {}", message);
+    const std::string line = std::format("settings schema defect: {}\n", message);
+    (void)std::fwrite(line.data(), 1, line.size(), stderr);
+    (void)std::fflush(stderr);
     std::abort();
 }
 
