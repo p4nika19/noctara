@@ -67,7 +67,18 @@ jobs:
         run: xmake build -y -a
 
       - name: Unit tests
-        run: QT_FORCE_STDERR_LOGGING=1 xmake run noctara-tests -d
+        run: |
+          set -o pipefail
+          QT_FORCE_STDERR_LOGGING=1 xmake run noctara-tests -d 2>&1 | tee test-output.log || {
+            rc=$?
+            BIN="build/mingw/x86_64/${{ matrix.mode }}/noctara-tests.exe"
+            if grep -q "UNHANDLED EXCEPTION" test-output.log && command -v llvm-symbolizer >/dev/null 2>&1; then
+              echo "=== Symbolized stack ==="
+              grep -oE 'noctara-tests\.exe\+0x[0-9a-fA-F]+' test-output.log | sed 's/noctara-tests\.exe+//' | \
+                xargs -r llvm-symbolizer --relative-address -e "$BIN" || true
+            fi
+            exit "$rc"
+          }
 
       - name: Smoke test (offscreen, both themes and languages)
         if: matrix.mode == 'release'

@@ -12,8 +12,10 @@
 #include <QRandomGenerator>
 #include <QSocketNotifier>
 
+#include <algorithm>
 #include <array>
 #include <format>
+#include <vector>
 
 namespace noctara::net {
 
@@ -133,6 +135,10 @@ public:
     {
         m_timer.setSingleShot(true);
         QObject::connect(&m_timer, &QTimer::timeout, &m_timer, [this] { action(CURL_SOCKET_TIMEOUT, 0); });
+#ifdef _WIN32
+        m_connectPoll.setInterval(20);
+        QObject::connect(&m_connectPoll, &QTimer::timeout, &m_connectPoll, [this] { pollConnectErrors(); });
+#endif
         (void)curl_multi_setopt(m_multi, CURLMOPT_SOCKETFUNCTION, &CurlSession::onSocket);
         (void)curl_multi_setopt(m_multi, CURLMOPT_SOCKETDATA, this);
         (void)curl_multi_setopt(m_multi, CURLMOPT_TIMERFUNCTION, &CurlSession::onTimer);
@@ -145,6 +151,9 @@ public:
 
     ~CurlSession()
     {
+#ifdef _WIN32
+        m_connectPoll.stop();
+#endif
         // Cleanup first: it closes the pooled connections and reports their sockets through onSocket, which
         // must still find live notifiers (it disables them and deletes them later). Only what curl did not
         // report is deleted here.
@@ -152,9 +161,6 @@ public:
         for (auto& [fd, watch] : m_watches) {
             delete watch.read;   // NOLINT(cppcoreguidelines-owning-memory): owned by the watch map
             delete watch.write;  // NOLINT(cppcoreguidelines-owning-memory)
-#ifdef _WIN32
-            delete watch.except;  // NOLINT(cppcoreguidelines-owning-memory)
-#endif
         }
     }
 
@@ -186,9 +192,6 @@ private:
     struct Watch {
         QSocketNotifier* read = nullptr;
         QSocketNotifier* write = nullptr;
-#ifdef _WIN32
-        QSocketNotifier* except = nullptr;
-#endif
     };
 
     static int onSocket(CURL* /*easy*/, curl_socket_t fd, int what, void* user, void* /*socketData*/)
@@ -214,25 +217,22 @@ private:
         Watch& watch = m_watches[fd];
         if (what == CURL_POLL_REMOVE) {
             // May run inside this socket's own notifier signal: disable now, delete later.
-            for (QSocketNotifier* notifier : {
-                     watch.read,
-                     watch.write,
-#ifdef _WIN32
-                     watch.except,
-#endif
-                 }) {
+            for (QSocketNotifier* notifier : {watch.read, watch.write}) {
                 if (notifier != nullptr) {
                     notifier->setEnabled(false);
                     notifier->deleteLater();
                 }
             }
             m_watches.erase(fd);
+#ifdef _WIN32
+            updateConnectPoll();
+#endif
             return;
         }
         const auto ensure = [&](QSocketNotifier*& notifier, QSocketNotifier::Type type, int event) {
             if (notifier == nullptr) {
-                notifier =
-                    new QSocketNotifier(static_cast<qintptr>(fd), type);  // NOLINT(cppcoreguidelines-owning-memory)
+                // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): owned by the watch map
+                notifier = new QSocketNotifier(static_cast<qintptr>(fd), type);
                 QObject::connect(notifier, &QSocketNotifier::activated, notifier,
                                  [this, fd, event] { action(fd, event); });
             }
@@ -247,12 +247,65 @@ private:
             ensure(watch.write, QSocketNotifier::Write, CURL_CSELECT_OUT)->setEnabled(wantWrite);
         }
 #ifdef _WIN32
-        // Winsock reports failed non-blocking connect() on the exception set rather than write.
-        if (wantWrite || watch.except != nullptr) {
-            ensure(watch.except, QSocketNotifier::Exception, CURL_CSELECT_ERR)->setEnabled(wantWrite);
-        }
+        updateConnectPoll();
 #endif
     }
+
+#ifdef _WIN32
+    void updateConnectPoll()
+    {
+        const bool anyWrite = std::ranges::any_of(m_watches, [](const auto& entry) {
+            return entry.second.write != nullptr && entry.second.write->isEnabled();
+        });
+        if (anyWrite && !m_connectPoll.isActive()) {
+            m_connectPoll.start();
+        } else if (!anyWrite && m_connectPoll.isActive()) {
+            m_connectPoll.stop();
+        }
+    }
+
+    void pollConnectErrors()
+    {
+        // QEventDispatcherWin32 uses WSAAsyncSelect, which does not surface failed non-blocking connect()
+        // attempts (WSAECONNREFUSED) on sockets where libcurl already called connect(). Polling Winsock's
+        // exceptfds while write notifiers are armed catches those failures immediately instead of waiting
+        // for libcurl's connect timeout.
+        std::vector<curl_socket_t> writers;
+        writers.reserve(m_watches.size());
+        for (const auto& [fd, watch] : m_watches) {
+            if (watch.write != nullptr && watch.write->isEnabled()) {
+                writers.push_back(fd);
+            }
+        }
+        if (writers.empty()) {
+            m_connectPoll.stop();
+            return;
+        }
+        std::vector<curl_socket_t> failed;
+        for (std::size_t offset = 0; offset < writers.size(); offset += FD_SETSIZE) {
+            fd_set exceptFds{};
+            FD_ZERO(&exceptFds);
+            const std::size_t end = std::min<std::size_t>(writers.size(), offset + FD_SETSIZE);
+            for (std::size_t i = offset; i < end; ++i) {
+                FD_SET(writers[i], &exceptFds);
+            }
+            timeval zero{};
+            if (::select(0, nullptr, nullptr, &exceptFds, &zero) > 0) {
+                for (std::size_t i = offset; i < end; ++i) {
+                    if (FD_ISSET(writers[i], &exceptFds)) {
+                        failed.push_back(writers[i]);
+                    }
+                }
+            }
+        }
+        for (const curl_socket_t fd : failed) {
+            if (m_watches.contains(fd)) {
+                action(fd, CURL_CSELECT_ERR);
+            }
+        }
+        updateConnectPoll();
+    }
+#endif
 
     void action(curl_socket_t fd, int events)
     {
@@ -275,6 +328,9 @@ private:
     CurlTransport& m_owner;
     CURLM* m_multi;
     QTimer m_timer;
+#ifdef _WIN32
+    QTimer m_connectPoll;
+#endif
     std::unordered_map<curl_socket_t, Watch> m_watches;
     int m_transfers = 0;
 };

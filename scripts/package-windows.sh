@@ -101,7 +101,7 @@ if [[ -n "$ISCC" ]]; then
     WIN_STAGE="$(cygpath -w "$STAGE")"
     WIN_OUT="$(cygpath -w "$OUT_DIR")"
     WIN_ISS="$(cygpath -w "$REPO_ROOT/scripts/noctara.iss")"
-    "$ISCC" "/DAppVersion=$VERSION" "/DStageDir=$WIN_STAGE" "/DOutDir=$WIN_OUT" "$WIN_ISS"
+    MSYS2_ARG_CONV_EXCL="/D" "$ISCC" "/DAppVersion=$VERSION" "/DStageDir=$WIN_STAGE" "/DOutDir=$WIN_OUT" "$WIN_ISS"
     echo "Installer: $SETUP_PATH"
 else
     echo "note: Inno Setup (ISCC.exe) not found; skipped installer generation" >&2
