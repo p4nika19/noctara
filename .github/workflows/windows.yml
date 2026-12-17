@@ -67,46 +67,7 @@ jobs:
         run: xmake build -y -a
 
       - name: Unit tests
-        run: |
-          set -o pipefail
-          QT_FORCE_STDERR_LOGGING=1 xmake run noctara-tests -d 2>&1 | tee test-output.log || {
-            rc=$?
-            BIN="build/mingw/x86_64/${{ matrix.mode }}/noctara-tests.exe"
-            if grep -q "UNHANDLED EXCEPTION" test-output.log && command -v llvm-symbolizer >/dev/null 2>&1; then
-              echo "=== Symbolized stack ==="
-              grep -oE 'noctara-tests\.exe\+0x[0-9a-fA-F]+' test-output.log | sed 's/noctara-tests\.exe+//' | \
-                xargs -r llvm-symbolizer --relative-address -e "$BIN" || true
-              echo "=== Disassembly around crash in Qt6Core.dll ==="
-              BASE_HEX=$(llvm-readobj --file-headers /clang64/bin/Qt6Core.dll 2>/dev/null | awk '/ImageBase:/ { print $2; exit }')
-              CRASH_RVA=$(grep -oE 'Qt6Core\.dll\+0x[0-9a-fA-F]+' test-output.log | head -n1 | sed 's/Qt6Core\.dll+//')
-              if [ -n "$BASE_HEX" ] && [ -n "$CRASH_RVA" ]; then
-                START=$((BASE_HEX + CRASH_RVA - 0x40))
-                STOP=$((BASE_HEX + CRASH_RVA + 0x40))
-                printf "ImageBase=%s CrashRVA=%s CrashVA=0x%x\n" "$BASE_HEX" "$CRASH_RVA" "$((BASE_HEX + CRASH_RVA))"
-                llvm-objdump -d --start-address="$(printf '0x%x' "$START")" --stop-address="$(printf '0x%x' "$STOP")" /clang64/bin/Qt6Core.dll || true
-              fi
-              echo "=== Prefix binary search for crash trigger ==="
-              FILES=(api_tests auth_tests browser_auth_tests cache_integration_tests cache_tests cache_unit_tests cast_tests customization_tests drm_tests encrypted_secret_tests gfx_tests i18n_tests media_tests net_integration_tests net_unit_tests secret_chain_tests settings_tests shutdown_tests testutil_tests theme_tests)
-              lo=1; hi=${#FILES[@]}
-              while [ "$lo" -lt "$hi" ]; do
-                mid=$(((lo + hi) / 2))
-                sf=""
-                for ((i=0; i<mid; i++)); do sf="${sf}*${FILES[$i]}*,"; done
-                sf="${sf}*ui_tests*"
-                if QT_FORCE_STDERR_LOGGING=1 xmake run noctara-tests -sf="$sf" >/dev/null 2>&1; then
-                  echo "prefix 1..$mid (${FILES[$((mid-1))]}): PASS"
-                  lo=$((mid + 1))
-                else
-                  echo "prefix 1..$mid (${FILES[$((mid-1))]}): CRASH"
-                  hi=$mid
-                fi
-              done
-              echo ">>> FIRST FAILING PREFIX ENDS AT: ${FILES[$((lo-1))]} (index $lo) <<<"
-              echo "=== Direct BIN run (all tests) ==="
-              QT_FORCE_STDERR_LOGGING=1 "$BIN" >/dev/null 2>&1 && echo "direct BIN all: PASS" || echo "direct BIN all: CRASH"
-            fi
-            exit "$rc"
-          }
+        run: QT_FORCE_STDERR_LOGGING=1 xmake run noctara-tests
 
       - name: Smoke test (offscreen, both themes and languages)
         if: matrix.mode == 'release'

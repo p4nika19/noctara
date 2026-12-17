@@ -13,9 +13,30 @@
 #ifdef _WIN32
 #include <array>
 #include <cstdint>
+// clang-format off
 #include <windows.h>
+#include <objbase.h>
+// clang-format on
 
 namespace {
+
+// Under QT_QPA_PLATFORM=offscreen Qt does not call OleInitialize() on the main thread, so a later
+// CoUninitialize() inside QtMultimedia/WASAPI drops the thread's COM refcount to 0 and unloads
+// Windows.Globalization.dll out from under Qt6Core's cached WinRT GlobalizationPreferences factory.
+struct ComApartmentGuard {
+    bool initialized = false;
+    ComApartmentGuard() { initialized = SUCCEEDED(::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)); }
+    ~ComApartmentGuard()
+    {
+        if (initialized) {
+            ::CoUninitialize();
+        }
+    }
+    ComApartmentGuard(const ComApartmentGuard&) = delete;
+    ComApartmentGuard& operator=(const ComApartmentGuard&) = delete;
+    ComApartmentGuard(ComApartmentGuard&&) = delete;
+    ComApartmentGuard& operator=(ComApartmentGuard&&) = delete;
+};
 
 struct ActiveTest {
     const char* file = "";
@@ -97,6 +118,7 @@ int main(int argc, char** argv)
     std::cerr << std::unitbuf;
 #ifdef _WIN32
     ::SetUnhandledExceptionFilter(&unhandledExceptionHandler);
+    const ComApartmentGuard comApartment;
 #endif
     // Mock servers write to sockets the client may already have closed.
 #ifdef SIGPIPE

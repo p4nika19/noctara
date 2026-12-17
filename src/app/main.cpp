@@ -94,6 +94,7 @@
 // clang-format off
 #include <windows.h>
 #include <dwmapi.h>
+#include <objbase.h>
 // clang-format on
 #endif
 #include <print>
@@ -103,6 +104,25 @@
 using namespace noctara;
 
 namespace {
+
+#ifdef NOCTARA_OS_WINDOWS
+// Keeps a COM STA apartment alive on the main thread even under QT_QPA_PLATFORM=offscreen (smoke tests),
+// preventing QtMultimedia/WASAPI teardown from unloading WinRT factories cached by Qt6Core.
+struct ComApartmentGuard {
+    bool initialized = false;
+    ComApartmentGuard() { initialized = SUCCEEDED(::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)); }
+    ~ComApartmentGuard()
+    {
+        if (initialized) {
+            ::CoUninitialize();
+        }
+    }
+    ComApartmentGuard(const ComApartmentGuard&) = delete;
+    ComApartmentGuard& operator=(const ComApartmentGuard&) = delete;
+    ComApartmentGuard(ComApartmentGuard&&) = delete;
+    ComApartmentGuard& operator=(ComApartmentGuard&&) = delete;
+};
+#endif
 
 bool hasFlag(std::span<char*> args, std::string_view flag)
 {
@@ -326,6 +346,9 @@ int main(int argc, char** argv)
     sinceStart.start();
     NOCTARA_TRACE_INSTANT("main");
     gfx::RelaunchGuard relaunch;  // destroyed last: performs a requested self-exec after full shutdown
+#ifdef NOCTARA_OS_WINDOWS
+    const ComApartmentGuard comApartment;
+#endif
     // A peer closing a connection must surface as a write error, never terminate the process.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wold-style-cast"  // glibc's SIG_IGN
