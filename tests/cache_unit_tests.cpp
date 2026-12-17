@@ -628,9 +628,11 @@ TEST_SUITE("cache.layout")
 #ifndef _WIN32
         CHECK(modeOf(root) == 0700);
 #endif
-        CHECK(readWholeFile(layout->versionFile())->trimmed() == QByteArray::number(CacheLayout::kVersion));
+        CHECK(readWholeFile(layout->versionFile()).value_or(QByteArray()).trimmed() ==
+              QByteArray::number(CacheLayout::kVersion));
         CHECK(readWholeFile(root + QStringLiteral("/CACHEDIR.TAG"))
-                  ->startsWith("Signature: 8a477f597d28d172789f06886806bc55"));
+                  .value_or(QByteArray())
+                  .startsWith("Signature: 8a477f597d28d172789f06886806bc55"));
 
         // Another layout version: our subdirectories are wiped, other files in the root survive.
         REQUIRE(writeFileAtomic(layout->audio() + QStringLiteral("/old"), "x"));

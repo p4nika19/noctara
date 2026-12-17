@@ -481,7 +481,8 @@ TEST_SUITE("settings.file")
 #endif
 
         REQUIRE(store.setUserValue(keys::ThemeMode, QStringLiteral("dark")).has_value());
-        REQUIRE(test::waitUntil([&] { return readWholeFile(path)->contains("\nmode = \"dark\""); }));
+        REQUIRE(
+            test::waitUntil([&] { return readWholeFile(path).value_or(QByteArray()).contains("\nmode = \"dark\""); }));
 
         file.setHotReloadEnabled(true);
         QSignalSpy reloaded(&file, &ConfigFile::reloaded);
@@ -509,7 +510,7 @@ TEST_SUITE("settings.file")
         file.flush();
         const QString backup = path + QStringLiteral(".bak");
         REQUIRE(QFile::exists(backup));
-        CHECK(readWholeFile(backup)->contains("[appearance.theme\n"));
+        CHECK(readWholeFile(backup).value_or(QByteArray()).contains("[appearance.theme\n"));
     }
 
     TEST_CASE("a reload that read before a save cannot restore stale values")
@@ -550,7 +551,7 @@ TEST_SUITE("settings.file")
 
         REQUIRE(store.setUserValue(keys::GlassGrain, 0.6).has_value());
         file.flush();
-        CHECK(readWholeFile(path + QStringLiteral(".bak"))->contains("not toml"));
+        CHECK(readWholeFile(path + QStringLiteral(".bak")).value_or(QByteArray()).contains("not toml"));
 
         const QString exported = dir.filePath(QStringLiteral("profile.toml"));
         REQUIRE(file.exportTo(exported).has_value());
@@ -587,11 +588,13 @@ TEST_SUITE("settings.file")
         REQUIRE(store.setUserValue(keys::GlassGrain, 0.4).has_value());
         file.flush();
         REQUIRE(test::waitUntil([&] { return failed.count() == 1; }));
-        CHECK_FALSE(readWholeFile(path)->contains("\ngrain = 0.4"));
+        const auto before = readWholeFile(path);
+        REQUIRE(before);
+        CHECK_FALSE(before->contains("\ngrain = 0.4"));
 
         REQUIRE(QFile::setPermissions(configDir, writable));
         file.flush();
-        CHECK(readWholeFile(path)->contains("\ngrain = 0.4"));
+        CHECK(readWholeFile(path).value_or(QByteArray()).contains("\ngrain = 0.4"));
 #endif
     }
 

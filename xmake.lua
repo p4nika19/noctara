@@ -393,6 +393,7 @@ target("noctara-tests")
     add_frameworks(table.unpack(table.join(APP_QT_FRAMEWORKS, {"QtTest"}, MACOS_FRAMEWORKS)))
     if #WIN_SYSLINKS > 0 then
         add_syslinks(table.unpack(WIN_SYSLINKS))
+        add_syslinks("dbghelp")
     end
     add_deps("noctara_ui", "noctara-mock-drm-helper")
     add_packages("doctest", "openssl")

@@ -15,6 +15,7 @@
 #include <cstdint>
 // clang-format off
 #include <windows.h>
+#include <dbghelp.h>
 #include <objbase.h>
 // clang-format on
 
@@ -81,12 +82,27 @@ void printFrame(int index, void* address)
         (void)::GetModuleFileNameA(module, path.data(), static_cast<DWORD>(path.size()));
         offset = reinterpret_cast<std::uintptr_t>(address) - reinterpret_cast<std::uintptr_t>(module);
     }
-    (void)std::fprintf(stderr, "  #%02d %s+0x%llx (%p)\n", index, path[0] != '\0' ? path.data() : "<unknown>",
-                       static_cast<unsigned long long>(offset), address);
+    alignas(SYMBOL_INFO) std::array<char, sizeof(SYMBOL_INFO) + 256> symBuf{};
+    auto* sym = reinterpret_cast<SYMBOL_INFO*>(symBuf.data());
+    sym->SizeOfStruct = static_cast<ULONG>(sizeof(SYMBOL_INFO));
+    sym->MaxNameLen = 255;
+    DWORD64 displacement = 0;
+    const bool hasSym =
+        ::SymFromAddr(::GetCurrentProcess(), static_cast<DWORD64>(reinterpret_cast<std::uintptr_t>(address)),
+                      &displacement, sym) != 0;
+    if (hasSym) {
+        (void)std::fprintf(stderr, "  #%02d %s+0x%llx (%s+0x%llx) (%p)\n", index,
+                           path[0] != '\0' ? path.data() : "<unknown>", static_cast<unsigned long long>(offset),
+                           sym->Name, static_cast<unsigned long long>(displacement), address);
+    } else {
+        (void)std::fprintf(stderr, "  #%02d %s+0x%llx (%p)\n", index, path[0] != '\0' ? path.data() : "<unknown>",
+                           static_cast<unsigned long long>(offset), address);
+    }
 }
 
 LONG WINAPI unhandledExceptionHandler(EXCEPTION_POINTERS* info)
 {
+    (void)::SymInitialize(::GetCurrentProcess(), nullptr, TRUE);
     const DWORD code = info != nullptr && info->ExceptionRecord != nullptr ? info->ExceptionRecord->ExceptionCode : 0;
     void* addr =
         info != nullptr && info->ExceptionRecord != nullptr ? info->ExceptionRecord->ExceptionAddress : nullptr;
