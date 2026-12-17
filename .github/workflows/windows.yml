@@ -77,6 +77,28 @@ jobs:
         if: matrix.mode == 'release'
         run: bash scripts/package-windows.sh build/noctara.exe "" build/dist /clang64
 
+      - name: Verify packaged bundle (isolated from MSYS2)
+        if: matrix.mode == 'release'
+        run: |
+          TMP_XDG="$(mktemp -d)"
+          trap 'rm -rf "$TMP_XDG"' EXIT
+          WIN_TMP="$(cygpath -w "$TMP_XDG")"
+          env -i \
+            PATH="/c/Windows/System32:/c/Windows" \
+            SYSTEMROOT="${SYSTEMROOT:-C:\\Windows}" \
+            WINDIR="${WINDIR:-C:\\Windows}" \
+            USERPROFILE="${USERPROFILE:-$WIN_TMP}" \
+            APPDATA="$WIN_TMP\\appdata" \
+            LOCALAPPDATA="$WIN_TMP\\localappdata" \
+            TEMP="$WIN_TMP" \
+            TMP="$WIN_TMP" \
+            NOCTARA_CONFIG_DIR="$WIN_TMP\\config" \
+            NOCTARA_CACHE_DIR="$WIN_TMP\\cache" \
+            NOCTARA_STATE_DIR="$WIN_TMP\\state" \
+            NOCTARA_DATA_DIR="$WIN_TMP\\data" \
+            QT_FORCE_STDERR_LOGGING=1 \
+            build/dist/Noctara/noctara.exe --smoke-test --gpu=off --theme=dark --lang=en
+
       - name: Upload Windows portable ZIP
         if: matrix.mode == 'release'
         uses: actions/upload-artifact@v4

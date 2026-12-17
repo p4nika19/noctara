@@ -656,6 +656,15 @@ void CurlTransport::launch(std::uint64_t id, const std::vector<QByteArray>& reso
     if (!m_config.caBundle.isEmpty()) {
         setopt(easy, CURLOPT_CAINFO, m_config.caBundle.toLocal8Bit().constData());
     }
+#ifdef NOCTARA_OS_WINDOWS
+    else {
+        // MSYS2's libcurl defaults to a relative ../etc/ssl/certs/ca-bundle.crt that does not exist in a
+        // standalone Windows bundle; use the OS certificate store instead.
+        setopt(easy, CURLOPT_CAINFO, static_cast<const char*>(nullptr));
+        setopt(easy, CURLOPT_CAPATH, static_cast<const char*>(nullptr));
+        setopt(easy, CURLOPT_SSL_OPTIONS, static_cast<long>(CURLSSLOPT_NATIVE_CA));
+    }
+#endif
 
     // Proxy: empty strings disable curl's own environment lookups (*_proxy and no_proxy, which would
     // otherwise drop the chosen proxy); routing, bypass rules included, was decided above.
@@ -670,6 +679,13 @@ void CurlTransport::launch(std::uint64_t id, const std::vector<QByteArray>& reso
         if (!m_config.caBundle.isEmpty()) {
             setopt(easy, CURLOPT_PROXY_CAINFO, m_config.caBundle.toLocal8Bit().constData());
         }
+#ifdef NOCTARA_OS_WINDOWS
+        else {
+            setopt(easy, CURLOPT_PROXY_CAINFO, static_cast<const char*>(nullptr));
+            setopt(easy, CURLOPT_PROXY_CAPATH, static_cast<const char*>(nullptr));
+            setopt(easy, CURLOPT_PROXY_SSL_OPTIONS, static_cast<long>(CURLSSLOPT_NATIVE_CA));
+        }
+#endif
         if (proxy->hasCredentials()) {
             setopt(easy, CURLOPT_PROXYUSERNAME, proxy->username.toUtf8().constData());
             setopt(easy, CURLOPT_PROXYPASSWORD, proxy->password.toUtf8().constData());

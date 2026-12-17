@@ -53,6 +53,15 @@ if [[ -d "$MINGW_PREFIX/share/qt6/plugins/tls" ]]; then
     cp -n "$MINGW_PREFIX/share/qt6/plugins/tls/"*.dll "$STAGE/tls/" 2>/dev/null || true
 fi
 
+# MSYS2's Qt6Core.dll compiles in share/qt6/{plugins,qml,translations}; point Qt to the deployed layout.
+cat > "$STAGE/qt.conf" <<'EOF'
+[Paths]
+Prefix = .
+Plugins = .
+QmlImports = qml
+Translations = translations
+EOF
+
 # Copy all transitive runtime DLLs from MSYS2 CLANG64 (FFmpeg, curl, OpenSSL, libarchive, taglib, etc.).
 # Iterates over the executable and all deployed Qt plugins/DLLs until closure converges.
 copy_mingw_deps() {
