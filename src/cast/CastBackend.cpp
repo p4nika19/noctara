@@ -2,6 +2,7 @@
 
 #include "api/Endpoints.hpp"
 
+#include "core/Handoff.hpp"
 #include "core/Log.hpp"
 #include "settings/Keys.hpp"
 
@@ -370,43 +371,40 @@ void CastBackend::loadRegularDirect(const media::PlaybackSource& source, std::in
 {
     source.urls(false, [this, source, startMs, paused, serial](Result<QUrl> url) {
         // UrlProvider may invoke its callback on the API/network thread; hop back to the backend's thread.
-        QMetaObject::invokeMethod(
-            this,
-            [this, source, startMs, paused, serial, url = std::move(url)] {
-                if (serial != m_serial) {
-                    return;
-                }
-                if (!url || !url->isValid()) {
-                    qCInfo(lcCast) << "direct stream URL resolution failed, falling back to local bridge";
-                    loadRegularBridge(source, startMs, paused, serial);
-                    return;
-                }
-                const std::optional<QHostAddress> peer = activePeerAddress();
-                if (!peer) {
-                    setBuffering(false);
-                    setState(media::BackendState::Failed);
-                    Q_EMIT failed({ErrorCode::CastConnectionFailed, "Cast device disconnected"});
-                    return;
-                }
-                m_rangeSeekable = true;
-                m_streamOffsetMs = 0;
+        handoff::post(this, [this, source, startMs, paused, serial, url = std::move(url)] {
+            if (serial != m_serial) {
+                return;
+            }
+            if (!url || !url->isValid()) {
+                qCInfo(lcCast) << "direct stream URL resolution failed, falling back to local bridge";
+                loadRegularBridge(source, startMs, paused, serial);
+                return;
+            }
+            const std::optional<QHostAddress> peer = activePeerAddress();
+            if (!peer) {
+                setBuffering(false);
+                setState(media::BackendState::Failed);
+                Q_EMIT failed({ErrorCode::CastConnectionFailed, "Cast device disconnected"});
+                return;
+            }
+            m_rangeSeekable = true;
+            m_streamOffsetMs = 0;
 
-                CastMediaLoad media;
-                media.contentId = source.info.key.trackId;
-                media.contentUrl = url->toString();
-                media.contentType = directMimeFor(source.info);
-                media.title = source.info.title;
-                media.artist = source.info.artist;
-                media.coverUrl = resolveCoverUrl(source, *peer);
-                media.durationMs = source.info.durationMs;
-                media.startMs = startMs;
-                media.autoplay = !paused;
-                media.hlsFmp4 =
-                    source.info.protocol == cache::StreamProtocol::Hls &&
-                    (source.info.key.preset.contains(u"aac", Qt::CaseInsensitive) || source.info.codec == u"aac");
-                sendToClient(media, receiverAppId(false));
-            },
-            Qt::QueuedConnection);
+            CastMediaLoad media;
+            media.contentId = source.info.key.trackId;
+            media.contentUrl = url->toString();
+            media.contentType = directMimeFor(source.info);
+            media.title = source.info.title;
+            media.artist = source.info.artist;
+            media.coverUrl = resolveCoverUrl(source, *peer);
+            media.durationMs = source.info.durationMs;
+            media.startMs = startMs;
+            media.autoplay = !paused;
+            media.hlsFmp4 =
+                source.info.protocol == cache::StreamProtocol::Hls &&
+                (source.info.key.preset.contains(u"aac", Qt::CaseInsensitive) || source.info.codec == u"aac");
+            sendToClient(media, receiverAppId(false));
+        });
     });
 }
 

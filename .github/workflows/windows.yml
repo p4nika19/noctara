@@ -76,6 +76,20 @@ jobs:
               echo "=== Symbolized stack ==="
               grep -oE 'noctara-tests\.exe\+0x[0-9a-fA-F]+' test-output.log | sed 's/noctara-tests\.exe+//' | \
                 xargs -r llvm-symbolizer --relative-address -e "$BIN" || true
+              echo "=== Nearest Qt6Core.dll exports ==="
+              llvm-objdump -p /clang64/bin/Qt6Core.dll 2>/dev/null | awk '
+                /\[[[:space:]]*[0-9]+\][[:space:]]+\+base/ {
+                  rva = strtonum("0x" $3); name = $4;
+                  if (rva > 0) printf "%016x %s\n", rva, name
+                }' | sort > qt6core-exports.txt || true
+              for hex in $(grep -oE 'Qt6Core\.dll\+0x[0-9a-fA-F]+' test-output.log | sed 's/Qt6Core\.dll+0x//' | sort -u); do
+                awk -v target="$(printf '%016x' "0x$hex")" '
+                  $1 <= target { best_a = $1; best_n = $2 }
+                  END { if (best_n != "") printf "Qt6Core.dll+0x%s -> %s (base 0x%s)\n", target, best_n, best_a }
+                ' qt6core-exports.txt | llvm-cxxfilt || true
+              done
+              echo "=== Standalone ui_tests check ==="
+              QT_FORCE_STDERR_LOGGING=1 xmake run noctara-tests -sf="*ui_tests*" -tc="the quality governor*" -d || true
             fi
             exit "$rc"
           }

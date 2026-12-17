@@ -769,6 +769,9 @@ int main(int argc, char** argv)
 #ifdef NOCTARA_OS_WINDOWS
         // Sync Windows 10/11 native title bar dark mode with the active Noctara theme.
         const auto syncTitleBar = [window, &theme] {
+            if (QGuiApplication::platformName() != u"windows") {
+                return;
+            }
             if (auto* hwnd = reinterpret_cast<HWND>(window->winId())) {
                 const BOOL dark = theme.dark() ? TRUE : FALSE;
                 constexpr DWORD kDwmwaUseImmersiveDarkMode = 20;

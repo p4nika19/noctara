@@ -60,6 +60,15 @@ QStringList FontLoader::fallbackChain(const QString& primary, const QString& bun
             chain.append(fallback);
         }
     }
+#elif defined(NOCTARA_OS_WINDOWS)
+    static const QStringList installed = QFontDatabase::families();
+    for (const QString& fallback :
+         {QStringLiteral("Segoe UI"), QStringLiteral("Microsoft YaHei UI"), QStringLiteral("Meiryo UI"),
+          QStringLiteral("Segoe UI Emoji"), QStringLiteral("Segoe UI Symbol")}) {
+        if (installed.contains(fallback)) {
+            chain.append(fallback);
+        }
+    }
 #else
     chain.append({QStringLiteral("Noto Sans"), QStringLiteral("Noto Sans CJK SC"), QStringLiteral("Noto Color Emoji"),
                   QStringLiteral("DejaVu Sans")});

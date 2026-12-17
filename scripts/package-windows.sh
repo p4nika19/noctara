@@ -11,6 +11,9 @@ if [[ ! -f "$BINARY" ]]; then
     echo "error: binary not found: $BINARY" >&2
     exit 1
 fi
+BINARY="$(cd "$(dirname "$BINARY")" && pwd)/$(basename "$BINARY")"
+mkdir -p "$OUT_DIR"
+OUT_DIR="$(cd "$OUT_DIR" && pwd)"
 
 WINDEPLOYQT=""
 for candidate in \
@@ -44,6 +47,12 @@ cp "$BINARY" "$STAGE/noctara.exe"
     --qmldir "$REPO_ROOT/src/qml" \
     "$STAGE/noctara.exe"
 
+# Ensure Qt TLS backend plugins (needed by QSslSocket / Google Cast) are present.
+if [[ ! -d "$STAGE/tls" && -d "$MINGW_PREFIX/share/qt6/plugins/tls" ]]; then
+    mkdir -p "$STAGE/tls"
+    cp "$MINGW_PREFIX/share/qt6/plugins/tls/"*.dll "$STAGE/tls/" 2>/dev/null || true
+fi
+
 # Copy all transitive runtime DLLs from MSYS2 CLANG64 (FFmpeg, curl, OpenSSL, libarchive, taglib, etc.).
 # Iterates over the executable and all deployed Qt plugins/DLLs until closure converges.
 copy_mingw_deps() {
@@ -69,14 +78,15 @@ copy_mingw_deps
 find "$STAGE" -name '*.debug' -delete || true
 
 # 1. Portable ZIP archive
-ZIP_PATH="$OUT_DIR/Noctara-${VERSION}-windows-x64-portable.zip"
+ZIP_NAME="Noctara-${VERSION}-windows-x64-portable.zip"
+ZIP_PATH="$OUT_DIR/$ZIP_NAME"
 rm -f "$ZIP_PATH"
 (
     cd "$OUT_DIR"
-    if command -v 7z >/dev/null 2>&1; then
-        7z a -tzip -mx=9 "$ZIP_PATH" Noctara >/dev/null
-    elif command -v zip >/dev/null 2>&1; then
-        zip -qr -9 "$ZIP_PATH" Noctara
+    if command -v zip >/dev/null 2>&1; then
+        zip -qr -9 "$ZIP_NAME" Noctara
+    elif command -v 7z >/dev/null 2>&1; then
+        7z a -tzip -mx=9 "$ZIP_NAME" Noctara >/dev/null
     else
         powershell.exe -NoProfile -Command "Compress-Archive -Path 'Noctara' -DestinationPath '$(cygpath -w "$ZIP_PATH")' -Force"
     fi

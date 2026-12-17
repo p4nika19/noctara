@@ -63,6 +63,11 @@ ErrorCode errorFromCurl(const CurlFailure& failure) noexcept
         if (failure.viaProxy) {
             return ErrorCode::ProxyConnectFailed;
         }
+#ifdef _WIN32
+        if (failure.osErrno == WSAECONNREFUSED) {
+            return ErrorCode::ConnectionRefused;
+        }
+#endif
         return failure.osErrno == ECONNREFUSED ? ErrorCode::ConnectionRefused : ErrorCode::ConnectionFailed;
     case CURLE_RECV_ERROR:
     case CURLE_SEND_ERROR:
