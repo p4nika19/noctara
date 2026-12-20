@@ -544,7 +544,9 @@ std::optional<LocalProxy> SocksRelay::start(const net::ProxyServer& upstream)
     config->upstream = upstream;
     config->expectedAuthorization =
         "Basic " + (m_endpoint->username + u':' + m_endpoint->password).toLatin1().toBase64();
-    handoff::post(m_anchor, [worker = m_worker, config = std::shared_ptr<const Config>(std::move(config))] {
+    // Wait for the relay thread to install the new config and drop old tunnels before returning, so an immediate
+    // connection from the caller or helper cannot race ahead of configure() and get torn down with the old batch.
+    handoff::runAndWait(m_anchor, [worker = m_worker, config = std::shared_ptr<const Config>(std::move(config))] {
         worker->configure(config);
     });
     return m_endpoint;

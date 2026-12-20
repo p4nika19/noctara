@@ -12,7 +12,11 @@
 #ifdef __linux__
 #include <sys/prctl.h>
 #endif
+#ifdef NOCTARA_OS_WINDOWS
+#include <windows.h>
+#else
 #include <unistd.h>
+#endif
 
 namespace noctara::drm {
 
@@ -37,6 +41,11 @@ std::optional<HelperCommand> helperIn(const QString& dir)
         const QString bundleBinary = dir + QStringLiteral("/electron/Electron.app/Contents/MacOS/Electron");
         if (QFileInfo(bundleBinary).isExecutable()) {
             return bundleBinary;
+        }
+#elif defined(NOCTARA_OS_WINDOWS)
+        const QString exeBinary = dir + QStringLiteral("/electron/electron.exe");
+        if (QFileInfo::exists(exeBinary)) {
+            return exeBinary;
         }
 #endif
         return dir + QStringLiteral("/electron/electron");
@@ -104,6 +113,12 @@ DrmHost::~DrmHost()
         }
     }
     killGroup();  // whatever the helper left behind in its group
+#ifdef NOCTARA_OS_WINDOWS
+    if (m_job != nullptr) {
+        ::CloseHandle(m_job);
+        m_job = nullptr;
+    }
+#endif
 }
 
 void DrmHost::setCommand(std::optional<HelperCommand> command)
@@ -238,6 +253,10 @@ bool DrmHost::start()
         environment.remove(QString::fromLatin1(name));  // each would change what the helper is
     }
     m_process->setProcessEnvironment(environment);
+#ifdef NOCTARA_OS_WINDOWS
+    m_process->setCreateProcessArgumentsModifier(
+        [](QProcess::CreateProcessArguments* args) { args->flags |= CREATE_NO_WINDOW; });
+#else
     // Its own process group (killed as a whole), no inherited descriptors or signal dispositions, and death
     // together with Noctara even if Noctara is killed.
     m_process->setUnixProcessParameters(QProcess::UnixProcessParameters{
@@ -246,6 +265,7 @@ bool DrmHost::start()
         .lowestFileDescriptorToClose = STDERR_FILENO + 1});
 #ifdef __linux__
     m_process->setChildProcessModifier([] { (void)::prctl(PR_SET_PDEATHSIG, SIGKILL); });
+#endif
 #endif
     connect(m_process, &QProcess::readyReadStandardOutput, this, &DrmHost::onStdout);
     connect(m_process, &QProcess::readyReadStandardError, this, &DrmHost::onStderr);
@@ -260,6 +280,23 @@ bool DrmHost::start()
         return false;
     }
     m_pid = m_process->processId();
+#ifdef NOCTARA_OS_WINDOWS
+    if (m_job != nullptr) {
+        ::CloseHandle(m_job);
+        m_job = nullptr;
+    }
+    if (HANDLE job = ::CreateJobObjectW(nullptr, nullptr); job != nullptr) {
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        (void)::SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits));
+        if (HANDLE proc = ::OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, FALSE, static_cast<DWORD>(m_pid));
+            proc != nullptr) {
+            (void)::AssignProcessToJobObject(job, proc);
+            ::CloseHandle(proc);
+        }
+        m_job = job;
+    }
+#endif
     m_stopping = false;
     m_stdout.clear();
     m_stderr.clear();
@@ -313,7 +350,10 @@ void DrmHost::onStdout()
             m_stdout.remove(0, newline + 1);
             continue;
         }
-        const QByteArray line = m_stdout.left(newline);
+        QByteArray line = m_stdout.left(newline);
+        if (line.endsWith('\r')) {
+            line.chop(1);
+        }
         m_stdout.remove(0, newline + 1);
         Result<QJsonObject> message = decode(line, Direction::FromHelper);
         if (!message) {
@@ -448,6 +488,12 @@ void DrmHost::reap(bool unexpected)
         m_process = nullptr;
     }
     m_pid = 0;
+#ifdef NOCTARA_OS_WINDOWS
+    if (m_job != nullptr) {
+        ::CloseHandle(m_job);
+        m_job = nullptr;
+    }
+#endif
     m_stopping = false;
     m_stdout.clear();
     m_stderr.clear();
@@ -491,9 +537,20 @@ void DrmHost::giveUp(const Error& error)
 
 void DrmHost::killGroup() const
 {
+#ifdef NOCTARA_OS_WINDOWS
+    if (m_job != nullptr) {
+        (void)::TerminateJobObject(m_job, 1);
+    } else if (m_pid > 0) {
+        if (HANDLE proc = ::OpenProcess(PROCESS_TERMINATE, FALSE, static_cast<DWORD>(m_pid)); proc != nullptr) {
+            (void)::TerminateProcess(proc, 1);
+            ::CloseHandle(proc);
+        }
+    }
+#else
     if (m_pid > 0) {
         (void)::kill(static_cast<pid_t>(-m_pid), SIGKILL);
     }
+#endif
 }
 
 void DrmHost::setStatus(Status status)

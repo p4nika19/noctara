@@ -3,12 +3,28 @@
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <memory>
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
 #include <netdb.h>
 #include <sys/socket.h>
+#endif
 
 namespace noctara::net {
 
 namespace {
+
+#ifdef _WIN32
+void ensureWinsock() noexcept
+{
+    static const bool initialized = [] {
+        WSADATA wsa{};
+        return ::WSAStartup(MAKEWORD(2, 2), &wsa) == 0;
+    }();
+    (void)initialized;
+}
+#endif
 
 struct AddrInfoDeleter {
     void operator()(addrinfo* info) const noexcept { ::freeaddrinfo(info); }
@@ -16,6 +32,9 @@ struct AddrInfoDeleter {
 
 Result<std::vector<IpAddress>> getAddresses(const QByteArray& host)
 {
+#ifdef _WIN32
+    ensureWinsock();
+#endif
     addrinfo hints{};
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
@@ -23,12 +42,21 @@ Result<std::vector<IpAddress>> getAddresses(const QByteArray& host)
     addrinfo* raw = nullptr;
     const int rc = ::getaddrinfo(host.constData(), nullptr, &hints, &raw);
     const std::unique_ptr<addrinfo, AddrInfoDeleter> list(raw);
+#ifdef _WIN32
+    if (rc == WSAHOST_NOT_FOUND || rc == WSANO_DATA) {
+        return fail(ErrorCode::NotFound, "system resolver: no such host");
+    }
+    if (rc != 0) {
+        return fail(ErrorCode::DnsResolutionFailed, std::string("system resolver: ") + ::gai_strerrorA(rc));
+    }
+#else
     if (rc == EAI_NONAME || rc == EAI_NODATA) {
         return fail(ErrorCode::NotFound, "system resolver: no such host");
     }
     if (rc != 0) {
         return fail(ErrorCode::DnsResolutionFailed, std::string("system resolver: ") + ::gai_strerror(rc));
     }
+#endif
     std::vector<IpAddress> addresses;
     for (const addrinfo* it = list.get(); it != nullptr; it = it->ai_next) {
         // NOLINTBEGIN(cppcoreguidelines-pro-type-reinterpret-cast): sockaddr is a tagged union by design

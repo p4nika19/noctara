@@ -85,8 +85,9 @@ void LanguageManager::apply()
         qCWarning(lcI18n) << "missing translation catalogue for" << language;
     }
     auto qt = std::make_unique<QTranslator>();
-    if (language != u"en" && qt->load(m_locale, QStringLiteral("qtbase"), QStringLiteral("_"),
-                                      QLibraryInfo::path(QLibraryInfo::TranslationsPath))) {
+    const QString qtTranslations = QLibraryInfo::path(QLibraryInfo::TranslationsPath);
+    if (language != u"en" && (qt->load(m_locale, QStringLiteral("qtbase"), QStringLiteral("_"), qtTranslations) ||
+                              qt->load(m_locale, QStringLiteral("qt"), QStringLiteral("_"), qtTranslations))) {
         QCoreApplication::installTranslator(qt.get());
         m_qtTranslator = std::move(qt);
     }

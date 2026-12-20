@@ -1,5 +1,6 @@
 #include "cast/CastMediaServer.hpp"
 
+#include "core/Handoff.hpp"
 #include "core/Log.hpp"
 #include "media/Decoder.hpp"
 #include "media/StreamSource.hpp"
@@ -163,17 +164,14 @@ bool writeToSocket(const std::shared_ptr<StreamState>& state, const QByteArray& 
             if (!sock) {
                 return false;
             }
-            QMetaObject::invokeMethod(
-                sock.data(),
-                [sock, state, data] {
-                    if (!sock || sock->state() != QAbstractSocket::ConnectedState ||
-                        !state->alive.load(std::memory_order_acquire)) {
-                        return;
-                    }
-                    (void)sock->write(data);
-                    state->pendingBytes.store(sock->bytesToWrite(), std::memory_order_release);
-                },
-                Qt::QueuedConnection);
+            handoff::post(sock.data(), [sock, state, data] {
+                if (!sock || sock->state() != QAbstractSocket::ConnectedState ||
+                    !state->alive.load(std::memory_order_acquire)) {
+                    return;
+                }
+                (void)sock->write(data);
+                state->pendingBytes.store(sock->bytesToWrite(), std::memory_order_release);
+            });
             return true;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -187,14 +185,11 @@ template <class StreamState> void finishSocket(const std::shared_ptr<StreamState
     if (!sock) {
         return;
     }
-    QMetaObject::invokeMethod(
-        sock.data(),
-        [sock] {
-            if (sock && sock->state() == QAbstractSocket::ConnectedState) {
-                sock->disconnectFromHost();
-            }
-        },
-        Qt::QueuedConnection);
+    handoff::post(sock.data(), [sock] {
+        if (sock && sock->state() == QAbstractSocket::ConnectedState) {
+            sock->disconnectFromHost();
+        }
+    });
 }
 
 template <class StreamState> struct FinishGuard {

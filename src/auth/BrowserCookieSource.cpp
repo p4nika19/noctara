@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstring>
 #include <limits>
 #include <memory>
 #include <openssl/evp.h>
@@ -283,17 +284,61 @@ std::optional<QByteArray> decryptAesCbc(QByteArrayView ciphertext, const Chromiu
     return output;
 }
 
-// The token in one encrypted value, or std::nullopt when `key` does not decrypt it. A wrong AES-CBC key still
-// passes the padding check about once in 256 tries; the domain hash and the token check catch that.
-std::optional<QByteArray> chromiumToken(QByteArrayView ciphertext, const ChromiumKey& key, QByteArrayView host,
-                                        int databaseVersion)
+#ifdef Q_OS_WIN
+struct ChromiumGcmKey {
+    std::array<unsigned char, 32> bytes{};
+
+    ChromiumGcmKey() = default;
+    ChromiumGcmKey(const ChromiumGcmKey&) = default;
+    ChromiumGcmKey(ChromiumGcmKey&&) noexcept = default;
+    ChromiumGcmKey& operator=(const ChromiumGcmKey&) = default;
+    ChromiumGcmKey& operator=(ChromiumGcmKey&&) noexcept = default;
+    ~ChromiumGcmKey() { OPENSSL_cleanse(bytes.data(), bytes.size()); }
+};
+
+std::optional<QByteArray> decryptAesGcm(QByteArrayView payload, const ChromiumGcmKey& key)
 {
-    std::optional<QByteArray> plaintext = decryptAesCbc(ciphertext, key);
-    if (!plaintext) {
+    constexpr qsizetype kNonceSize = 12;
+    constexpr qsizetype kTagSize = 16;
+    if (payload.size() <= kNonceSize + kTagSize ||
+        payload.size() > std::numeric_limits<int>::max() - EVP_MAX_BLOCK_LENGTH) {
         return std::nullopt;
     }
-    const WipeOnExit wipePlaintext(*plaintext);
-    QByteArrayView value(*plaintext);
+    const CipherContext context(EVP_CIPHER_CTX_new());
+    if (!context) {
+        return std::nullopt;
+    }
+    const auto* nonce = reinterpret_cast<const unsigned char*>(payload.data());
+    const qsizetype bodySize = payload.size() - kNonceSize - kTagSize;
+    const auto* body = reinterpret_cast<const unsigned char*>(payload.data() + kNonceSize);
+    std::array<unsigned char, kTagSize> tag{};
+    std::memcpy(tag.data(), payload.data() + kNonceSize + bodySize, kTagSize);
+
+    QByteArray output(bodySize, Qt::Uninitialized);
+    int firstSize = 0;
+    int finalSize = 0;
+    const bool ok =
+        EVP_DecryptInit_ex(context.get(), EVP_aes_256_gcm(), nullptr, nullptr, nullptr) == 1 &&
+        EVP_CIPHER_CTX_ctrl(context.get(), EVP_CTRL_GCM_SET_IVLEN, static_cast<int>(kNonceSize), nullptr) == 1 &&
+        EVP_DecryptInit_ex(context.get(), nullptr, nullptr, key.bytes.data(), nonce) == 1 &&
+        EVP_DecryptUpdate(context.get(), reinterpret_cast<unsigned char*>(output.data()), &firstSize, body,
+                          static_cast<int>(bodySize)) == 1 &&
+        EVP_CIPHER_CTX_ctrl(context.get(), EVP_CTRL_GCM_SET_TAG, static_cast<int>(kTagSize), tag.data()) == 1 &&
+        EVP_DecryptFinal_ex(context.get(), reinterpret_cast<unsigned char*>(output.data()) + firstSize, &finalSize) ==
+            1;
+    if (!ok) {
+        wipe(output);
+        return std::nullopt;
+    }
+    output.truncate(firstSize + finalSize);
+    return output;
+}
+#endif
+
+std::optional<QByteArray> extractChromiumToken(QByteArray& plaintext, QByteArrayView host, int databaseVersion)
+{
+    const WipeOnExit wipePlaintext(plaintext);
+    QByteArrayView value(plaintext);
     if (databaseVersion >= kChromiumDomainHashVersion) {
         const QByteArray expected = QCryptographicHash::hash(host, QCryptographicHash::Sha256);
         if (value.size() < kDomainHashSize || value.first(kDomainHashSize) != expected) {
@@ -308,6 +353,30 @@ std::optional<QByteArray> chromiumToken(QByteArrayView ciphertext, const Chromiu
     }
     return token;
 }
+
+// The token in one encrypted value, or std::nullopt when `key` does not decrypt it. A wrong AES-CBC key still
+// passes the padding check about once in 256 tries; the domain hash and the token check catch that.
+std::optional<QByteArray> chromiumToken(QByteArrayView ciphertext, const ChromiumKey& key, QByteArrayView host,
+                                        int databaseVersion)
+{
+    std::optional<QByteArray> plaintext = decryptAesCbc(ciphertext, key);
+    if (!plaintext) {
+        return std::nullopt;
+    }
+    return extractChromiumToken(*plaintext, host, databaseVersion);
+}
+
+#ifdef Q_OS_WIN
+std::optional<QByteArray> chromiumGcmToken(QByteArrayView payload, const ChromiumGcmKey& key, QByteArrayView host,
+                                           int databaseVersion)
+{
+    std::optional<QByteArray> plaintext = decryptAesGcm(payload, key);
+    if (!plaintext) {
+        return std::nullopt;
+    }
+    return extractChromiumToken(*plaintext, host, databaseVersion);
+}
+#endif
 
 int chromiumDatabaseVersion(sqlite3* database)
 {
@@ -344,6 +413,9 @@ Result<QByteArray> readChromium(const BrowserProfile& profile, const ChromiumPas
     const std::optional<ChromiumKey> peanutsKey = deriveChromiumKey(kChromiumV10Password);
     const std::optional<ChromiumKey> emptyKey = deriveChromiumKey(QByteArrayView(""));
     std::optional<ChromiumKey> safeStorageKey;
+#ifdef Q_OS_WIN
+    std::optional<ChromiumGcmKey> safeStorageGcmKey;
+#endif
     bool askedForSafeStorage = false;
     std::optional<Error> keyError;
     bool undecryptable = false;
@@ -357,6 +429,13 @@ Result<QByteArray> readChromium(const BrowserProfile& profile, const ChromiumPas
             if (!password) {
                 keyError = password.error();
             } else if (*password) {
+#ifdef Q_OS_WIN
+                if ((*password)->size() == 32) {
+                    ChromiumGcmKey gcm;
+                    std::memcpy(gcm.bytes.data(), (*password)->constData(), gcm.bytes.size());
+                    safeStorageGcmKey = gcm;
+                }
+#endif
                 safeStorageKey = deriveChromiumKey(**password);
                 wipe(**password);
             }
@@ -401,6 +480,15 @@ Result<QByteArray> readChromium(const BrowserProfile& profile, const ChromiumPas
             continue;
         }
         const QByteArrayView ciphertext = QByteArrayView(encrypted).sliced(kVersionPrefixSize);
+#ifdef Q_OS_WIN
+        // On Windows, Chromium encrypts v10/v11 cookies with AES-256-GCM using the 32-byte DPAPI key from Local State.
+        (void)fetchSafeStorageKey();
+        if (safeStorageGcmKey) {
+            if (std::optional<QByteArray> token = chromiumGcmToken(ciphertext, *safeStorageGcmKey, host, version)) {
+                return std::move(*token);
+            }
+        }
+#endif
         for (const ChromiumKey* key : candidates) {
             if (key == nullptr) {
                 continue;

@@ -27,6 +27,8 @@
 #include "media/OtherPlayers.hpp"
 #elif defined(NOCTARA_OS_MACOS)
 #include "media/MediaSession_macos.hpp"
+#elif defined(NOCTARA_OS_WINDOWS)
+#include "media/MediaSession_win.hpp"
 #endif
 #include "media/NativeBackend.hpp"
 #include "media/PlaybackController.hpp"
@@ -88,13 +90,41 @@
 #include <csignal>
 #include <cstdio>
 #include <memory>
-#include <print>
+#ifdef NOCTARA_OS_WINDOWS
+// clang-format off
+#include <windows.h>
+#include <dwmapi.h>
+#include <io.h>
+#include <objbase.h>
+// clang-format on
+#endif
+#include <format>
 #include <span>
+#include <string>
 #include <string_view>
 
 using namespace noctara;
 
 namespace {
+
+#ifdef NOCTARA_OS_WINDOWS
+// Keeps a COM STA apartment alive on the main thread even under QT_QPA_PLATFORM=offscreen (smoke tests),
+// preventing QtMultimedia/WASAPI teardown from unloading WinRT factories cached by Qt6Core.
+struct ComApartmentGuard {
+    bool initialized = false;
+    ComApartmentGuard() { initialized = SUCCEEDED(::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)); }
+    ~ComApartmentGuard()
+    {
+        if (initialized) {
+            ::CoUninitialize();
+        }
+    }
+    ComApartmentGuard(const ComApartmentGuard&) = delete;
+    ComApartmentGuard& operator=(const ComApartmentGuard&) = delete;
+    ComApartmentGuard(ComApartmentGuard&&) = delete;
+    ComApartmentGuard& operator=(ComApartmentGuard&&) = delete;
+};
+#endif
 
 bool hasFlag(std::span<char*> args, std::string_view flag)
 {
@@ -206,8 +236,25 @@ CommandLine parseCommandLine(const QCoreApplication& app, const settings::Schema
 
 void printUtf8(const QString& text)
 {
+#ifdef NOCTARA_OS_WINDOWS
+    if (::_fileno(stdout) < 0) {
+        return;
+    }
+#endif
     const QByteArray bytes = text.toUtf8();
     (void)std::fwrite(bytes.constData(), 1, static_cast<std::size_t>(bytes.size()), stdout);
+}
+
+void writeStderrLine(std::string_view text) noexcept
+{
+#ifdef NOCTARA_OS_WINDOWS
+    if (::_fileno(stderr) < 0) {
+        return;
+    }
+#endif
+    (void)std::fwrite(text.data(), 1, text.size(), stderr);
+    (void)std::fputc('\n', stderr);
+    (void)std::fflush(stderr);
 }
 
 ui::Availability availability(const gfx::GraphicsDecision& decision, const net::CurlFeatures& curl)
@@ -270,7 +317,7 @@ void runSmokeTest(const QQmlApplicationEngine& engine, const ui::SettingsControl
         }
         if (*index == steps.size()) {
             const int warnings = log::warningCount() - baseline;
-            std::println(stderr, "smoke test: {} steps, {} warnings", steps.size(), warnings);
+            writeStderrLine(std::format("smoke test: {} steps, {} warnings", steps.size(), warnings));
             QCoreApplication::exit(warnings == 0 ? 0 : 2);
             return;
         }
@@ -318,10 +365,15 @@ int main(int argc, char** argv)
     sinceStart.start();
     NOCTARA_TRACE_INSTANT("main");
     gfx::RelaunchGuard relaunch;  // destroyed last: performs a requested self-exec after full shutdown
+#ifdef NOCTARA_OS_WINDOWS
+    const ComApartmentGuard comApartment;
+#endif
     // A peer closing a connection must surface as a write error, never terminate the process.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wold-style-cast"  // glibc's SIG_IGN
+#ifndef NOCTARA_OS_WINDOWS
     (void)std::signal(SIGPIPE, SIG_IGN);
+#endif
 #pragma clang diagnostic pop
     log::install();
     QCoreApplication::setApplicationName(QString::fromLatin1(kAppId));
@@ -351,7 +403,7 @@ int main(int argc, char** argv)
                                 paths.systemConfigFile);
     if (cli.resetConfig) {
         if (auto reset = config.resetToDefaults(); !reset) {
-            std::println(stderr, "reset failed: {}", reset.error().describe());
+            writeStderrLine(std::format("reset failed: {}", reset.error().describe()));
             return 1;
         }
         printUtf8(QStringLiteral("Configuration reset; previous file kept as %1.bak\n").arg(config.path()));
@@ -377,7 +429,7 @@ int main(int argc, char** argv)
     // The transport cannot work without TLS and HTTP/2 in libcurl: refuse to start rather than misbehave.
     const auto curl = net::initialiseCurl();
     if (!curl) {
-        std::println(stderr, "noctara: {}", curl.error().describe());
+        writeStderrLine(std::format("noctara: {}", curl.error().describe()));
         return 1;
     }
 
@@ -630,6 +682,15 @@ int main(int argc, char** argv)
         }
     });
     app->installEventFilter(&dockReopen);
+#elif defined(NOCTARA_OS_WINDOWS)
+    media::WinMediaSession mediaSession(player, &coverFiles);
+    mediaSession.setEnabled(store.boolValue(settings::keys::MediaControls));
+    QObject::connect(&store, &settings::SettingsStore::valueChanged, &mediaSession,
+                     [&mediaSession, &store](const QString& key) {
+                         if (key == QLatin1StringView(settings::keys::MediaControls)) {
+                             mediaSession.setEnabled(store.boolValue(settings::keys::MediaControls));
+                         }
+                     });
 #endif
     ui::TrayIcon tray(player, store, languages);
     QObject::connect(&tray, &ui::TrayIcon::showRequested, &tray, showWindow);
@@ -747,6 +808,21 @@ int main(int argc, char** argv)
         } else {
             window->setVisible(true);
         }
+#ifdef NOCTARA_OS_WINDOWS
+        // Sync Windows 10/11 native title bar dark mode with the active Noctara theme.
+        const auto syncTitleBar = [window, &theme] {
+            if (QGuiApplication::platformName() != u"windows") {
+                return;
+            }
+            if (auto* hwnd = reinterpret_cast<HWND>(window->winId())) {
+                const BOOL dark = theme.dark() ? TRUE : FALSE;
+                constexpr DWORD kDwmwaUseImmersiveDarkMode = 20;
+                (void)::DwmSetWindowAttribute(hwnd, kDwmwaUseImmersiveDarkMode, &dark, sizeof(dark));
+            }
+        };
+        syncTitleBar();
+        QObject::connect(&theme, &theme::Theme::schemeChanged, window, syncTitleBar);
+#endif
         QObject::connect(app.get(), &QCoreApplication::aboutToQuit, window, [window, &layout, scripted] {
             if (!scripted) {
                 layout.remember(*window, window->property("page").toString());

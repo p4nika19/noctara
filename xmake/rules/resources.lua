@@ -91,6 +91,14 @@ rule_end()
 -- On macOS, xmake passes Qt's framework directory via -F (non-system), so framework-style includes such as
 -- <QtConcurrent/QtConcurrentRun> trigger -Werror inside Qt's own headers; -iframework marks them as system headers.
 rule("noctara.qtfix")
+    on_config(function (target)
+        if target:is_plat("mingw") then
+            -- xmake's platform.windows.subsystem rule emits `-Xlinker -subsystem:<name>` when ld is clang++,
+            -- which is MSVC lld-link syntax and fails under MinGW ld.lld (GNU driver). MinGW defaults to
+            -- console, and noctara adds `-mwindows` explicitly for release GUI builds.
+            target:values_set("windows.subsystem", nil)
+        end
+    end)
     after_config(function (target)
         if target:is_plat("macosx") then
             local qt = target:data("qt")
@@ -113,6 +121,31 @@ rule("noctara.qtfix")
             end
         end
         target:set("syslinks", kept)
+        if target:is_plat("mingw") then
+            local ldflags = table.wrap(target:get("ldflags"))
+            local kept_ldflags = {}
+            local removed = false
+            local i = 1
+            while i <= #ldflags do
+                local flag = ldflags[i]
+                if type(flag) == "table" and table.concat(flag, " "):find("-subsystem:", 1, true) then
+                    removed = true
+                    i = i + 1
+                elseif flag == "-Xlinker" and type(ldflags[i + 1]) == "string" and ldflags[i + 1]:startswith("-subsystem:") then
+                    removed = true
+                    i = i + 2
+                elseif type(flag) == "string" and flag:startswith("-subsystem:") then
+                    removed = true
+                    i = i + 1
+                else
+                    table.insert(kept_ldflags, flag)
+                    i = i + 1
+                end
+            end
+            if removed then
+                target:set("ldflags", kept_ldflags, {force = true})
+            end
+        end
     end)
 rule_end()
 

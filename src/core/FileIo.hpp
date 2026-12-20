@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/Error.hpp"
+#include "core/UniqueFd.hpp"
 
 #include <QByteArray>
 #include <QByteArrayView>
@@ -30,6 +31,13 @@ enum class Durability : std::uint8_t {
 
 // Creates the directory (and parents) with the given permissions for newly created components.
 [[nodiscard]] Result<void> ensureDirectory(const QString& path, mode_t mode = 0700);
+
+// Opens a file with delete-sharing enabled on Windows so concurrent renames/removals match POSIX semantics.
+[[nodiscard]] UniqueFd openFileReadOnly(const QString& path);
+[[nodiscard]] UniqueFd openFileReadWrite(const QString& path, bool create, bool truncate = false, mode_t mode = 0600);
+
+// Replaces `to` with `from` atomically (overwrite-safe on Windows via MoveFileExW).
+[[nodiscard]] bool replaceFileAtomic(const QString& from, const QString& to);
 
 [[nodiscard]] ErrorCode errorCodeFromErrno(int err) noexcept;
 

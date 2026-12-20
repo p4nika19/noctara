@@ -62,7 +62,7 @@ AppPaths AppPaths::standard()
 #ifndef Q_OS_LINUX
     if (const QString xdgDirs = qEnvironmentVariable("XDG_CONFIG_DIRS"); !xdgDirs.isEmpty()) {
         const QString app = appDirName();
-        for (const QString& entry : xdgDirs.split(u':', Qt::SkipEmptyParts)) {
+        for (const QString& entry : xdgDirs.split(QDir::listSeparator(), Qt::SkipEmptyParts)) {
             configDirs.append(QDir::cleanPath(entry + u'/' + app));
         }
     }

@@ -43,6 +43,10 @@ if is_plat("linux") then
     -- Toolchain: mold for every link step on Linux.
     add_ldflags("-fuse-ld=mold", {force = true})
     add_shflags("-fuse-ld=mold", {force = true})
+elseif is_plat("mingw") then
+    -- MSYS2 CLANG64: Clang + lld (mold does not support PE/COFF).
+    add_ldflags("-fuse-ld=lld", {force = true})
+    add_shflags("-fuse-ld=lld", {force = true})
 elseif is_plat("macosx") then
     -- Minimum macOS deployment target (Apple Silicon, Qt 6.12); the xcode toolchain turns this into -target.
     if not get_config("target_minver") then
@@ -61,8 +65,8 @@ if is_plat("linux") then
     add_defines("NOCTARA_OS_LINUX=1")
 elseif is_plat("macosx") then
     add_defines("NOCTARA_OS_MACOS=1")
-elseif is_plat("windows") then
-    add_defines("NOCTARA_OS_WINDOWS=1")
+elseif is_plat("windows", "mingw") then
+    add_defines("NOCTARA_OS_WINDOWS=1", "WIN32_LEAN_AND_MEAN", "NOMINMAX", "UNICODE", "_UNICODE", "_WIN32_WINNT=0x0A00")
 end
 add_includedirs("src")
 if has_config("trace") then
@@ -93,6 +97,22 @@ if is_mode("release", "releasedbg") then
         if has_config("lto") then
             add_cxflags("-flto=thin", {force = true})
             add_mxflags("-flto=thin", {force = true})
+            add_ldflags("-flto=thin", {force = true})
+        end
+    elseif is_plat("windows", "mingw") then
+        add_cxflags("-march=" .. (get_config("march") or "x86-64-v3"),
+                    "-fvisibility=hidden", "-fvisibility-inlines-hidden",
+                    "-fstack-protector-strong", "-ffunction-sections", "-fdata-sections", {force = true})
+        if is_mode("release") then
+            add_cxflags("-fomit-frame-pointer", {force = true})
+            set_symbols("hidden")
+        else
+            set_symbols("debug")
+            add_cxflags("-fno-omit-frame-pointer", {force = true})
+        end
+        add_ldflags("-Wl,--gc-sections", "-Wl,--nxcompat", "-Wl,--dynamicbase", "-Wl,--high-entropy-va", {force = true})
+        if has_config("lto") then
+            add_cxflags("-flto=thin", {force = true})
             add_ldflags("-flto=thin", {force = true})
         end
     else
@@ -130,7 +150,7 @@ elseif is_mode("debug") then
     if is_plat("macosx") then
         add_mxflags("-Og", "-g3", "-fno-omit-frame-pointer", {force = true})
     end
-    if has_config("sanitizers") then
+    if has_config("sanitizers") and not is_plat("windows", "mingw") then
         add_cxflags("-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", {force = true})
         if is_plat("macosx") then
             add_mxflags("-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", {force = true})
@@ -170,6 +190,12 @@ local MACOS_FRAMEWORKS = is_plat("macosx") and {
     "Network", "CFNetwork", "Security", "MediaPlayer", "Carbon", "UserNotifications",
 } or {}
 
+-- Windows system libraries linked by Noctara's Windows platform backends (MSYS2 CLANG64).
+local WIN_SYSLINKS = is_plat("windows", "mingw") and {
+    "ws2_32", "winhttp", "iphlpapi", "advapi32", "crypt32", "user32",
+    "shell32", "ole32", "oleaut32", "uuid", "runtimeobject", "dwmapi", "opengl32", "gdi32",
+} or {}
+
 local function qt_with_linux(base, linux_only)
     local result = {}
     for _, fw in ipairs(base) do table.insert(result, fw) end
@@ -190,6 +216,9 @@ function noctara_module(name, opts)
         if is_plat("macosx") and opts.macos_frameworks then
             add_frameworks(table.unpack(opts.macos_frameworks))
         end
+        if is_plat("windows", "mingw") and opts.win_syslinks then
+            add_syslinks(table.unpack(opts.win_syslinks))
+        end
         add_deps(table.unpack(opts.deps or {}))
         add_packages(table.unpack(opts.packages or {}))
         add_files("src/" .. name .. "/**.cpp|**_linux.cpp|**_macos.cpp|**_win.cpp", {cxxflags = STRICT_WARNINGS})
@@ -209,7 +238,7 @@ function noctara_module(name, opts)
                 if #mm > 0 then
                     target:add("files", mm, {mxxflags = OBJC_STRICT_WARNINGS})
                 end
-            elseif target:is_plat("windows") then
+            elseif target:is_plat("windows", "mingw") then
                 local files = os.files(path.join(moddir, "**_win.cpp"))
                 if #files > 0 then
                     target:add("files", files, {cxxflags = STRICT_WARNINGS})
@@ -220,7 +249,7 @@ function noctara_module(name, opts)
                 local skip = ((base:endswith("_linux") or base == "Mpris" or base == "OtherPlayers")
                         and not target:is_plat("linux"))
                     or (base:endswith("_macos") and not target:is_plat("macosx"))
-                    or (base:endswith("_win") and not target:is_plat("windows"))
+                    or (base:endswith("_win") and not target:is_plat("windows", "mingw"))
                 if not skip then
                     local content = io.readfile(header)
                     if content:find("Q_OBJECT") or content:find("Q_GADGET") or content:find("Q_NAMESPACE") then
@@ -233,15 +262,17 @@ function noctara_module(name, opts)
     target_end()
 end
 
-noctara_module("core", {qt = {"QtCore"}})
+noctara_module("core", {qt = {"QtCore"}, win_syslinks = {"ws2_32"}})
 noctara_module("settings", {qt = {"QtCore", "QtConcurrent"}, deps = {"noctara_core"}})
 noctara_module("i18n", {qt = {"QtCore"}, deps = {"noctara_core", "noctara_settings"}})
 noctara_module("theme", {qt = {"QtCore", "QtGui", "QtConcurrent"}, deps = {"noctara_core", "noctara_settings"}})
 noctara_module("gfx", {qt = qt_with_linux({"QtCore", "QtGui", "QtQuick"}, {"QtDBus"}),
     macos_frameworks = {"Metal", "Foundation", "IOKit", "CoreFoundation"},
+    win_syslinks = {"opengl32", "gdi32", "user32"},
     deps = {"noctara_core", "noctara_settings"}})
 noctara_module("net", {qt = qt_with_linux({"QtCore", "QtConcurrent"}, {"QtDBus"}),
     macos_frameworks = {"Network", "CFNetwork", "CoreFoundation", "Foundation"},
+    win_syslinks = {"ws2_32", "winhttp", "iphlpapi", "ole32", "uuid"},
     deps = {"noctara_core", "noctara_settings"},
     packages = is_plat("linux") and {"libcurl", "libproxy"} or {"libcurl"}, extra = function ()
         -- The transport needs TLS and HTTP/2 from libcurl; refuse to build against a libcurl without them.
@@ -262,6 +293,7 @@ noctara_module("models", {qt = {"QtCore"}, deps = {"noctara_core", "noctara_api"
 -- Native playback: FFmpeg decodes what StreamSource reads from the audio cache; Qt Multimedia is the device.
 noctara_module("media", {qt = qt_with_linux({"QtCore", "QtGui", "QtMultimedia"}, {"QtDBus"}),
     macos_frameworks = {"MediaPlayer", "Foundation", "AppKit"},
+    win_syslinks = {"ole32", "oleaut32", "uuid", "runtimeobject"},
     deps = {"noctara_core", "noctara_settings", "noctara_cache", "noctara_api", "noctara_models"},
     packages = {"avformat", "avcodec", "avutil", "swresample"}})
 -- Protected playback: the castlabs Electron helper's host process, IPC and playback backend.
@@ -273,16 +305,18 @@ noctara_module("cast", {qt = {"QtCore", "QtNetwork"},
     packages = {"avformat", "avcodec", "avutil", "swresample"}})
 noctara_module("auth", {qt = qt_with_linux({"QtCore", "QtConcurrent"}, {"QtDBus"}),
     macos_frameworks = {"Security", "CoreFoundation", "Foundation"},
+    win_syslinks = {"advapi32", "crypt32"},
     deps = {"noctara_core"},
     packages = is_plat("linux") and {"libsecret", "openssl", "sqlite3"} or {"openssl", "sqlite3"}})
 noctara_module("ui", {qt = qt_with_linux({"QtCore", "QtGui", "QtQml", "QtQuick", "QtSvg", "QtMultimedia", "QtWidgets"}, {"QtDBus"}),
     macos_frameworks = {"Carbon", "UserNotifications", "AppKit", "Foundation"},
+    win_syslinks = {"user32", "shell32", "dwmapi"},
     deps = {"noctara_core", "noctara_settings", "noctara_i18n", "noctara_theme", "noctara_gfx", "noctara_net",
             "noctara_cache", "noctara_api", "noctara_models", "noctara_media", "noctara_drm", "noctara_cast", "noctara_auth"}})
 
--- On macOS, qt.quickapp runs macdeployqt into a placeholder .app on every build (even for tests).
--- qt.console loads the exact same Qt frameworks without auto-bundling; scripts/package-macos.sh handles the .app/.dmg.
-local APP_QT_RULE = is_plat("macosx") and "qt.console" or "qt.quickapp"
+-- On macOS and Windows/MinGW, qt.quickapp runs macdeployqt/windeployqt on every build (even for tests).
+-- qt.console loads the exact same Qt libraries without auto-bundling; scripts/package-*.sh handles deployment.
+local APP_QT_RULE = is_plat("macosx", "windows", "mingw") and "qt.console" or "qt.quickapp"
 local APP_QT_FRAMEWORKS = qt_with_linux(
     {"QtCore", "QtGui", "QtQml", "QtQuick", "QtSvg", "QtMultimedia", "QtWidgets", "QtNetwork"}, {"QtDBus"})
 
@@ -290,6 +324,17 @@ target("noctara")
     set_kind("binary")
     add_rules(APP_QT_RULE, "noctara.qtfix", "noctara.qsb", "noctara.lrelease", "noctara.qrcgen")
     add_frameworks(table.unpack(table.join(APP_QT_FRAMEWORKS, MACOS_FRAMEWORKS)))
+    if #WIN_SYSLINKS > 0 then
+        add_syslinks(table.unpack(WIN_SYSLINKS))
+    end
+    if is_plat("windows", "mingw") then
+        if is_mode("release", "releasedbg") then
+            add_ldflags("-mwindows", {force = true})
+        end
+        if os.isfile("resources/app/noctara.rc") then
+            add_files("resources/app/noctara.rc")
+        end
+    end
     add_deps("noctara_ui")
     add_files("src/app/*.cpp", {cxxflags = STRICT_WARNINGS})
     add_files("resources/shaders/*.vert", "resources/shaders/*.frag")
@@ -303,7 +348,8 @@ target("noctara")
     })
     after_build(function (target)
         -- Keep a stable path for tasks and docs regardless of mode.
-        os.cp(target:targetfile(), path.join(os.projectdir(), "build", "noctara"))
+        local ext = target:is_plat("windows", "mingw") and ".exe" or ""
+        os.cp(target:targetfile(), path.join(os.projectdir(), "build", "noctara" .. ext))
     end)
 
 -- Prints the settings schema as Markdown; used by the docs-config task and CI sync check.
@@ -312,6 +358,9 @@ target("noctara-schema-doc")
     set_default(false)
     add_rules("qt.console", "noctara.qtfix")
     add_frameworks("QtCore")
+    if #WIN_SYSLINKS > 0 then
+        add_syslinks("ws2_32")
+    end
     add_deps("noctara_settings")
     add_files("tools/schema_doc.cpp", {cxxflags = STRICT_WARNINGS})
 
@@ -321,6 +370,9 @@ target("noctara-bench")
     set_default(false)
     add_rules(APP_QT_RULE, "noctara.qtfix")
     add_frameworks(table.unpack(table.join(APP_QT_FRAMEWORKS, MACOS_FRAMEWORKS)))
+    if #WIN_SYSLINKS > 0 then
+        add_syslinks(table.unpack(WIN_SYSLINKS))
+    end
     add_deps("noctara_ui")
     add_files("bench/*.cpp", {cxxflags = STRICT_WARNINGS})
 target_end()
@@ -339,9 +391,13 @@ target("noctara-tests")
     set_default(false)
     add_rules(APP_QT_RULE, "noctara.qtfix", "noctara.lrelease")
     add_frameworks(table.unpack(table.join(APP_QT_FRAMEWORKS, {"QtTest"}, MACOS_FRAMEWORKS)))
+    if #WIN_SYSLINKS > 0 then
+        add_syslinks(table.unpack(WIN_SYSLINKS))
+        add_syslinks("dbghelp")
+    end
     add_deps("noctara_ui", "noctara-mock-drm-helper")
     add_packages("doctest", "openssl")
     add_files("tests/**.cpp|mock-drm-helper/*.cpp", {cxxflags = STRICT_WARNINGS})
-    add_defines("NOCTARA_SOURCE_DIR=\"$(projectdir)\"")
+    add_defines("NOCTARA_SOURCE_DIR=\"" .. os.projectdir():gsub("\\", "/") .. "\"")
     add_files("translations/*.ts", {rules = {"noctara.lrelease", override = true}})
     add_tests("all", {runargs = {}})

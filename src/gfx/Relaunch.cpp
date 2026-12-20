@@ -1,12 +1,20 @@
 #include "gfx/Relaunch.hpp"
 
 #include <QFile>
+#include <QProcess>
+#include <QProcessEnvironment>
 
 #include <cerrno>
 #include <cstdio>
-#include <print>
+#include <format>
+#include <string_view>
 #include <system_error>
+
+#ifdef _WIN32
+#include <io.h>
+#else
 #include <unistd.h>
+#endif
 
 #ifdef __APPLE__
 #include <crt_externs.h>
@@ -28,6 +36,11 @@ void RelaunchGuard::request(const QString& program, const QStringList& arguments
 
 RelaunchGuard::RelaunchGuard()
 {
+#ifdef _WIN32
+    for (const QString& entry : QProcessEnvironment::systemEnvironment().toStringList()) {
+        m_environment.push_back(entry.toUtf8().toStdString());
+    }
+#else
 #ifdef __APPLE__
     char* const* env = *_NSGetEnviron();
 #else
@@ -36,6 +49,7 @@ RelaunchGuard::RelaunchGuard()
     for (char* const* entry = env; entry != nullptr && *entry != nullptr; ++entry) {
         m_environment.emplace_back(*entry);
     }
+#endif
 }
 
 RelaunchGuard::~RelaunchGuard()
@@ -43,6 +57,20 @@ RelaunchGuard::~RelaunchGuard()
     if (!m_program) {
         return;
     }
+    (void)std::fflush(nullptr);
+#ifdef _WIN32
+    QStringList args;
+    args.reserve(static_cast<qsizetype>(m_arguments.size()));
+    for (const std::string& argument : m_arguments) {
+        args.append(QFile::decodeName(argument.c_str()));
+    }
+    if (!QProcess::startDetached(QFile::decodeName(m_program->c_str()), args)) {
+        if (::_fileno(stderr) >= 0) {
+            constexpr std::string_view msg = "relaunch failed\n";
+            (void)std::fwrite(msg.data(), 1, msg.size(), stderr);
+        }
+    }
+#else
     std::vector<char*> argv;
     argv.reserve(m_arguments.size() + 2);
     argv.push_back(m_program->data());
@@ -56,10 +84,11 @@ RelaunchGuard::~RelaunchGuard()
         envp.push_back(entry.data());
     }
     envp.push_back(nullptr);
-    (void)std::fflush(nullptr);
     ::execve(m_program->c_str(), argv.data(), envp.data());
     // Only reached on failure; the process exits normally afterwards.
-    std::println(stderr, "relaunch failed: {}", std::generic_category().message(errno));
+    const std::string line = std::format("relaunch failed: {}\n", std::generic_category().message(errno));
+    (void)std::fwrite(line.data(), 1, line.size(), stderr);
+#endif
 }
 
 }  // namespace noctara::gfx

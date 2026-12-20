@@ -1,11 +1,15 @@
 #pragma once
 
+#ifdef _WIN32
+#include <io.h>
+#else
 #include <unistd.h>
+#endif
 #include <utility>
 
 namespace noctara {
 
-// Owning POSIX file descriptor.
+// Owning file descriptor (POSIX fd, or CRT fd wrapping a Win32 HANDLE on Windows).
 class UniqueFd {
 public:
     UniqueFd() noexcept = default;
@@ -38,7 +42,11 @@ public:
     void reset(int fd = -1) noexcept
     {
         if (m_fd >= 0) {
+#ifdef _WIN32
+            ::_close(m_fd);
+#else
             ::close(m_fd);
+#endif
         }
         m_fd = fd;
     }

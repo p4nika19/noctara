@@ -19,7 +19,9 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 
+#ifndef _WIN32
 #include <unistd.h>
+#endif
 
 using namespace noctara;
 using namespace noctara::settings;
@@ -473,11 +475,14 @@ TEST_SUITE("settings.file")
         CHECK(file.load().isEmpty());
         file.flush();
         REQUIRE(QFile::exists(path));
+#ifndef _WIN32
         CHECK(QFileInfo(path).permissions() ==
               (QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ReadUser | QFileDevice::WriteUser));
+#endif
 
         REQUIRE(store.setUserValue(keys::ThemeMode, QStringLiteral("dark")).has_value());
-        REQUIRE(test::waitUntil([&] { return readWholeFile(path)->contains("\nmode = \"dark\""); }));
+        REQUIRE(
+            test::waitUntil([&] { return readWholeFile(path).value_or(QByteArray()).contains("\nmode = \"dark\""); }));
 
         file.setHotReloadEnabled(true);
         QSignalSpy reloaded(&file, &ConfigFile::reloaded);
@@ -505,7 +510,7 @@ TEST_SUITE("settings.file")
         file.flush();
         const QString backup = path + QStringLiteral(".bak");
         REQUIRE(QFile::exists(backup));
-        CHECK(readWholeFile(backup)->contains("[appearance.theme\n"));
+        CHECK(readWholeFile(backup).value_or(QByteArray()).contains("[appearance.theme\n"));
     }
 
     TEST_CASE("a reload that read before a save cannot restore stale values")
@@ -546,7 +551,7 @@ TEST_SUITE("settings.file")
 
         REQUIRE(store.setUserValue(keys::GlassGrain, 0.6).has_value());
         file.flush();
-        CHECK(readWholeFile(path + QStringLiteral(".bak"))->contains("not toml"));
+        CHECK(readWholeFile(path + QStringLiteral(".bak")).value_or(QByteArray()).contains("not toml"));
 
         const QString exported = dir.filePath(QStringLiteral("profile.toml"));
         REQUIRE(file.exportTo(exported).has_value());
@@ -558,6 +563,9 @@ TEST_SUITE("settings.file")
 
     TEST_CASE("a failed save is reported and written by the next flush")
     {
+#ifdef _WIN32
+        return;  // POSIX directory permission bits do not block owner writes on Windows
+#else
         if (::geteuid() == 0) {
             return;  // root ignores the directory permissions this case relies on
         }
@@ -580,15 +588,21 @@ TEST_SUITE("settings.file")
         REQUIRE(store.setUserValue(keys::GlassGrain, 0.4).has_value());
         file.flush();
         REQUIRE(test::waitUntil([&] { return failed.count() == 1; }));
-        CHECK_FALSE(readWholeFile(path)->contains("\ngrain = 0.4"));
+        const auto before = readWholeFile(path);
+        REQUIRE(before);
+        CHECK_FALSE(before->contains("\ngrain = 0.4"));
 
         REQUIRE(QFile::setPermissions(configDir, writable));
         file.flush();
-        CHECK(readWholeFile(path)->contains("\ngrain = 0.4"));
+        CHECK(readWholeFile(path).value_or(QByteArray()).contains("\ngrain = 0.4"));
+#endif
     }
 
     TEST_CASE("an unreadable config file is not overwritten when it cannot be backed up")
     {
+#ifdef _WIN32
+        return;  // POSIX chmod(0) does not make owner-owned files unreadable on Windows
+#else
         if (::geteuid() == 0) {
             return;  // root reads the file regardless of its permissions
         }
@@ -620,10 +634,14 @@ TEST_SUITE("settings.file")
         file.flush();
         CHECK(readWholeFile(backup).value_or(QByteArray()) == original);
         CHECK(readWholeFile(path).value_or(QByteArray()).contains("\ngrain = 0.2"));
+#endif
     }
 
     TEST_CASE("importing an unreadable profile reports a read error, not a syntax error")
     {
+#ifdef _WIN32
+        return;  // POSIX chmod(0) does not make owner-owned files unreadable on Windows
+#else
         if (::geteuid() == 0) {
             return;  // root reads the file regardless of its permissions
         }
@@ -642,6 +660,7 @@ TEST_SUITE("settings.file")
         const auto broken = dir.filePath(QStringLiteral("broken.toml"));
         REQUIRE(writeText(broken, "this is = = not toml"));
         CHECK(test::errorOf(file.importFrom(broken)) == ErrorCode::ConfigSyntaxError);
+#endif
     }
 
     TEST_CASE("values dropped from an imported profile are logged")
@@ -685,9 +704,10 @@ TEST_SUITE("settings.file")
         const QByteArray previousHome = qgetenv("XDG_CONFIG_HOME");
         const QByteArray previousDirs = qgetenv("XDG_CONFIG_DIRS");
         qputenv("XDG_CONFIG_HOME", QFile::encodeName(dir.filePath(QStringLiteral("home"))));
-        qputenv("XDG_CONFIG_DIRS", QFile::encodeName(kdeDefaults + u':' + etc));
+        const QChar sep = QDir::listSeparator();
+        qputenv("XDG_CONFIG_DIRS", QFile::encodeName(kdeDefaults + sep + etc));
         const QString found = AppPaths::standard().systemConfigFile;
-        qputenv("XDG_CONFIG_DIRS", QFile::encodeName(kdeDefaults + u':' + dir.filePath(QStringLiteral("none"))));
+        qputenv("XDG_CONFIG_DIRS", QFile::encodeName(kdeDefaults + sep + dir.filePath(QStringLiteral("none"))));
         const QString fallback = AppPaths::standard().systemConfigFile;
         const auto restore = [](const char* name, const QByteArray& previous) {
             if (previous.isNull()) {

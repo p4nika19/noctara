@@ -11,8 +11,12 @@
 #include <QFileInfo>
 #include <QImage>
 
+#ifdef _WIN32
+#include <windows.h>
+#else
 #include <cerrno>
 #include <csignal>
+#endif
 
 namespace noctara::media {
 
@@ -23,7 +27,17 @@ bool processExists(qint64 pid) noexcept
     if (pid <= 0) {
         return false;
     }
+#ifdef _WIN32
+    HANDLE handle = ::OpenProcess(SYNCHRONIZE, FALSE, static_cast<DWORD>(pid));
+    if (handle == nullptr) {
+        return ::GetLastError() == ERROR_ACCESS_DENIED;
+    }
+    const DWORD wait = ::WaitForSingleObject(handle, 0);
+    ::CloseHandle(handle);
+    return wait == WAIT_TIMEOUT;
+#else
     return ::kill(static_cast<pid_t>(pid), 0) == 0 || errno == EPERM;
+#endif
 }
 
 }  // namespace

@@ -42,6 +42,7 @@ public:
     TrayIcon& operator=(TrayIcon&&) = delete;
 
     [[nodiscard]] bool active() const noexcept { return m_icon != nullptr; }
+    [[nodiscard]] static QSystemTrayIcon* activeIcon() noexcept;
 
 Q_SIGNALS:
     // The icon was clicked or "Show Noctara" chosen.

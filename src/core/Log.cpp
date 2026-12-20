@@ -5,7 +5,13 @@
 
 #include <atomic>
 #include <cstdio>
-#include <print>
+#include <format>
+#include <string>
+#include <string_view>
+
+#ifdef _WIN32
+#include <io.h>
+#endif
 
 Q_LOGGING_CATEGORY(lcCore, "noctara.core")
 Q_LOGGING_CATEGORY(lcSettings, "noctara.settings")
@@ -39,6 +45,19 @@ const char* levelTag(QtMsgType type)
     return "?";
 }
 
+void writeStderr(std::string_view text) noexcept
+{
+#ifdef _WIN32
+    // Windows GUI executables (-mwindows) launched from Explorer have no attached console (_fileno(stderr) == -2);
+    // std::println would throw std::system_error and terminate before the first window opens.
+    if (::_fileno(stderr) < 0) {
+        return;
+    }
+#endif
+    (void)std::fwrite(text.data(), 1, text.size(), stderr);
+    (void)std::fflush(stderr);
+}
+
 void handler(QtMsgType type, const QMessageLogContext& context, const QString& message)
 {
     if (type != QtDebugMsg && type != QtInfoMsg) {
@@ -46,9 +65,9 @@ void handler(QtMsgType type, const QMessageLogContext& context, const QString& m
     }
     const QByteArray time = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss.zzz")).toUtf8();
     const QByteArray text = message.toUtf8();
-    std::println(stderr, "{} {} [{}] {}", time.constData(), levelTag(type),
-                 context.category != nullptr ? context.category : "default", text.constData());
-    (void)std::fflush(stderr);
+    const std::string line = std::format("{} {} [{}] {}\n", time.constData(), levelTag(type),
+                                         context.category != nullptr ? context.category : "default", text.constData());
+    writeStderr(line);
 }
 
 }  // namespace

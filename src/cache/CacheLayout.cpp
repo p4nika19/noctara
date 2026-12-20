@@ -8,9 +8,15 @@
 #include <QFileInfo>
 
 #include <cerrno>
+
+#ifdef _WIN32
+#include <io.h>
+#include <windows.h>
+#else
 #include <fcntl.h>
 #include <sys/file.h>
 #include <unistd.h>
+#endif
 
 namespace noctara::cache {
 
@@ -28,9 +34,16 @@ Result<CacheLayout> prepareLayout(const QString& root)
     if (auto created = ensureDirectory(root); !created) {
         return std::unexpected(created.error());
     }
-    if (!QFileInfo(root).isDir() || ::access(QFile::encodeName(root).constData(), W_OK | X_OK) != 0) {
+    const QFileInfo rootInfo(root);
+#ifdef _WIN32
+    if (!rootInfo.isDir() || !rootInfo.isWritable()) {
         return fail(ErrorCode::PermissionDenied, "cache directory is not writable");
     }
+#else
+    if (!rootInfo.isDir() || ::access(QFile::encodeName(root).constData(), W_OK | X_OK) != 0) {
+        return fail(ErrorCode::PermissionDenied, "cache directory is not writable");
+    }
+#endif
     const QByteArray expected = QByteArray::number(CacheLayout::kVersion);
     const Result<QByteArray> marker = readWholeFile(layout.versionFile());
     if (!marker || marker->trimmed() != expected) {
@@ -62,14 +75,25 @@ Result<CacheLayout> prepareLayout(const QString& root)
 
 Result<CacheLock> CacheLock::acquire(const CacheLayout& layout)
 {
-    UniqueFd fd(::open(QFile::encodeName(layout.lockFile()).constData(), O_RDWR | O_CREAT | O_CLOEXEC, 0600));
+    UniqueFd fd = openFileReadWrite(layout.lockFile(), true, false, 0600);
     if (!fd) {
         return fail(errorCodeFromErrno(errno), "cannot open the cache lock file");
     }
+#ifdef _WIN32
+    HANDLE handle = reinterpret_cast<HANDLE>(::_get_osfhandle(fd.get()));
+    OVERLAPPED overlapped{};
+    if (handle == INVALID_HANDLE_VALUE ||
+        ::LockFileEx(handle, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &overlapped) == 0) {
+        const DWORD err = ::GetLastError();
+        return fail(err == ERROR_LOCK_VIOLATION ? ErrorCode::CacheLocked : ErrorCode::IoError,
+                    "cache directory is locked by another instance");
+    }
+#else
     if (::flock(fd.get(), LOCK_EX | LOCK_NB) != 0) {
         return fail(errno == EWOULDBLOCK ? ErrorCode::CacheLocked : errorCodeFromErrno(errno),
                     "cache directory is locked by another instance");
     }
+#endif
     return CacheLock(std::move(fd));
 }
 

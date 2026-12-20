@@ -2,24 +2,32 @@
 
 #include <QList>
 
+// clang-format off
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
 #include <arpa/inet.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
+// clang-format on
+
 #include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <fcntl.h>
-#include <netinet/in.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/pem.h>
 #include <openssl/ssl.h>
 #include <openssl/x509v3.h>
-#include <poll.h>
 #include <set>
-#include <sys/socket.h>
-#include <unistd.h>
 
-// Test scaffolding: raw POSIX and OpenSSL calls are the point here.
+// Test scaffolding: raw POSIX/Winsock and OpenSSL calls are the point here.
 // NOLINTBEGIN(cppcoreguidelines-pro-type-reinterpret-cast,cppcoreguidelines-pro-type-cstyle-cast)
 
 namespace noctara::test {
@@ -33,6 +41,162 @@ constexpr int kSendNoSignal = MSG_NOSIGNAL;
 #else
 constexpr int kSendNoSignal = 0;
 #endif
+
+#ifdef _WIN32
+void ensureWinsock() noexcept
+{
+    static const bool ok = [] {
+        WSADATA wsa{};
+        return ::WSAStartup(MAKEWORD(2, 2), &wsa) == 0;
+    }();
+    (void)ok;
+}
+
+SOCKET toNative(SocketHandle fd) noexcept
+{
+    return static_cast<SOCKET>(fd);
+}
+
+void closeSock(SocketHandle fd) noexcept
+{
+    if (fd != kInvalidSocketHandle) {
+        ::closesocket(toNative(fd));
+    }
+}
+
+void shutdownSock(SocketHandle fd) noexcept
+{
+    if (fd != kInvalidSocketHandle) {
+        ::shutdown(toNative(fd), SD_BOTH);
+    }
+}
+
+using PollFd = WSAPOLLFD;
+
+int pollSockets(PollFd* fds, std::size_t count, int timeoutMs) noexcept
+{
+    return ::WSAPoll(fds, static_cast<ULONG>(count), timeoutMs);
+}
+
+long sockRecv(SocketHandle fd, char* buf, std::size_t size) noexcept
+{
+    return static_cast<long>(::recv(toNative(fd), buf, static_cast<int>(size), 0));
+}
+
+long sockSend(SocketHandle fd, const char* data, std::size_t size) noexcept
+{
+    return static_cast<long>(::send(toNative(fd), data, static_cast<int>(size), kSendNoSignal));
+}
+
+SocketHandle openSocket(int family, int type)
+{
+    ensureWinsock();
+    const SOCKET s = ::socket(family, type, 0);
+    return s == INVALID_SOCKET ? kInvalidSocketHandle : static_cast<SocketHandle>(s);
+}
+
+SocketHandle acceptSocket(SocketHandle listenFd)
+{
+    const SOCKET s = ::accept(toNative(listenFd), nullptr, nullptr);
+    return s == INVALID_SOCKET ? kInvalidSocketHandle : static_cast<SocketHandle>(s);
+}
+
+std::array<SocketHandle, 2> openWakePipe()
+{
+    ensureWinsock();
+    const SocketHandle srv = openSocket(AF_INET, SOCK_STREAM);
+    if (srv == kInvalidSocketHandle) {
+        return {kInvalidSocketHandle, kInvalidSocketHandle};
+    }
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    socklen_t len = sizeof(addr);
+    if (::bind(toNative(srv), reinterpret_cast<sockaddr*>(&addr), len) != 0 || ::listen(toNative(srv), 1) != 0 ||
+        ::getsockname(toNative(srv), reinterpret_cast<sockaddr*>(&addr), &len) != 0) {
+        closeSock(srv);
+        return {kInvalidSocketHandle, kInvalidSocketHandle};
+    }
+    const SocketHandle writer = openSocket(AF_INET, SOCK_STREAM);
+    if (writer == kInvalidSocketHandle || ::connect(toNative(writer), reinterpret_cast<sockaddr*>(&addr), len) != 0) {
+        closeSock(writer);
+        closeSock(srv);
+        return {kInvalidSocketHandle, kInvalidSocketHandle};
+    }
+    const SocketHandle reader = acceptSocket(srv);
+    closeSock(srv);
+    if (reader == kInvalidSocketHandle) {
+        closeSock(writer);
+        return {kInvalidSocketHandle, kInvalidSocketHandle};
+    }
+    return {reader, writer};
+}
+
+void triggerWakePipe(const std::array<SocketHandle, 2>& wake)
+{
+    if (wake[1] != kInvalidSocketHandle) {
+        const char byte = 1;
+        (void)sockSend(wake[1], &byte, 1);
+    }
+}
+
+void closeWakePipe(std::array<SocketHandle, 2>& wake)
+{
+    for (SocketHandle& fd : wake) {
+        closeSock(fd);
+        fd = kInvalidSocketHandle;
+    }
+}
+
+void setRecvTimeout(SocketHandle fd, int seconds) noexcept
+{
+    const DWORD ms = static_cast<DWORD>(seconds) * 1000U;
+    ::setsockopt(toNative(fd), SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&ms), sizeof(ms));
+}
+
+void setReuseAddr(SocketHandle fd) noexcept
+{
+    // On Windows SO_REUSEADDR allows two sockets to bind the same address/port simultaneously;
+    // SO_EXCLUSIVEADDRUSE restores POSIX semantics so binding an already-listening port fails.
+    const int one = 1;
+    ::setsockopt(toNative(fd), SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&one), sizeof(one));
+}
+#else
+int toNative(SocketHandle fd) noexcept
+{
+    return static_cast<int>(fd);
+}
+
+void closeSock(SocketHandle fd) noexcept
+{
+    if (fd != kInvalidSocketHandle) {
+        ::close(toNative(fd));
+    }
+}
+
+void shutdownSock(SocketHandle fd) noexcept
+{
+    if (fd != kInvalidSocketHandle) {
+        ::shutdown(toNative(fd), SHUT_RDWR);
+    }
+}
+
+using PollFd = pollfd;
+
+int pollSockets(PollFd* fds, std::size_t count, int timeoutMs) noexcept
+{
+    return ::poll(fds, static_cast<nfds_t>(count), timeoutMs);
+}
+
+long sockRecv(SocketHandle fd, char* buf, std::size_t size) noexcept
+{
+    return ::recv(toNative(fd), buf, size, 0);
+}
+
+long sockSend(SocketHandle fd, const char* data, std::size_t size) noexcept
+{
+    return ::send(toNative(fd), data, size, kSendNoSignal);
+}
 
 #ifndef SOCK_CLOEXEC
 void setCloexecAndNoSigpipe(int fd)
@@ -48,7 +212,7 @@ void setCloexecAndNoSigpipe(int fd)
 }
 #endif
 
-int openSocket(int family, int type)
+SocketHandle openSocket(int family, int type)
 {
 #ifdef SOCK_CLOEXEC
     const int fd = ::socket(family, type | SOCK_CLOEXEC, 0);
@@ -59,56 +223,67 @@ int openSocket(int family, int type)
     return fd;
 }
 
-int acceptSocket(int listenFd)
+SocketHandle acceptSocket(SocketHandle listenFd)
 {
 #ifdef SOCK_CLOEXEC
-    return ::accept4(listenFd, nullptr, nullptr, SOCK_CLOEXEC);
+    return ::accept4(toNative(listenFd), nullptr, nullptr, SOCK_CLOEXEC);
 #else
-    const int client = ::accept(listenFd, nullptr, nullptr);
+    const int client = ::accept(toNative(listenFd), nullptr, nullptr);
     setCloexecAndNoSigpipe(client);
     return client;
 #endif
 }
 
-std::array<int, 2> openWakePipe()
+std::array<SocketHandle, 2> openWakePipe()
 {
     std::array<int, 2> fds{-1, -1};
     if (::pipe(fds.data()) == 0) {
         (void)::fcntl(fds[0], F_SETFD, FD_CLOEXEC);
         (void)::fcntl(fds[1], F_SETFD, FD_CLOEXEC);
     }
-    return fds;
+    return {fds[0], fds[1]};
 }
 
-void triggerWakePipe(const std::array<int, 2>& wake)
+void triggerWakePipe(const std::array<SocketHandle, 2>& wake)
 {
-    if (wake[1] >= 0) {
+    if (wake[1] != kInvalidSocketHandle) {
         const char byte = 1;
-        (void)::write(wake[1], &byte, 1);
+        (void)::write(toNative(wake[1]), &byte, 1);
     }
 }
 
-void closeWakePipe(std::array<int, 2>& wake)
+void closeWakePipe(std::array<SocketHandle, 2>& wake)
 {
-    for (int& fd : wake) {
-        if (fd >= 0) {
-            ::close(fd);
-            fd = -1;
-        }
+    for (SocketHandle& fd : wake) {
+        closeSock(fd);
+        fd = kInvalidSocketHandle;
     }
 }
+
+void setRecvTimeout(SocketHandle fd, int seconds) noexcept
+{
+    const timeval timeout{seconds, 0};
+    ::setsockopt(toNative(fd), SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+}
+
+void setReuseAddr(SocketHandle fd) noexcept
+{
+    const int one = 1;
+    ::setsockopt(toNative(fd), SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+}
+#endif
 
 class FdStream : public Stream {
 public:
-    explicit FdStream(int fd)
+    explicit FdStream(SocketHandle fd)
         : m_fd(fd)
     {
     }
-    long read(char* buffer, std::size_t size) override { return ::recv(m_fd, buffer, size, 0); }
+    long read(char* buffer, std::size_t size) override { return sockRecv(m_fd, buffer, size); }
     bool write(const char* data, std::size_t size) override
     {
         while (size > 0) {
-            const ssize_t sent = ::send(m_fd, data, size, kSendNoSignal);
+            const long sent = sockSend(m_fd, data, size);
             if (sent <= 0) {
                 return false;
             }
@@ -117,20 +292,20 @@ public:
         }
         return true;
     }
-    [[nodiscard]] int fd() const override { return m_fd; }
+    [[nodiscard]] SocketHandle fd() const override { return m_fd; }
     using Stream::write;
 
 private:
-    int m_fd;
+    SocketHandle m_fd;
 };
 
 class TlsStream : public Stream {
 public:
-    TlsStream(int fd, SSL_CTX* context)
+    TlsStream(SocketHandle fd, SSL_CTX* context)
         : m_fd(fd)
         , m_ssl(SSL_new(context))
     {
-        SSL_set_fd(m_ssl, fd);
+        SSL_set_fd(m_ssl, static_cast<int>(fd));
         m_ok = SSL_accept(m_ssl) == 1;
     }
     ~TlsStream() override
@@ -151,18 +326,18 @@ public:
     {
         return SSL_write(m_ssl, data, static_cast<int>(size)) == static_cast<int>(size);
     }
-    [[nodiscard]] int fd() const override { return m_fd; }
+    [[nodiscard]] SocketHandle fd() const override { return m_fd; }
 
 private:
-    int m_fd;
+    SocketHandle m_fd;
     SSL* m_ssl;
     bool m_ok = false;
 };
 
-bool readExact(int fd, char* buffer, std::size_t size)
+bool readExact(SocketHandle fd, char* buffer, std::size_t size)
 {
     while (size > 0) {
-        const ssize_t got = ::recv(fd, buffer, size, 0);
+        const long got = sockRecv(fd, buffer, size);
         if (got <= 0) {
             return false;
         }
@@ -172,38 +347,39 @@ bool readExact(int fd, char* buffer, std::size_t size)
     return true;
 }
 
-int connectLoopback(std::uint16_t port)
+SocketHandle connectLoopback(std::uint16_t port)
 {
-    const int fd = openSocket(AF_INET, SOCK_STREAM);
+    const SocketHandle fd = openSocket(AF_INET, SOCK_STREAM);
     sockaddr_in address{};
     address.sin_family = AF_INET;
     address.sin_port = htons(port);
     address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    if (::connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
-        ::close(fd);
-        return -1;
+    if (::connect(toNative(fd), reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
+        closeSock(fd);
+        return kInvalidSocketHandle;
     }
     return fd;
 }
 
 // Copies bytes both ways until either side closes.
-void tunnel(int client, std::uint16_t port, const QByteArray& early)
+void tunnel(SocketHandle client, std::uint16_t port, const QByteArray& early)
 {
-    const int upstream = connectLoopback(port);
-    if (upstream < 0) {
+    const SocketHandle upstream = connectLoopback(port);
+    if (upstream == kInvalidSocketHandle) {
         return;
     }
     FdStream(upstream).write(early);
-    std::array<pollfd, 2> fds{pollfd{client, POLLIN, 0}, pollfd{upstream, POLLIN, 0}};
+    std::array<PollFd, 2> fds{PollFd{toNative(client), POLLIN, 0}, PollFd{toNative(upstream), POLLIN, 0}};
     std::array<char, 16384> buffer{};
-    while (::poll(fds.data(), fds.size(), kIoTimeoutSeconds * 1000) > 0) {
+    while (pollSockets(fds.data(), fds.size(), kIoTimeoutSeconds * 1000) > 0) {
         bool closed = false;
         for (std::size_t i = 0; i < 2; ++i) {
             if ((fds.at(i).revents & (POLLIN | POLLHUP | POLLERR)) == 0) {
                 continue;
             }
-            const ssize_t got = ::recv(fds.at(i).fd, buffer.data(), buffer.size(), 0);
-            if (got <= 0 || !FdStream(fds.at(1 - i).fd).write(buffer.data(), static_cast<std::size_t>(got))) {
+            const long got = sockRecv(static_cast<SocketHandle>(fds.at(i).fd), buffer.data(), buffer.size());
+            if (got <= 0 || !FdStream(static_cast<SocketHandle>(fds.at(1 - i).fd))
+                                 .write(buffer.data(), static_cast<std::size_t>(got))) {
                 closed = true;
             }
         }
@@ -211,7 +387,7 @@ void tunnel(int client, std::uint16_t port, const QByteArray& early)
             break;
         }
     }
-    ::close(upstream);
+    closeSock(upstream);
 }
 
 QByteArray reason(int status)
@@ -261,17 +437,16 @@ TcpServer::TcpServer(Handler handler, std::uint16_t port, bool ipv6)
     : m_handler(std::move(handler))
 {
     m_listen = openSocket(ipv6 ? AF_INET6 : AF_INET, SOCK_STREAM);
-    const int one = 1;
-    ::setsockopt(m_listen, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+    setReuseAddr(m_listen);
     if (ipv6) {
         sockaddr_in6 address{};
         address.sin6_family = AF_INET6;
         address.sin6_port = htons(port);
         address.sin6_addr = in6addr_loopback;
-        if (::bind(m_listen, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0 &&
-            ::listen(m_listen, 64) == 0) {
+        if (::bind(toNative(m_listen), reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0 &&
+            ::listen(toNative(m_listen), 64) == 0) {
             socklen_t length = sizeof(address);
-            ::getsockname(m_listen, reinterpret_cast<sockaddr*>(&address), &length);
+            ::getsockname(toNative(m_listen), reinterpret_cast<sockaddr*>(&address), &length);
             m_port = ntohs(address.sin6_port);
         }
     } else {
@@ -279,48 +454,48 @@ TcpServer::TcpServer(Handler handler, std::uint16_t port, bool ipv6)
         address.sin_family = AF_INET;
         address.sin_port = htons(port);
         address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        if (::bind(m_listen, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0 &&
-            ::listen(m_listen, 64) == 0) {
+        if (::bind(toNative(m_listen), reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0 &&
+            ::listen(toNative(m_listen), 64) == 0) {
             socklen_t length = sizeof(address);
-            ::getsockname(m_listen, reinterpret_cast<sockaddr*>(&address), &length);
+            ::getsockname(toNative(m_listen), reinterpret_cast<sockaddr*>(&address), &length);
             m_port = ntohs(address.sin_port);
         }
     }
     if (m_port == 0) {
         // Not listening: without this, listen() would have bound some other port, or poll() would spin.
-        ::close(m_listen);
-        m_listen = -1;
+        closeSock(m_listen);
+        m_listen = kInvalidSocketHandle;
     }
     m_wake = openWakePipe();
     m_acceptor = std::jthread([this](const std::stop_token& stop) {
-        std::set<int> open;
-        std::array<pollfd, 2> fds{pollfd{m_listen, POLLIN, 0}, pollfd{m_wake[0], POLLIN, 0}};
-        while (!stop.stop_requested() && ::poll(fds.data(), fds.size(), -1) >= 0) {
+        std::set<SocketHandle> open;
+        std::array<PollFd, 2> fds{PollFd{toNative(m_listen), POLLIN, 0}, PollFd{toNative(m_wake[0]), POLLIN, 0}};
+        const auto startIdx = m_listen == kInvalidSocketHandle ? 1U : 0U;
+        while (!stop.stop_requested() && pollSockets(fds.data() + startIdx, fds.size() - startIdx, -1) >= 0) {
             if ((fds[1].revents & POLLIN) != 0) {
                 break;
             }
-            const int client = acceptSocket(m_listen);
-            if (client < 0) {
+            const SocketHandle client = acceptSocket(m_listen);
+            if (client == kInvalidSocketHandle) {
                 continue;
             }
-            timeval timeout{kIoTimeoutSeconds, 0};
-            ::setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+            setRecvTimeout(client, kIoTimeoutSeconds);
             ++m_connections;
             open.insert(client);
             const std::scoped_lock lock(m_mutex);
             m_workers.emplace_back([this, client] {
                 m_handler(client);
-                ::shutdown(client, SHUT_RDWR);
+                shutdownSock(client);
             });
         }
         // Unblock handlers still waiting on keep-alive connections.
-        for (const int fd : open) {
-            ::shutdown(fd, SHUT_RDWR);
+        for (const SocketHandle fd : open) {
+            shutdownSock(fd);
         }
         const std::scoped_lock lock(m_mutex);
         m_workers.clear();  // joins
-        for (const int fd : open) {
-            ::close(fd);
+        for (const SocketHandle fd : open) {
+            closeSock(fd);
         }
     });
 }
@@ -330,9 +505,7 @@ TcpServer::~TcpServer()
     m_acceptor.request_stop();
     triggerWakePipe(m_wake);
     m_acceptor.join();
-    if (m_listen >= 0) {
-        ::close(m_listen);
-    }
+    closeSock(m_listen);
     closeWakePipe(m_wake);
 }
 
@@ -391,7 +564,7 @@ HttpServer::HttpServer(Handler handler, const TestCertificate* tls, bool ipv6)
     : m_handler(std::move(handler))
     , m_tls(tls)
     , m_server(
-          [this](int fd) {
+          [this](SocketHandle fd) {
               if (m_tls != nullptr) {
                   TlsStream stream(fd, static_cast<SSL_CTX*>(m_tls->context()));
                   if (stream.ok()) {
@@ -466,7 +639,7 @@ void HttpServer::serve(Stream& stream)
 
 DnsServer::DnsServer()
 {
-    const TcpServer::Handler tcp = [this](int fd) {
+    const TcpServer::Handler tcp = [this](SocketHandle fd) {
         std::array<char, 2> prefix{};
         while (readExact(fd, prefix.data(), 2)) {
             const auto size = static_cast<std::size_t>((static_cast<std::uint8_t>(prefix[0]) << 8U) |
@@ -491,16 +664,16 @@ DnsServer::DnsServer()
         sockaddr_in address{};
         address.sin_family = AF_INET;
         address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        ::bind(m_udp, reinterpret_cast<sockaddr*>(&address), sizeof(address));
+        ::bind(toNative(m_udp), reinterpret_cast<sockaddr*>(&address), sizeof(address));
         socklen_t length = sizeof(address);
-        ::getsockname(m_udp, reinterpret_cast<sockaddr*>(&address), &length);
+        ::getsockname(toNative(m_udp), reinterpret_cast<sockaddr*>(&address), &length);
         m_port = ntohs(address.sin_port);
         auto server = std::make_unique<TcpServer>(tcp, m_port);
         if (m_port != 0 && server->port() == m_port) {
             m_tcp = std::move(server);
         } else {
             server.reset();
-            ::close(m_udp);
+            closeSock(m_udp);
             if (attempt == 100) {
                 std::fputs("DnsServer: no port free for both UDP and TCP\n", stderr);
                 std::abort();
@@ -509,20 +682,30 @@ DnsServer::DnsServer()
     }
     m_wake = openWakePipe();
     m_udpThread = std::jthread([this] {
-        std::array<pollfd, 2> fds{pollfd{m_udp, POLLIN, 0}, pollfd{m_wake[0], POLLIN, 0}};
+        std::array<PollFd, 2> fds{PollFd{toNative(m_udp), POLLIN, 0}, PollFd{toNative(m_wake[0]), POLLIN, 0}};
         std::array<char, 4096> buffer{};
-        while (::poll(fds.data(), fds.size(), -1) >= 0 && (fds[1].revents & POLLIN) == 0) {
+        while (pollSockets(fds.data(), fds.size(), -1) >= 0 && (fds[1].revents & POLLIN) == 0) {
             sockaddr_storage peer{};
             socklen_t peerLength = sizeof(peer);
-            const ssize_t got =
-                ::recvfrom(m_udp, buffer.data(), buffer.size(), 0, reinterpret_cast<sockaddr*>(&peer), &peerLength);
+            const auto got = ::recvfrom(toNative(m_udp), buffer.data(),
+#ifdef _WIN32
+                                        static_cast<int>(buffer.size()),
+#else
+                                        buffer.size(),
+#endif
+                                        0, reinterpret_cast<sockaddr*>(&peer), &peerLength);
             if (got <= 0) {
                 continue;
             }
             ++m_udpQueries;
-            const QByteArray reply = answer(QByteArray(buffer.data(), got), m_truncate.load());
-            ::sendto(m_udp, reply.constData(), static_cast<std::size_t>(reply.size()), 0,
-                     reinterpret_cast<sockaddr*>(&peer), peerLength);
+            const QByteArray reply = answer(QByteArray(buffer.data(), static_cast<qsizetype>(got)), m_truncate.load());
+            ::sendto(toNative(m_udp), reply.constData(),
+#ifdef _WIN32
+                     static_cast<int>(reply.size()),
+#else
+                     static_cast<std::size_t>(reply.size()),
+#endif
+                     0, reinterpret_cast<sockaddr*>(&peer), peerLength);
         }
     });
 }
@@ -532,7 +715,7 @@ DnsServer::~DnsServer()
     m_tcp.reset();
     triggerWakePipe(m_wake);
     m_udpThread.join();
-    ::close(m_udp);
+    closeSock(m_udp);
     closeWakePipe(m_wake);
 }
 
@@ -631,7 +814,7 @@ DohServer::DohServer(const DnsServer& table, bool ipv6)
 
 HttpProxy::HttpProxy(QByteArray requiredAuth)
     : m_auth(std::move(requiredAuth))
-    , m_server([this](int fd) { serve(fd); })
+    , m_server([this](SocketHandle fd) { serve(fd); })
 {
 }
 
@@ -641,7 +824,7 @@ std::vector<QByteArray> HttpProxy::requestLines() const
     return m_lines;
 }
 
-void HttpProxy::serve(int fd)
+void HttpProxy::serve(SocketHandle fd)
 {
     FdStream stream(fd);
     QByteArray rest;
@@ -681,7 +864,7 @@ void HttpProxy::serve(int fd)
 
 SocksProxy::SocksProxy(QByteArray requiredAuth)
     : m_auth(std::move(requiredAuth))
-    , m_server([this](int fd) { serve(fd); })
+    , m_server([this](SocketHandle fd) { serve(fd); })
 {
 }
 
@@ -691,7 +874,7 @@ std::vector<SocksProxy::Connect> SocksProxy::connects() const
     return m_connects;
 }
 
-void SocksProxy::serve(int fd)
+void SocksProxy::serve(SocketHandle fd)
 {
     FdStream stream(fd);
     std::array<char, 512> buffer{};

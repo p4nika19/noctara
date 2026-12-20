@@ -136,6 +136,9 @@ private:
     HelperNetwork m_network;
     QProcess* m_process = nullptr;  // child of the host; deleted later once it has exited
     qint64 m_pid = 0;
+#ifdef NOCTARA_OS_WINDOWS
+    void* m_job = nullptr;  // Win32 Job Object HANDLE (JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)
+#endif
     Status m_status = Status::Stopped;
     Error m_error;
     Error m_missingReason{ErrorCode::ProtectedPlayerMissing, "no helper installed"};

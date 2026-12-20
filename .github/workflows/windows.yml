@@ -1,0 +1,131 @@
+name: Windows CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: windows-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        mode: [release, debug]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up MSYS2 CLANG64
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANG64
+          update: true
+          install: >-
+            git
+            unzip
+            zip
+            mingw-w64-clang-x86_64-clang
+            mingw-w64-clang-x86_64-llvm
+            mingw-w64-clang-x86_64-lld
+            mingw-w64-clang-x86_64-pkgconf
+            mingw-w64-clang-x86_64-xmake
+            mingw-w64-clang-x86_64-qt6-base
+            mingw-w64-clang-x86_64-qt6-declarative
+            mingw-w64-clang-x86_64-qt6-svg
+            mingw-w64-clang-x86_64-qt6-shadertools
+            mingw-w64-clang-x86_64-qt6-tools
+            mingw-w64-clang-x86_64-qt6-translations
+            mingw-w64-clang-x86_64-qt6-multimedia
+            mingw-w64-clang-x86_64-vulkan-headers
+            mingw-w64-clang-x86_64-vulkan-loader
+            mingw-w64-clang-x86_64-tomlplusplus
+            mingw-w64-clang-x86_64-curl
+            mingw-w64-clang-x86_64-libarchive
+            mingw-w64-clang-x86_64-openssl
+            mingw-w64-clang-x86_64-sqlite3
+            mingw-w64-clang-x86_64-simdjson
+            mingw-w64-clang-x86_64-taglib
+            mingw-w64-clang-x86_64-xxhash
+            mingw-w64-clang-x86_64-ffmpeg
+
+      - name: Configure
+        run: |
+          WINDRES="$(command -v windres || command -v llvm-windres)"
+          xmake f -y -p mingw -a x86_64 -m ${{ matrix.mode }} \
+            --toolchain=clang --mingw=/clang64 --qt=/clang64 --mrc="$WINDRES" \
+            --werror=y --march=x86-64-v2
+
+      - name: Build
+        run: xmake build -y -a
+
+      - name: Unit tests
+        run: QT_FORCE_STDERR_LOGGING=1 xmake run noctara-tests
+
+      - name: Smoke test (offscreen, both themes and languages)
+        if: matrix.mode == 'release'
+        run: xmake smoke
+
+      - name: Package portable ZIP and Inno Setup installer
+        if: matrix.mode == 'release'
+        run: bash scripts/package-windows.sh build/noctara.exe "" build/dist /clang64
+
+      - name: Verify packaged bundle (isolated from MSYS2)
+        if: matrix.mode == 'release'
+        run: |
+          TMP_XDG="$(mktemp -d)"
+          trap 'rm -rf "$TMP_XDG"' EXIT
+          WIN_TMP="$(cygpath -w "$TMP_XDG")"
+          env -i \
+            PATH="/c/Windows/System32:/c/Windows" \
+            SYSTEMROOT="${SYSTEMROOT:-C:\\Windows}" \
+            WINDIR="${WINDIR:-C:\\Windows}" \
+            USERPROFILE="${USERPROFILE:-$WIN_TMP}" \
+            APPDATA="$WIN_TMP\\appdata" \
+            LOCALAPPDATA="$WIN_TMP\\localappdata" \
+            TEMP="$WIN_TMP" \
+            TMP="$WIN_TMP" \
+            NOCTARA_CONFIG_DIR="$WIN_TMP\\config" \
+            NOCTARA_CACHE_DIR="$WIN_TMP\\cache" \
+            NOCTARA_STATE_DIR="$WIN_TMP\\state" \
+            NOCTARA_DATA_DIR="$WIN_TMP\\data" \
+            QT_FORCE_STDERR_LOGGING=1 \
+            build/dist/Noctara/noctara.exe --smoke-test --gpu=off --theme=dark --lang=en
+          # Also verify Explorer-style detached GUI launch (no console / no redirected stdout or stderr).
+          WIN_EXE="$(cygpath -w "$(pwd)/build/dist/Noctara/noctara.exe")"
+          env -i \
+            PATH="/c/Windows/System32:/c/Windows:/c/Windows/System32/WindowsPowerShell/v1.0" \
+            SYSTEMROOT="${SYSTEMROOT:-C:\\Windows}" \
+            WINDIR="${WINDIR:-C:\\Windows}" \
+            USERPROFILE="${USERPROFILE:-$WIN_TMP}" \
+            APPDATA="$WIN_TMP\\appdata2" \
+            LOCALAPPDATA="$WIN_TMP\\localappdata2" \
+            TEMP="$WIN_TMP" \
+            TMP="$WIN_TMP" \
+            NOCTARA_CONFIG_DIR="$WIN_TMP\\config2" \
+            NOCTARA_CACHE_DIR="$WIN_TMP\\cache2" \
+            NOCTARA_STATE_DIR="$WIN_TMP\\state2" \
+            NOCTARA_DATA_DIR="$WIN_TMP\\data2" \
+            powershell.exe -NoProfile -Command \
+              "\$p = Start-Process -FilePath '$WIN_EXE' -ArgumentList '--smoke-test','--gpu=off','--theme=dark','--lang=en' -Wait -PassThru; exit \$p.ExitCode"
+
+      - name: Upload Windows portable ZIP
+        if: matrix.mode == 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: noctara-windows-x64-portable
+          path: build/dist/Noctara-*-windows-x64-portable.zip
+
+      - name: Upload Windows installer
+        if: matrix.mode == 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: noctara-windows-x64-installer
+          path: build/dist/Noctara-*-windows-x64-setup.exe

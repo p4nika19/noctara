@@ -1394,7 +1394,11 @@ TEST_SUITE("cache.service")
         CHECK(second.status().problem == ErrorCode::CacheLocked);
 
         // A custom location that cannot be used falls back to the standard one.
-        REQUIRE(store.setUserValue(settings::keys::CacheDir, QStringLiteral("/dev/null/no-such-place")));
+        // A regular file cannot have child directories on any OS (unlike /dev/null on Windows).
+        const QString blocker = dir.filePath(QStringLiteral("blocker"));
+        REQUIRE(writeFileAtomic(blocker, QByteArrayLiteral("x")));
+        const QString unusable = blocker + QStringLiteral("/no-such-place");
+        REQUIRE(store.setUserValue(settings::keys::CacheDir, unusable));
         REQUIRE(test::waitUntil([&] { return service.status().fellBack; }));
         CHECK(service.diskAvailable());
     }

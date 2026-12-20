@@ -119,7 +119,7 @@ task("lint")
     on_run(function ()
         local files = {}
         local skipSuffixes = is_host("macosx") and {"_linux.cpp", "_win.cpp"}
-            or (is_host("windows") and {"_linux.cpp", "_macos.cpp"} or {"_macos.cpp", "_win.cpp"})
+            or (is_host("windows", "msys") and {"_linux.cpp", "_macos.cpp"} or {"_macos.cpp", "_win.cpp"})
         for _, pattern in ipairs({"src/**.cpp", "tools/**.cpp", "bench/**.cpp"}) do
             for _, file in ipairs(os.files(path.join(os.projectdir(), pattern))) do
                 local skip = false
@@ -189,7 +189,8 @@ task("smoke")
     set_category("plugin")
     set_menu {usage = "xmake smoke", description = "Headless smoke test of all pages (software + GPU, both themes and languages, all glass styles)"}
     on_run(function ()
-        local binary = path.join(os.projectdir(), "build", "noctara")
+        local ext = is_host("windows", "msys") and ".exe" or ""
+        local binary = path.join(os.projectdir(), "build", "noctara" .. ext)
         assert(os.isfile(binary), "build the app first")
         local scratch = os.tmpfile() .. ".smoke"
         local platform = os.getenv("NOCTARA_SMOKE_PLATFORM") or "offscreen"
@@ -343,7 +344,8 @@ task("drm-helper")
         import("core.base.json")
         -- The pinned release, shared with Noctara's own installer (src/drm/HelperInstaller.cpp).
         local release = json.loadfile(path.join(os.projectdir(), "electron", "helper-release.json"))
-        local electron_artifact = is_host("macosx") and release.electron_macos_arm64 or release.electron
+        local electron_artifact = is_host("macosx") and release.electron_macos_arm64
+            or (is_host("windows", "msys") and release.electron_win32_x64 or release.electron)
         assert(electron_artifact, "no pinned Electron release for this platform")
         local downloads = {
             {name = electron_artifact.file, url = electron_artifact.url, sha256 = electron_artifact.sha256},
@@ -377,6 +379,11 @@ task("drm-helper")
                 os.cp(sig, path.join(electron, "Electron.app", "Contents", "Frameworks",
                                      "Electron Framework.framework", "Versions", "A", "Resources",
                                      "Electron Framework.sig"))
+            end
+        elseif is_host("windows", "msys") then
+            local sig = path.join(os.projectdir(), "electron", "vmp", "win32-x64", "electron.exe.sig")
+            if os.isfile(sig) then
+                os.cp(sig, path.join(electron, "electron.exe.sig"))
             end
         end
         -- The helper app: our sources, protocol and the vendored player library.

@@ -29,6 +29,9 @@
 #include <csignal>
 #include <map>
 #include <mutex>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 using namespace noctara;
 using namespace noctara::drm;
@@ -61,13 +64,29 @@ private:
     std::vector<const char*> m_names;
 };
 
+QString mockHelperBinary()
+{
+#ifdef _WIN32
+    return QCoreApplication::applicationDirPath() + QStringLiteral("/noctara-mock-drm-helper.exe");
+#else
+    return QCoreApplication::applicationDirPath() + QStringLiteral("/noctara-mock-drm-helper");
+#endif
+}
+
+bool installMockElectron(const QString& helperRoot)
+{
+#ifdef _WIN32
+    return QFile::copy(mockHelperBinary(), helperRoot + QStringLiteral("/electron/electron.exe"));
+#else
+    return QFile::link(mockHelperBinary(), helperRoot + QStringLiteral("/electron/electron"));
+#endif
+}
+
 DrmHost::Options mockOptions(const QString& profile)
 {
     return DrmHost::Options{
         // tests/mock-drm-helper, built next to the tests.
-        .command = HelperCommand{.program = QCoreApplication::applicationDirPath() +
-                                            QStringLiteral("/noctara-mock-drm-helper"),
-                                 .arguments = {}},
+        .command = HelperCommand{.program = mockHelperBinary(), .arguments = {}},
         .profileDir = profile,
         .gpu = false,
         .idleTimeout = 1min,
@@ -163,6 +182,23 @@ QJsonObject ping()
     return QJsonObject{{QStringLiteral("type"), QStringLiteral("ping")}, {QStringLiteral("seq"), 1}};
 }
 
+#ifdef _WIN32
+bool processAlive(qint64 pid)
+{
+    HANDLE h = ::OpenProcess(SYNCHRONIZE, FALSE, static_cast<DWORD>(pid));
+    if (h == nullptr) {
+        return false;
+    }
+    const DWORD wait = ::WaitForSingleObject(h, 0);
+    ::CloseHandle(h);
+    return wait == WAIT_TIMEOUT;
+}
+
+bool processGone(qint64 pid)
+{
+    return test::waitUntil([pid] { return !processAlive(pid); }, 5000);
+}
+#else
 // A killed orphan stays a zombie where PID 1 does not reap (a CI container), and kill(pid, 0) still finds it.
 bool isZombie(qint64 pid)
 {
@@ -175,10 +211,16 @@ bool isZombie(qint64 pid)
     return nameEnd >= 0 && text.mid(nameEnd + 2, 1) == "Z";
 }
 
+bool processAlive(qint64 pid)
+{
+    return ::kill(static_cast<pid_t>(pid), 0) == 0 && !isZombie(pid);
+}
+
 bool processGone(qint64 pid)
 {
     return test::waitUntil([pid] { return ::kill(static_cast<pid_t>(pid), 0) != 0 || isZombie(pid); }, 5000);
 }
+#endif
 
 net::NetworkConfig directConfig()
 {
@@ -634,7 +676,7 @@ TEST_SUITE("drm.host")
             REQUIRE(test::waitUntil([&] { return ready.size() == 1 && transcript.child > 0; }, 10000));
             pid = host.processId();
             child = transcript.child;
-            CHECK(::kill(static_cast<pid_t>(child), 0) == 0);
+            CHECK(processAlive(child));
         }
         CHECK(processGone(pid));
         CHECK(processGone(child));
@@ -962,8 +1004,7 @@ TEST_SUITE("drm.service")
         const QString helper = dir.path() + QStringLiteral("/helper");
         REQUIRE(QDir().mkpath(helper + QStringLiteral("/electron")));
         REQUIRE(QDir().mkpath(helper + QStringLiteral("/app")));
-        REQUIRE(QFile::link(QCoreApplication::applicationDirPath() + QStringLiteral("/noctara-mock-drm-helper"),
-                            helper + QStringLiteral("/electron/electron")));
+        REQUIRE(installMockElectron(helper));
         QFile main(helper + QStringLiteral("/app/main.js"));
         REQUIRE(main.open(QIODevice::WriteOnly));
         main.close();
@@ -1004,8 +1045,7 @@ TEST_SUITE("drm.service")
         const QString helper = dir.path() + QStringLiteral("/helper");
         REQUIRE(QDir().mkpath(helper + QStringLiteral("/electron")));
         REQUIRE(QDir().mkpath(helper + QStringLiteral("/app")));
-        REQUIRE(QFile::link(QCoreApplication::applicationDirPath() + QStringLiteral("/noctara-mock-drm-helper"),
-                            helper + QStringLiteral("/electron/electron")));
+        REQUIRE(installMockElectron(helper));
         QFile main(helper + QStringLiteral("/app/main.js"));
         REQUIRE(main.open(QIODevice::WriteOnly));
         main.close();
@@ -1070,7 +1110,11 @@ TEST_SUITE("drm.installer")
         zip.write(fixture("runtime.zip"));
         zip.close();
         REQUIRE(extractZip(zip.fileName(), runtime));
+#ifdef _WIN32
+        CHECK(QFileInfo::exists(runtime + QStringLiteral("/electron")));
+#else
         CHECK(QFileInfo(runtime + QStringLiteral("/electron")).isExecutable());
+#endif
         CHECK(QFileInfo(runtime + QStringLiteral("/resources/default_app.asar")).size() == 100000);
 
         QFile escape(dir.filePath(QStringLiteral("escape.zip")));
@@ -1085,6 +1129,10 @@ TEST_SUITE("drm.installer")
 
     TEST_CASE("zips unpack below a folder reached through a symlink")
     {
+#ifdef _WIN32
+        MESSAGE("unprivileged directory symlinks are not available on Windows; skipped");
+        return;
+#else
         QTemporaryDir dir;
         REQUIRE(QDir().mkpath(dir.filePath(QStringLiteral("real"))));
         REQUIRE(QFile::link(dir.filePath(QStringLiteral("real")), dir.filePath(QStringLiteral("link"))));
@@ -1103,6 +1151,7 @@ TEST_SUITE("drm.installer")
         REQUIRE(QDir().mkpath(dir.filePath(QStringLiteral("real/a/b"))));
         CHECK_FALSE(extractZip(escape.fileName(), dir.filePath(QStringLiteral("link/a/b"))));
         CHECK_FALSE(QFile::exists(dir.filePath(QStringLiteral("real/a/escaped.txt"))));
+#endif
     }
 
     TEST_CASE("real drm runtime: the castlabs zip unpacks" * doctest::skip())
@@ -1148,7 +1197,9 @@ TEST_SUITE("drm.installer")
         const std::optional<HelperCommand> command = installer.installed();
         REQUIRE(command.has_value());
         CHECK(command->program.endsWith(u"/electron/electron"));
+#ifndef _WIN32
         CHECK(QFileInfo(command->program).isExecutable());
+#endif
         REQUIRE(command->arguments.size() == 1);
         const QString app = command->arguments.front();
         for (const char* file : {"main.js", "preload.js", "player.html", "protocol.json", "package.json"}) {
