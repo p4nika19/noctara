@@ -44,6 +44,13 @@ FocusScope {
         Accessible.role: Accessible.Dialog
         Accessible.name: qsTr("Appearance")
 
+        MouseArea {  // swallow clicks, hover and wheel so nothing behind the drawer is triggered
+            anchors.fill: parent
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            hoverEnabled: true
+            onWheel: wheel => wheel.accepted = true
+        }
+
         Item {
             id: head
             anchors.left: parent.left

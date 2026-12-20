@@ -40,6 +40,14 @@ Item {
         Window.window.showCollectionMenu(root.model, index, root.context, item, point)
     }
 
+    Component {
+        id: headerSpacer
+        Item {
+            width: ListView.view ? ListView.view.width : (GridView.view ? GridView.view.width : 0)
+            height: headerLoader.height
+        }
+    }
+
     ListView {
         id: list
         anchors.fill: parent
@@ -52,7 +60,7 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         // Bound by mode, not by visibility: dropping the model of a hidden page cancels delegates mid-creation.
         model: root.mode === "list" ? root.model : null
-        header: root.mode === "list" ? root.header : null
+        header: root.mode === "list" && root.header !== null ? headerSpacer : null
         // A header that grows once its data arrives must not push a view that sits at its start down.
         property bool atStart: true
         property bool repositioning: false
@@ -154,7 +162,7 @@ Item {
         reuseItems: true
         boundsBehavior: Flickable.StopAtBounds
         model: root.mode === "grid" ? root.model : null
-        header: root.mode === "grid" ? root.header : null
+        header: root.mode === "grid" && root.header !== null ? headerSpacer : null
         property bool atStart: true
         property bool repositioning: false
         property real lastHeaderExtent: 0
@@ -228,6 +236,24 @@ Item {
         footer: Item {
             width: grid.width
             height: root.model !== null && root.model.loading && !root.firstLoad ? Theme.space.xxl : 0
+        }
+    }
+
+    // Rendered outside ListView/GridView's FocusScope so model switches and row removals during in-list
+    // filtering cannot steal activeFocus from controls in the header (such as FilterField).
+    Item {
+        id: headerClip
+        anchors.fill: parent
+        anchors.bottomMargin: -root.overhang
+        clip: true
+        visible: root.header !== null
+
+        Loader {
+            id: headerLoader
+            width: parent.width
+            y: root.view.headerItem ? root.view.headerItem.y - root.view.contentY
+                                    : -(root.view.contentY - root.view.originY)
+            sourceComponent: root.header
         }
     }
 

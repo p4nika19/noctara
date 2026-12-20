@@ -93,8 +93,13 @@ GlassPanel {
 
     MouseArea {
         anchors.fill: parent
-        acceptedButtons: Qt.RightButton
-        onClicked: mouse => Window.window.showPlayerMenu(bar, Qt.point(mouse.x, mouse.y))
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        hoverEnabled: true
+        onClicked: mouse => {
+            if (mouse.button === Qt.RightButton)
+                Window.window.showPlayerMenu(bar, Qt.point(mouse.x, mouse.y))
+        }
+        onWheel: wheel => wheel.accepted = true
     }
 
     CoverArt {

@@ -2600,4 +2600,143 @@ TEST_SUITE("ui.settings-panes")
         page->setProperty("tab", QStringLiteral("all"));
         REQUIRE(test::waitUntil([&] { return list->property("count").toInt() == 3; }));
     }
+
+    TEST_CASE("typing in PlaylistPage's FilterField keeps active focus as the filtered list changes")
+    {
+        registerDetailTypes();
+        stub::singleton("Shortcuts", QStringLiteral("({sequences: {find_in_list: '/'}, display: s => s})"));
+        stub::singleton("Catalog", QStringLiteral("({likedRevision: 0, isLiked: id => false, toggleLike: id => {}})"));
+        stub::singleton("Account", QStringLiteral("({signedIn: false})"));
+
+        RecordingClient client;
+        models::PlaylistDetail detail(client, 77);
+        QQmlEngine::setObjectOwnership(&detail, QQmlEngine::CppOwnership);
+        auto makeTrack = [](api::Id id, const char* title) {
+            api::Track t;
+            t.id = id;
+            t.title = QString::fromLatin1(title);
+            t.user.id = 1;
+            t.user.username = QStringLiteral("Artist");
+            t.durationMs = 180000;
+            api::Entry e;
+            e.item = std::move(t);
+            return e;
+        };
+        detail.tracks()->applyEntries({
+            makeTrack(1, "Alpha One"),
+            makeTrack(2, "Beta Two"),
+            makeTrack(3, "Gamma Three"),
+            makeTrack(4, "Delta Four"),
+        });
+
+        const WindowHarness harness(R"(import "../pages"
+        Window {
+            id: root
+            width: 960; height: 700; visible: true
+            property string page: "library"
+            property var detail: ({ kind: "playlist", id: 77 })
+            property QtObject playlist: null
+            property Item playlistPage: page
+            PlaylistPage {
+                id: page
+                anchors.fill: parent
+                detail: root.playlist
+            }
+        })");
+        harness.window->setProperty("playlist", QVariant::fromValue<QObject*>(&detail));
+        QQuickWindow* window = harness.window.get();
+        window->requestActivate();
+        REQUIRE(test::waitUntil([&] { return QGuiApplication::focusWindow() == window; }));
+
+        QQuickItem* page = harness.item("playlistPage");
+        REQUIRE(page != nullptr);
+
+        QQuickItem* field = nullptr;
+        REQUIRE(test::waitUntil([&] {
+            for (QQuickItem* child : page->findChildren<QQuickItem*>()) {
+                if (QByteArrayView(child->metaObject()->className()).startsWith("FilterField_QMLTYPE")) {
+                    field = child;
+                    return true;
+                }
+            }
+            return false;
+        }));
+        REQUIRE(field != nullptr);
+
+        // Open the playlist filter with '/' and type a query that drops row 0, narrows further, hits empty, then
+        // backspaces.
+        QTest::keyClick(window, Qt::Key_Slash);
+        REQUIRE(field->hasActiveFocus());
+
+        for (const char ch : {'g', 'a', 'm', 'z'}) {
+            QTest::keyClick(window, ch);
+            QCoreApplication::processEvents();
+            CHECK_MESSAGE(field->hasActiveFocus(), "lost focus after typing '", ch, "'");
+        }
+        CHECK(field->property("text").toString() == u"gamz");
+
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QCoreApplication::processEvents();
+        CHECK(field->hasActiveFocus());
+        CHECK(field->property("text").toString() == u"gam");
+    }
+
+    TEST_CASE("NowPlayingBar swallows left clicks on empty areas so tracks behind it are not activated")
+    {
+        stub::singleton(
+            "Player",
+            QStringLiteral("({hasTrack: true, trackId: 42, artistId: 7, title: 'Track', artist: 'Art', "
+                           "coverUrl: '', preview: false, errorCode: -1, playing: false, loading: false, "
+                           "canGoNext: false, shuffle: false, repeat: 'off', position: 0, duration: 1000, "
+                           "volume: 0.8, muted: false, waveform: [], cachedRanges: [], "
+                           "toggleShuffle: () => {}, previous: () => {}, playPause: () => {}, next: () => {}, "
+                           "cycleRepeat: () => {}, seek: ms => {}, toggleMute: () => {}})"));
+        stub::singleton("Cast", QStringLiteral("({enabled: false, connected: false, deviceName: ''})"));
+
+        const WindowHarness harness(R"(Window {
+            id: root
+            width: 960; height: 200; visible: true
+            property int behindClicks: 0
+            property int menuCalls: 0
+            property Item bar: bar
+            function showPlayerMenu(item, pos) { menuCalls++ }
+
+            Rectangle {
+                anchors.fill: parent
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: root.behindClicks++
+                }
+            }
+            NowPlayingBar {
+                id: bar
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                z: 1
+            }
+        })");
+        QQuickWindow* window = harness.window.get();
+        window->requestActivate();
+        REQUIRE(test::waitUntil([&] { return QGuiApplication::focusWindow() == window; }));
+
+        QQuickItem* bar = harness.item("bar");
+        REQUIRE(bar != nullptr);
+        auto* artistArea = bar->findChild<QQuickItem*>(QStringLiteral("nowPlayingArtistArea"));
+        REQUIRE(artistArea != nullptr);
+
+        // Left-click right below the artist label inside the player bar: must not fall through to the layer behind.
+        const QPointF belowArtist = artistArea->mapToScene(QPointF(8, artistArea->height() + 6));
+        REQUIRE(belowArtist.y() < bar->mapToScene(QPointF(0, bar->height())).y());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, belowArtist.toPoint());
+        QCoreApplication::processEvents();
+        CHECK(window->property("behindClicks").toInt() == 0);
+        CHECK(window->property("menuCalls").toInt() == 0);
+
+        // Right-click in the same spot still opens the player context menu.
+        QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier, belowArtist.toPoint());
+        QCoreApplication::processEvents();
+        CHECK(window->property("behindClicks").toInt() == 0);
+        CHECK(window->property("menuCalls").toInt() == 1);
+    }
 }

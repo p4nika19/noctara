@@ -96,7 +96,7 @@ Item {
         context: root.detail ? root.detail.username : ""
         emptyText: root.emptyLabel
         header: Item {
-            width: ListView.view ? ListView.view.width : (GridView.view ? GridView.view.width : 0)
+            width: parent ? parent.width : 0
             height: column.height + Theme.space.lg
 
             Column {

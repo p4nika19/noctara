@@ -149,6 +149,13 @@ GlassPanel {
         }
     }
 
+    MouseArea {  // swallow clicks, hover and wheel so auto-hidden navigation over content does not leak events
+        anchors.fill: parent
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        hoverEnabled: true
+        onWheel: wheel => wheel.accepted = true
+    }
+
     // Active item: lit glass with a light edge and an accent halo (no overshoot when it moves).
     Item {
         id: pill

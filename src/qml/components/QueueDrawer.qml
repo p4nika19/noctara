@@ -29,9 +29,10 @@ FocusScope {
         Accessible.role: Accessible.Dialog
         Accessible.name: qsTr("Queue")
 
-        MouseArea {  // a list at its end leaves the wheel unhandled: it must not reach the volume control behind
+        MouseArea {  // swallow clicks, hover and wheel so nothing behind the drawer is triggered
             anchors.fill: parent
-            acceptedButtons: Qt.NoButton
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            hoverEnabled: true
             onWheel: wheel => wheel.accepted = true
         }
 

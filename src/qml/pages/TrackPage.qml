@@ -41,7 +41,8 @@ Item {
     Component {
         id: header
         Item {
-            width: ListView.view ? ListView.view.width : (GridView.view ? GridView.view.width : 0)
+            width: ListView.view ? ListView.view.width
+                   : (GridView.view ? GridView.view.width : (parent ? parent.width : 0))
             height: column.height + Theme.space.xl
             Column {
                 id: column

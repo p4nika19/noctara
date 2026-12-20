@@ -29,7 +29,7 @@ Item {
                    : root.detail && root.detail.errorCode >= 0 ? Format.error(root.detail.errorCode)
                    : (!root.detail || root.detail.loading ? "" : qsTr("This playlist has no tracks."))
         header: Item {
-            width: ListView.view ? ListView.view.width : 0
+            width: parent ? parent.width : 0
             height: headerRow.height + Theme.space.xl
             Row {
                 id: headerRow
