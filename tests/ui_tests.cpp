@@ -1935,6 +1935,21 @@ TEST_SUITE("ui.pages")
         page->setVisible(false);
         page->setVisible(true);
         CHECK(page->property("now").toDateTime() >= before);
+
+        // All 9 time-of-day slots x 4 variants produce distinct non-empty greetings.
+        auto* greeting = page->findChild<QQuickItem*>(QStringLiteral("homeGreeting"));
+        REQUIRE(greeting != nullptr);
+        std::set<QString> distinct;
+        for (const int hour : {1, 4, 6, 8, 11, 13, 16, 19, 22}) {
+            page->setProperty("now", QDateTime(QDate(2026, 6, 15), QTime(hour, 15)));
+            for (const int seed : {0x00000, 0x15555, 0x2AAAA, 0x3FFFF}) {
+                page->setProperty("greetingSeed", seed);
+                const QString text = greeting->property("text").toString();
+                CHECK_FALSE(text.isEmpty());
+                distinct.insert(text);
+            }
+        }
+        CHECK(distinct.size() == 36);
     }
 }
 

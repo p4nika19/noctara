@@ -102,7 +102,7 @@ public:
 #endif
         sockaddr_in address{};
         address.sin_family = AF_INET;
-        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        address.sin_addr.s_addr = htonl(0x7F000001U);
         socklen_t length = sizeof(address);
         auto* raw = reinterpret_cast<sockaddr*>(&address);  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
         REQUIRE(::bind(m_fd, raw, length) == 0);
@@ -492,7 +492,7 @@ TEST_SUITE("net.resolver")
         sockaddr_in address{};
         address.sin_family = AF_INET;
         address.sin_port = htons(doh.port());
-        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        address.sin_addr.s_addr = htonl(0x7F000001U);
         auto* raw = reinterpret_cast<sockaddr*>(&address);  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
         REQUIRE(::connect(fd, raw, sizeof(address)) == 0);
         const QByteArray request = "POST /dns-query HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n";

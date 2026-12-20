@@ -45,6 +45,17 @@ Flickable {
         function onChanged() { root.load() }
     }
     readonly property int hour: now.getHours()
+    readonly property int greetingSlot: hour < 3 ? 0
+        : hour < 5 ? 1
+        : hour < 7 ? 2
+        : hour < 10 ? 3
+        : hour < 12 ? 4
+        : hour < 15 ? 5
+        : hour < 18 ? 6
+        : hour < 21 ? 7 : 8
+    // 18 independent random bits (2 per slot) chosen once per session: fresh variety across time-of-day
+    // windows without jumping on the 60-second clock tick.
+    property int greetingSeed: Math.floor(Math.random() * 0x40000000)
 
     Column {
         id: column
@@ -52,6 +63,7 @@ Flickable {
         spacing: Theme.space.xl
 
         Column {
+            width: column.width
             spacing: Theme.space.xs
             Text {
                 text: root.now.toLocaleDateString(Qt.locale(Language.localeName), "dddd, d MMMM")
@@ -59,9 +71,42 @@ Flickable {
                 color: Theme.colors.textTertiary
             }
             Text {
-                text: root.hour < 5 ? qsTr("Good night")
-                    : root.hour < 12 ? qsTr("Good morning")
-                    : root.hour < 18 ? qsTr("Good afternoon") : qsTr("Good evening")
+                objectName: "homeGreeting"
+                width: parent.width
+                wrapMode: Text.WordWrap
+                text: {
+                    void Language.localeName
+                    const pick = (root.greetingSeed >> (root.greetingSlot * 2)) & 3
+                    switch (root.greetingSlot) {
+                    case 0:
+                        return [qsTr("Midnight vibes"), qsTr("Up late?"),
+                                qsTr("Night owl hours"), qsTr("The night is still young")][pick]
+                    case 1:
+                        return [qsTr("Still awake?"), qsTr("Quiet hours"),
+                                qsTr("Almost dawn"), qsTr("Before the world wakes")][pick]
+                    case 2:
+                        return [qsTr("Early start"), qsTr("Rise and shine"),
+                                qsTr("Fresh morning"), qsTr("Up with the sun")][pick]
+                    case 3:
+                        return [qsTr("Good morning"), qsTr("Morning soundtrack"),
+                                qsTr("Ease into the day"), qsTr("Coffee and music")][pick]
+                    case 4:
+                        return [qsTr("Have a great morning"), qsTr("In the groove"),
+                                qsTr("Ready for the day"), qsTr("Morning momentum")][pick]
+                    case 5:
+                        return [qsTr("Good afternoon"), qsTr("Midday break"),
+                                qsTr("Halfway through the day"), qsTr("Keep the rhythm going")][pick]
+                    case 6:
+                        return [qsTr("Afternoon flow"), qsTr("Enjoy your afternoon"),
+                                qsTr("Coasting toward evening"), qsTr("Late afternoon vibes")][pick]
+                    case 7:
+                        return [qsTr("Good evening"), qsTr("Evening unwind"),
+                                qsTr("Golden hour"), qsTr("Time to slow down")][pick]
+                    default:
+                        return [qsTr("Good night"), qsTr("Late evening"),
+                                qsTr("After hours"), qsTr("Unwind for the night")][pick]
+                    }
+                }
                 font: Theme.font.display
                 color: Theme.colors.textPrimary
                 Accessible.role: Accessible.Heading

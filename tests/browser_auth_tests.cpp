@@ -123,14 +123,15 @@ void insertChromiumCookie(sqlite3* database, const ChromiumCookie& cookie)
                                "INSERT INTO cookies(host_key,name,value,encrypted_value,expires_utc,last_access_utc) "
                                "VALUES(?,?,?,?,?,?)",
                                -1, &statement, nullptr) == SQLITE_OK);
-    REQUIRE(sqlite3_bind_text(statement, 1, cookie.host.constData(), static_cast<int>(cookie.host.size()),
-                              SQLITE_STATIC) == SQLITE_OK);
-    REQUIRE(sqlite3_bind_text(statement, 2, cookie.name.constData(), static_cast<int>(cookie.name.size()),
-                              SQLITE_STATIC) == SQLITE_OK);
-    REQUIRE(sqlite3_bind_text(statement, 3, cookie.plain.constData(), static_cast<int>(cookie.plain.size()),
-                              SQLITE_STATIC) == SQLITE_OK);
+    constexpr sqlite3_destructor_type kStatic = nullptr;  // avoids SQLITE_STATIC's C-style cast macro
+    REQUIRE(sqlite3_bind_text(statement, 1, cookie.host.constData(), static_cast<int>(cookie.host.size()), kStatic) ==
+            SQLITE_OK);
+    REQUIRE(sqlite3_bind_text(statement, 2, cookie.name.constData(), static_cast<int>(cookie.name.size()), kStatic) ==
+            SQLITE_OK);
+    REQUIRE(sqlite3_bind_text(statement, 3, cookie.plain.constData(), static_cast<int>(cookie.plain.size()), kStatic) ==
+            SQLITE_OK);
     REQUIRE(sqlite3_bind_blob(statement, 4, cookie.encrypted.constData(), static_cast<int>(cookie.encrypted.size()),
-                              SQLITE_STATIC) == SQLITE_OK);
+                              kStatic) == SQLITE_OK);
     REQUIRE(sqlite3_bind_int64(statement, 5, cookie.expires) == SQLITE_OK);
     REQUIRE(sqlite3_bind_int64(statement, 6, cookie.lastAccess) == SQLITE_OK);
     REQUIRE(sqlite3_step(statement) == SQLITE_DONE);
@@ -192,11 +193,10 @@ QString makeFirefoxProfile(const QString& root, const QByteArray& token, const Q
     REQUIRE(sqlite3_prepare_v2(database.get(),
                                "INSERT INTO moz_cookies(host,name,value,expiry,lastAccessed) VALUES(?,?,?,?,100)", -1,
                                &statement, nullptr) == SQLITE_OK);
-    REQUIRE(sqlite3_bind_text(statement, 1, host.constData(), static_cast<int>(host.size()), SQLITE_STATIC) ==
-            SQLITE_OK);
-    REQUIRE(sqlite3_bind_text(statement, 2, "oauth_token", -1, SQLITE_STATIC) == SQLITE_OK);
-    REQUIRE(sqlite3_bind_text(statement, 3, token.constData(), static_cast<int>(token.size()), SQLITE_STATIC) ==
-            SQLITE_OK);
+    constexpr sqlite3_destructor_type kStatic = nullptr;  // avoids SQLITE_STATIC's C-style cast macro
+    REQUIRE(sqlite3_bind_text(statement, 1, host.constData(), static_cast<int>(host.size()), kStatic) == SQLITE_OK);
+    REQUIRE(sqlite3_bind_text(statement, 2, "oauth_token", -1, kStatic) == SQLITE_OK);
+    REQUIRE(sqlite3_bind_text(statement, 3, token.constData(), static_cast<int>(token.size()), kStatic) == SQLITE_OK);
     REQUIRE(sqlite3_bind_int64(statement, 4, expiry) == SQLITE_OK);
     REQUIRE(sqlite3_step(statement) == SQLITE_DONE);
     REQUIRE(sqlite3_finalize(statement) == SQLITE_OK);

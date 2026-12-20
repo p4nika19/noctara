@@ -13,7 +13,8 @@ set_policy("build.warning", true)
 add_moduledirs("xmake/modules")
 includes("xmake/rules/*.lua", "xmake/tasks/*.lua", "xmake/options.lua")
 
-add_rules("mode.debug", "mode.release", "mode.releasedbg", "mode.tsan")
+add_rules("mode.debug", "mode.release", "mode.releasedbg")
+set_allowedmodes("debug", "release", "releasedbg", "tsan")
 add_rules("plugin.compile_commands.autoupdate", {outputdir = "."})
 
 -- xmake otherwise picks up a co-installed Qt 5 on Linux; Qt 6 is required.
@@ -159,6 +160,7 @@ elseif is_mode("debug") then
     end
 elseif is_mode("tsan") then
     set_symbols("debug")
+    set_policy("build.sanitizer.thread", true)
     add_cxflags("-O1", "-g", "-fno-omit-frame-pointer", {force = true})
 end
 

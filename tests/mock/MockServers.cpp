@@ -353,7 +353,7 @@ SocketHandle connectLoopback(std::uint16_t port)
     sockaddr_in address{};
     address.sin_family = AF_INET;
     address.sin_port = htons(port);
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    address.sin_addr.s_addr = htonl(0x7F000001U);
     if (::connect(toNative(fd), reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
         closeSock(fd);
         return kInvalidSocketHandle;
@@ -453,7 +453,7 @@ TcpServer::TcpServer(Handler handler, std::uint16_t port, bool ipv6)
         sockaddr_in address{};
         address.sin_family = AF_INET;
         address.sin_port = htons(port);
-        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        address.sin_addr.s_addr = htonl(0x7F000001U);
         if (::bind(toNative(m_listen), reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0 &&
             ::listen(toNative(m_listen), 64) == 0) {
             socklen_t length = sizeof(address);
@@ -663,7 +663,7 @@ DnsServer::DnsServer()
         m_udp = openSocket(AF_INET, SOCK_DGRAM);
         sockaddr_in address{};
         address.sin_family = AF_INET;
-        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        address.sin_addr.s_addr = htonl(0x7F000001U);
         ::bind(toNative(m_udp), reinterpret_cast<sockaddr*>(&address), sizeof(address));
         socklen_t length = sizeof(address);
         ::getsockname(toNative(m_udp), reinterpret_cast<sockaddr*>(&address), &length);

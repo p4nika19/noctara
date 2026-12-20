@@ -18,7 +18,7 @@ jobs:
       matrix:
         mode: [release, debug]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Qt 6.12
         uses: jurplel/install-qt-action@v4
@@ -65,7 +65,7 @@ jobs:
 
       - name: Upload macOS DMG
         if: matrix.mode == 'release'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: noctara-macos-arm64-dmg
           path: build/dist/Noctara-*-macos-arm64.dmg

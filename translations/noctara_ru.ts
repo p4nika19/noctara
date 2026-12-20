@@ -1972,27 +1972,187 @@
 <context>
     <name>HomePage</name>
     <message>
-        <location filename="../src/qml/pages/HomePage.qml" line="+62"/>
+        <location filename="../src/qml/pages/HomePage.qml" line="+106"/>
         <source>Good night</source>
         <translation>Доброй ночи</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-15"/>
         <source>Good morning</source>
         <translation>Доброе утро</translation>
     </message>
     <message>
+        <location line="-9"/>
+        <source>Midnight vibes</source>
+        <translation>Полночный вайб</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Up late?</source>
+        <translation>Не спится?</translation>
+    </message>
+    <message>
         <location line="+1"/>
+        <source>Night owl hours</source>
+        <translation>Время полуночников</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>The night is still young</source>
+        <translation>Ночь только начинается</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Still awake?</source>
+        <translation>Всё ещё не спишь?</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Quiet hours</source>
+        <translation>Тихие часы</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Almost dawn</source>
+        <translation>Почти рассвет</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Before the world wakes</source>
+        <translation>Пока мир ещё спит</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Early start</source>
+        <translation>Ранний старт</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Rise and shine</source>
+        <translation>С новым утром</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Fresh morning</source>
+        <translation>Свежее утро</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Up with the sun</source>
+        <translation>С первыми лучами</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Morning soundtrack</source>
+        <translation>Утренний саундтрек</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Ease into the day</source>
+        <translation>Лёгкого начала дня</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Coffee and music</source>
+        <translation>Кофе и музыка</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Have a great morning</source>
+        <translation>Хорошего утра</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>In the groove</source>
+        <translation>В нужном ритме</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Ready for the day</source>
+        <translation>Настрой на день</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Morning momentum</source>
+        <translation>Утренний заряд</translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Good afternoon</source>
         <translation>Добрый день</translation>
     </message>
     <message>
         <location line="+0"/>
+        <source>Midday break</source>
+        <translation>Дневной перерыв</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Halfway through the day</source>
+        <translation>Экватор дня</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Keep the rhythm going</source>
+        <translation>Держим ритм</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Afternoon flow</source>
+        <translation>Дневной поток</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Enjoy your afternoon</source>
+        <translation>Приятного дня</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Coasting toward evening</source>
+        <translation>Курс на вечер</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Late afternoon vibes</source>
+        <translation>Настрой под вечер</translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Good evening</source>
         <translation>Добрый вечер</translation>
     </message>
     <message>
-        <location line="+100"/>
+        <location line="+0"/>
+        <source>Evening unwind</source>
+        <translation>Вечерний отдых</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Golden hour</source>
+        <translation>Золотой час</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Time to slow down</source>
+        <translation>Время выдохнуть</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Late evening</source>
+        <translation>Поздний вечер</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>After hours</source>
+        <translation>Вечерний чилл</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Unwind for the night</source>
+        <translation>Уютного вечера</translation>
+    </message>
+    <message>
+        <location line="+102"/>
         <source>%1 · from %2</source>
         <translation>%1 · из «%2»</translation>
     </message>
@@ -7635,7 +7795,7 @@
         <translation>Не удалось переместить yt-dlp в папку инструментов.</translation>
     </message>
     <message>
-        <location line="+315"/>
+        <location line="+316"/>
         <source>Cancelled.</source>
         <translation>Отменено.</translation>
     </message>

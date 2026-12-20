@@ -138,7 +138,10 @@ int main(int argc, char** argv)
 #endif
     // Mock servers write to sockets the client may already have closed.
 #ifdef SIGPIPE
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wold-style-cast"
     (void)std::signal(SIGPIPE, SIG_IGN);
+#pragma clang diagnostic pop
 #endif
     if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM")) {
         qputenv("QT_QPA_PLATFORM", "offscreen");
