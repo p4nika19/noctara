@@ -73,7 +73,11 @@ std::optional<ProxyServer> queryCfNetwork(const QByteArray& targetUrl)
             }
             ProxyServer server;
             server.type = mapped;
-            server.host = QString::fromNSString(hostNs);
+            QString host = QString::fromNSString(hostNs).trimmed();
+            if (host.size() >= 2 && host.front() == u'[' && host.back() == u']') {
+                host = host.sliced(1, host.size() - 2);
+            }
+            server.host = std::move(host);
             server.port = static_cast<std::uint16_t>(portVal);
             if (const auto* userRef = static_cast<CFStringRef>(CFDictionaryGetValue(entry, kCFProxyUsernameKey))) {
                 server.username = QString::fromNSString((__bridge NSString*)userRef);

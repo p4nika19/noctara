@@ -91,6 +91,14 @@ DrmService::DrmService(settings::SettingsStore& settings, net::NetworkService& n
     QTimer::singleShot(kInstallDelay, this, [this] { installIfMissing(true); });
 }
 
+DrmService::~DrmService()
+{
+    if (m_pendingProfileClear) {
+        m_host.stopNow();
+        removeProfile();
+    }
+}
+
 std::optional<HelperCommand> DrmService::command() const
 {
     if (auto found = findHelper(m_settings.stringValue(keys::ProtectedHelper), m_applicationDir)) {
@@ -166,16 +174,28 @@ void DrmService::clearProfile()
     if (m_host.processId() != 0) {
         // Running or already on its way out: Chromium writes parts of its profile as it exits, so the profile is
         // emptied once the helper is gone (a new start reaps the old process first, so this runs before it begins).
-        connect(&m_host, &DrmHost::stopped, this, &DrmService::removeProfile, Qt::SingleShotConnection);
+        m_pendingClearDir = m_profileDir;
+        if (!m_pendingProfileClear) {
+            m_pendingProfileClear = true;
+            connect(&m_host, &DrmHost::stopped, this, &DrmService::removeProfile, Qt::SingleShotConnection);
+        }
         m_host.shutdown();
         return;
     }
+    m_pendingClearDir = m_profileDir;
+    m_pendingProfileClear = true;
     removeProfile();
 }
 
 void DrmService::removeProfile()
 {
-    const QDir profile(m_profileDir);
+    const QString targetDir = m_pendingClearDir.isEmpty() ? m_profileDir : m_pendingClearDir;
+    m_pendingProfileClear = false;
+    m_pendingClearDir.clear();
+    if (targetDir.isEmpty()) {
+        return;
+    }
+    const QDir profile(targetDir);
     for (const QFileInfo& entry : profile.entryInfoList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot)) {
         if (entry.fileName() == u"WidevineCdm") {
             continue;  // the CDM component, not user data; it would only be downloaded again

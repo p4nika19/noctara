@@ -76,7 +76,11 @@ std::int64_t parseUpnpTime(const QString& text)
     const std::int64_t h = parts.at(0).toLongLong(&okH);
     const std::int64_t m = parts.at(1).toLongLong(&okM);
     const double s = parts.at(2).toDouble(&okS);
-    if (!okH || !okM || !okS || h < 0 || m < 0 || s < 0.0 || !std::isfinite(s)) {
+    constexpr std::int64_t kMaxHours = 1'000'000;
+    constexpr std::int64_t kMaxMinutes = 1'000'000;
+    constexpr double kMaxSeconds = 1'000'000.0;
+    if (!okH || !okM || !okS || h < 0 || h > kMaxHours || m < 0 || m > kMaxMinutes || !std::isfinite(s) || s < 0.0 ||
+        s > kMaxSeconds) {
         return 0;
     }
     return (h * 3600 + m * 60) * 1000 + static_cast<std::int64_t>(std::llround(s * 1000.0));

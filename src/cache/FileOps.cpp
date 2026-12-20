@@ -228,6 +228,10 @@ std::int64_t directorySize(const QString& path)
     QDirIterator it(path, QDir::Files | QDir::Hidden | QDir::NoSymLinks, QDirIterator::Subdirectories);
     while (it.hasNext()) {
         const QString file = it.next();
+        const QString name = it.fileName();
+        if (name.endsWith(u".replaced") || name.endsWith(u".tmp")) {
+            continue;  // transient atomic-write or Windows delete-pending replaced file
+        }
 #ifdef _WIN32
         DWORD high = 0;
         const std::wstring wide = QDir::toNativeSeparators(file).toStdWString();

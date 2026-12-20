@@ -232,7 +232,7 @@
     <name>AppearanceDrawer</name>
     <message>
         <location filename="../src/qml/settings/AppearanceDrawer.qml" line="+45"/>
-        <location line="+17"/>
+        <location line="+24"/>
         <source>Appearance</source>
         <translation>Оформление</translation>
     </message>
@@ -582,7 +582,7 @@
 <context>
     <name>CollectionView</name>
     <message>
-        <location filename="../src/qml/components/CollectionView.qml" line="+276"/>
+        <location filename="../src/qml/components/CollectionView.qml" line="+302"/>
         <source>Try again</source>
         <translation>Повторить</translation>
     </message>
@@ -1129,13 +1129,13 @@
         <translation>Защищённый плеер установлен: защищённые треки теперь воспроизводятся.</translation>
     </message>
     <message>
-        <location line="+76"/>
+        <location line="+84"/>
         <source>Protected tracks do not follow: %1.</source>
         <extracomment>%1 = list of network settings, e.g. &quot;custom DNS servers (…); the bandwidth limit&quot;</extracomment>
         <translation>Защищённые треки не учитывают: %1.</translation>
     </message>
     <message>
-        <location line="+106"/>
+        <location line="+118"/>
         <source>Setting up the protected player: downloading, %1 % of %2 MB…</source>
         <extracomment>%1 = percent done, %2 = total size in MB</extracomment>
         <translation>Установка защищённого плеера: загрузка, %1 % из %2 МБ…</translation>
@@ -2934,7 +2934,7 @@
         <translation>Сейчас играет</translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="+63"/>
         <source>Preview · %1</source>
         <translation>Фрагмент · %1</translation>
     </message>
@@ -3353,7 +3353,7 @@
     <name>QueueDrawer</name>
     <message>
         <location filename="../src/qml/components/QueueDrawer.qml" line="+30"/>
-        <location line="+24"/>
+        <location line="+25"/>
         <source>Queue</source>
         <translation>Очередь</translation>
     </message>
@@ -3469,7 +3469,7 @@
 <context>
     <name>Settings</name>
     <message>
-        <location filename="../src/app/main.cpp" line="+218"/>
+        <location filename="../src/app/main.cpp" line="+266"/>
         <source>The installed libcurl was built without HTTP/3.</source>
         <translation>Установленная libcurl собрана без поддержки HTTP/3.</translation>
     </message>
@@ -5835,7 +5835,7 @@
         <translation>Пусто — определяется автоматически по веб-плееру SoundCloud. Указывайте вручную, только если это перестало работать; он не секретный и не связан с вашей учётной записью.</translation>
     </message>
     <message>
-        <location filename="../src/settings/Schema.cpp" line="+160"/>
+        <location filename="../src/settings/Schema.cpp" line="+161"/>
         <source>General</source>
         <translation>Общие</translation>
     </message>
@@ -5935,7 +5935,7 @@
         <translation>Сбросить по умолчанию</translation>
     </message>
     <message>
-        <location line="+191"/>
+        <location line="+197"/>
         <source>Default</source>
         <translation>По умолчанию</translation>
     </message>
@@ -6277,7 +6277,7 @@
 <context>
     <name>TrackPage</name>
     <message>
-        <location filename="../src/qml/pages/TrackPage.qml" line="+83"/>
+        <location filename="../src/qml/pages/TrackPage.qml" line="+84"/>
         <source>Track</source>
         <translation>Трек</translation>
     </message>
@@ -7009,7 +7009,7 @@
 <context>
     <name>noctara::ui::LocalTracksController</name>
     <message>
-        <location filename="../src/ui/LocalTracksController.cpp" line="+67"/>
+        <location filename="../src/ui/LocalTracksController.cpp" line="+73"/>
         <source>yt-dlp installed.</source>
         <translation>yt-dlp установлен.</translation>
     </message>
@@ -7030,29 +7030,29 @@
     </message>
     <message>
         <location line="+18"/>
-        <location line="+204"/>
+        <location line="+206"/>
         <source>YouTube requires sign-in on this connection (common with VPN/proxy). Pick your browser&apos;s cookies or a cookies.txt file below and try again.</source>
         <translation>YouTube потребовал подтверждение входа на этом подключении (часто бывает с VPN/прокси). Выберите ниже cookies вашего браузера или файл cookies.txt и нажмите «Проверить» снова.</translation>
     </message>
     <message>
-        <location line="-198"/>
-        <location line="+205"/>
+        <location line="-200"/>
+        <location line="+207"/>
         <source>YouTube requires Node.js or Deno on this system so yt-dlp can load audio formats. Install Node.js or Deno and try again.</source>
         <translation>Для загрузки форматов с YouTube через yt-dlp в системе нужен Node.js или Deno. Установите Node.js или Deno и попробуйте снова.</translation>
     </message>
     <message>
-        <location line="-200"/>
+        <location line="-202"/>
         <source>Could not inspect the YouTube link.</source>
         <translation>Не удалось проверить ссылку YouTube.</translation>
     </message>
     <message>
         <location line="+61"/>
-        <location line="+194"/>
+        <location line="+196"/>
         <source>The chosen audio file could not be opened.</source>
         <translation>Не удалось открыть выбранный аудиофайл.</translation>
     </message>
     <message>
-        <location line="-189"/>
+        <location line="-191"/>
         <source>Reading audio file…</source>
         <translation>Чтение аудиофайла…</translation>
     </message>
@@ -7062,7 +7062,7 @@
         <translation>В этом файле нет поддерживаемого аудиопотока.</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+50"/>
         <source>Could not read the chosen cover image.</source>
         <translation>Не удалось прочитать выбранное изображение обложки.</translation>
     </message>
@@ -7107,7 +7107,7 @@
         <translation>Анализ аудио и расчёт волноформы…</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+43"/>
         <source>Could not create the local tracks folder.</source>
         <translation>Не удалось создать папку для своих треков.</translation>
     </message>
@@ -7117,7 +7117,7 @@
         <translation>Не удалось сохранить аудиофайл.</translation>
     </message>
     <message>
-        <location line="+63"/>
+        <location line="+65"/>
         <source>Could not save the local tracks index.</source>
         <translation>Не удалось сохранить индекс своих треков.</translation>
     </message>
@@ -7132,7 +7132,12 @@
         <translation>Трек добавлен в «Свои».</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+14"/>
+        <source>Could not save the chosen cover image.</source>
+        <translation>Не удалось сохранить выбранное изображение обложки.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>Could not update track metadata.</source>
         <translation>Не удалось обновить метаданные трека.</translation>
     </message>
@@ -7542,7 +7547,7 @@
 <context>
     <name>noctara::ui::TrayIcon</name>
     <message>
-        <location filename="../src/ui/TrayIcon.cpp" line="+134"/>
+        <location filename="../src/ui/TrayIcon.cpp" line="+151"/>
         <source>Previous</source>
         <translation>Предыдущий</translation>
     </message>
@@ -7625,12 +7630,12 @@
         <translation>Контрольная сумма загруженного yt-dlp не совпала.</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+8"/>
         <source>Could not move yt-dlp into place.</source>
         <translation>Не удалось переместить yt-dlp в папку инструментов.</translation>
     </message>
     <message>
-        <location line="+300"/>
+        <location line="+315"/>
         <source>Cancelled.</source>
         <translation>Отменено.</translation>
     </message>

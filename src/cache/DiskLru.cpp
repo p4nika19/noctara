@@ -101,8 +101,8 @@ void DiskLru::rebuild()
             m_ledger.upsert(name, info.size(),
                             entry != known.items().cend() ? entry->lastAccess
                                                           : info.lastModified().toMSecsSinceEpoch());
-        } else if (info.fileName().endsWith(u".tmp")) {
-            QFile::remove(info.filePath());  // left over from an interrupted write
+        } else if (info.fileName().endsWith(u".tmp") || info.fileName().endsWith(u".replaced")) {
+            QFile::remove(info.filePath());  // left over from an interrupted write or Windows replace
         }
     }
     m_dirty = true;

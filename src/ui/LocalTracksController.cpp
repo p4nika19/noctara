@@ -5,6 +5,7 @@
 #include "media/AudioProbe.hpp"
 
 #include <QBuffer>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
@@ -51,6 +52,11 @@ LocalTracksController::LocalTracksController(api::LocalSourceStore& store, net::
     , m_ytDlp(transport, std::move(dataDir), std::move(proxyProvider), this)
 {
     m_pool.setMaxThreadCount(2);
+    if (const QString tmp = m_store.tmpDir(); !tmp.isEmpty() && QFileInfo(tmp).isDir()) {
+        for (const QFileInfo& entry : QDir(tmp).entryInfoList(QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot)) {
+            QFile::remove(entry.filePath());
+        }
+    }
     m_ytDlp.setCookies(m_store.ytDlpCookiesBrowser(), m_store.ytDlpCookiesFile());
     connect(&m_ytDlp, &YtDlpTool::availabilityChanged, this, &LocalTracksController::toolChanged);
     connect(&m_ytDlp, &YtDlpTool::installProgress, this, [this](qint64 received, qint64 total) {
@@ -363,6 +369,8 @@ void LocalTracksController::probeLocalFile(const QString& fileUrlOrPath)
                                        QUuid::createUuid().toString(QUuid::Id128).first(8) + QStringLiteral(".jpg");
                 if (writeFileAtomic(m_stagedPreviewCover, m_probedEmbeddedCover, 0600, Durability::Atomic)) {
                     previewCoverUrl = QUrl::fromLocalFile(m_stagedPreviewCover).toString();
+                } else {
+                    m_stagedPreviewCover.clear();
                 }
             }
             QString title = probed->title;
@@ -554,9 +562,16 @@ void LocalTracksController::finalizeImport(qint64 targetTrackId, const QString& 
         existingCover = existing->coverFile;
     }
     const QString coverLocalPath = stagedCoverPath.isEmpty() ? QString() : toLocalPath(stagedCoverPath);
+    QByteArray preloadedCoverBytes;
+    if (!coverLocalPath.isEmpty() && coverLocalPath == m_stagedPreviewCover) {
+        if (const Result<QByteArray> raw = readWholeFile(coverLocalPath); raw) {
+            preloadedCoverBytes = *raw;
+        }
+    }
 
     m_pool.start([this, serial, id, targetTrackId, stagedAudioPath, moveAudio, origin, sourceUrl, sourceTitle, title,
-                  artist, album, coverBytes, coverLocalPath, existingCover, filesDir, coversDir, stop] {
+                  artist, album, coverBytes, preloadedCoverBytes, coverLocalPath, existingCover, filesDir, coversDir,
+                  stop] {
         Result<media::ProbedAudio> probed = media::probeAudioFile(stagedAudioPath, true, stop);
         if (!probed) {
             if (moveAudio) {
@@ -608,7 +623,9 @@ void LocalTracksController::finalizeImport(qint64 targetTrackId, const QString& 
         }
 
         QByteArray finalCover;
-        if (!coverLocalPath.isEmpty()) {
+        if (!preloadedCoverBytes.isEmpty()) {
+            finalCover = normalizeCoverImage(preloadedCoverBytes);
+        } else if (!coverLocalPath.isEmpty()) {
             if (const Result<QByteArray> raw = readWholeFile(coverLocalPath); raw) {
                 finalCover = normalizeCoverImage(*raw);
             }
@@ -685,11 +702,14 @@ void LocalTracksController::updateMetadata(qint64 trackId, const QString& title,
 {
     std::optional<QString> newCover;
     if (!stagedCoverPath.isEmpty()) {
-        if (const Result<QByteArray> raw = readWholeFile(toLocalPath(stagedCoverPath)); raw) {
-            if (const QByteArray jpeg = normalizeCoverImage(*raw); !jpeg.isEmpty()) {
-                newCover = saveCoverBytes(jpeg, trackId);
-            }
+        const Result<QByteArray> raw = readWholeFile(toLocalPath(stagedCoverPath));
+        const QByteArray jpeg = raw ? normalizeCoverImage(*raw) : QByteArray{};
+        const QString saved = !jpeg.isEmpty() ? saveCoverBytes(jpeg, trackId) : QString{};
+        if (saved.isEmpty()) {
+            failOperation(tr("Could not save the chosen cover image."));
+            return;
         }
+        newCover = saved;
     }
     if (const auto ok = m_store.updateMetadata(trackId, title, artist, album, newCover); !ok) {
         failOperation(tr("Could not update track metadata."));

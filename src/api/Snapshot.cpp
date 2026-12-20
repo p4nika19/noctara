@@ -3,6 +3,7 @@
 #include "api/Parse.hpp"
 
 #include "core/FileIo.hpp"
+#include "core/Handoff.hpp"
 #include "core/Log.hpp"
 
 #include <QDir>
@@ -326,7 +327,7 @@ void SnapshotStore::load(const QString& key, QObject* context, std::function<voi
     const Id account = m_shared->account.load();
     const QString path = account > 0 ? pathFor(account, key) : QString();
     if (account <= 0 || path.isEmpty()) {
-        QMetaObject::invokeMethod(context, [done = std::move(done)] { done(std::nullopt); }, Qt::QueuedConnection);
+        handoff::post(context, [done = std::move(done)] { done(std::nullopt); });
         return;
     }
     (void)QtConcurrent::run([path, shared = m_shared] -> std::optional<Snapshot> {

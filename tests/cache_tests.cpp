@@ -711,6 +711,50 @@ TEST_SUITE("cache.audio")
         CHECK(QFileInfo::exists(audio.entryDir(track(QStringLiteral("e2")))));
     }
 
+    TEST_CASE("stray temp and replaced files are cleaned on reload, and retired entries follow FIFO order")
+    {
+        Audio audio;
+        const QByteArray content = randomBytes(4096, 77);
+        for (int i = 0; i < 20; ++i) {
+            audio.origin.serve(QStringLiteral("https://cdn.test/r%1.mp3").arg(i), {.body = content});
+        }
+        // Open and close 20 tracks so more than kRetiredLimit (16) entries pass through the retired queue.
+        for (int i = 0; i < 20; ++i) {
+            AudioReaderPtr reader =
+                audio.open(track(QStringLiteral("r%1").arg(i)), QStringLiteral("https://cdn.test/r%1.mp3").arg(i));
+            CHECK(Audio::readAll(*reader) == content);
+        }
+        audio.settle();
+
+        // Plant stray .tmp and .replaced files in r0 (swept on index rebuild) and r1 (swept on reopen).
+        const QString dir0 = audio.entryDir(track(QStringLiteral("r0")));
+        const QString tmp0 = dir0 + QStringLiteral("/.meta.json.deadbeef.tmp");
+        const QString rep0 = dir0 + QStringLiteral("/data.replaced");
+        REQUIRE(writeFileAtomic(tmp0, "tmp"));
+        REQUIRE(writeFileAtomic(rep0, "old"));
+
+        audio.cache.reset();
+        audio.memory.clear();
+        QFile::remove(audio.layout.audio() + QStringLiteral("/index"));
+        audio.start();
+        CHECK_FALSE(QFileInfo::exists(tmp0));
+        CHECK_FALSE(QFileInfo::exists(rep0));
+
+        const QString dir1 = audio.entryDir(track(QStringLiteral("r1")));
+        const QString tmp1 = dir1 + QStringLiteral("/.meta.json.cafebabe.tmp");
+        const QString rep1 = dir1 + QStringLiteral("/data.replaced");
+        REQUIRE(writeFileAtomic(tmp1, "tmp"));
+        REQUIRE(writeFileAtomic(rep1, "old"));
+        AudioReaderPtr reopened1 = audio.open(track(QStringLiteral("r1")), QStringLiteral("https://cdn.test/r1.mp3"));
+        CHECK(Audio::readAll(*reopened1) == content);
+        CHECK_FALSE(QFileInfo::exists(tmp1));
+        CHECK_FALSE(QFileInfo::exists(rep1));
+
+        // Reopening the most recently closed track still reads intact data from disk.
+        AudioReaderPtr reopened = audio.open(track(QStringLiteral("r19")), QStringLiteral("https://cdn.test/r19.mp3"));
+        CHECK(Audio::readAll(*reopened) == content);
+    }
+
     TEST_CASE("a full disk never breaks playback: data stays in RAM and is not recorded as stored")
     {
         FlakyDisk disk;

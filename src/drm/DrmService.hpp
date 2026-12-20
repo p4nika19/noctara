@@ -32,6 +32,11 @@ public:
     // Noctara is looked for; `dataDir`: where Noctara installs one itself.
     DrmService(settings::SettingsStore& settings, net::NetworkService& network, QString profileDir,
                QString applicationDir, QString dataDir, QObject* parent = nullptr);
+    ~DrmService() override;
+    DrmService(const DrmService&) = delete;
+    DrmService& operator=(const DrmService&) = delete;
+    DrmService(DrmService&&) = delete;
+    DrmService& operator=(DrmService&&) = delete;
 
     [[nodiscard]] DrmHost& host() noexcept { return m_host; }
     [[nodiscard]] DrmBackend& backend() noexcept { return m_backend; }
@@ -75,6 +80,8 @@ private:
     settings::SettingsStore& m_settings;
     net::NetworkService& m_network;
     QString m_profileDir;
+    QString m_pendingClearDir;
+    bool m_pendingProfileClear = false;
     QString m_applicationDir;
     HelperInstaller m_installer;
     SocksRelay m_relay;  // outlives the host: the helper's connections go through it

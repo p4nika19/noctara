@@ -86,6 +86,7 @@ public:
     [[nodiscard]] QString addManualDevice(const QHostAddress& address, std::uint16_t port = 8009,
                                           const QString& label = {});
 
+    [[nodiscard]] int deviceCount() const noexcept { return static_cast<int>(m_devices.size()); }
     [[nodiscard]] std::vector<CastDevice> devices() const;
     [[nodiscard]] std::optional<CastDevice> findDevice(const QString& id) const;
 

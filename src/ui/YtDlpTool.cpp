@@ -568,8 +568,7 @@ void YtDlpTool::downloadBinaryWithHash(const QString& expectedSha256, bool direc
                                                      QFileDevice::ExeOwner | QFileDevice::ReadGroup |
                                                      QFileDevice::ExeGroup);
         const QString target = managedPath();
-        QFile::remove(target);
-        if (!QFile::rename(m_installPartPath, target)) {
+        if (!replaceFileAtomic(m_installPartPath, target)) {
             finishInstall(false, tr("Could not move yt-dlp into place."), false);
             return;
         }
@@ -780,7 +779,18 @@ void YtDlpTool::downloadAudio(const QUrl& url, const QString& tempDir, const QSt
     m_stdoutProgressBuf.clear();
     m_stderrProgressBuf.clear();
 
-    const auto parseProgress = [this](QByteArray& buffer, const QByteArray& chunk) {
+    constexpr qsizetype kMaxStderrBytes = 64LL * 1024LL;
+    const auto appendStderrLine = [this](const QByteArray& line) {
+        if (line.isEmpty() || line.startsWith("NOCTARA_PROG|")) {
+            return;
+        }
+        m_stderrBuf.append(line);
+        m_stderrBuf.append('\n');
+        if (m_stderrBuf.size() > kMaxStderrBytes) {
+            m_stderrBuf.remove(0, m_stderrBuf.size() - kMaxStderrBytes);
+        }
+    };
+    const auto parseProgress = [this, appendStderrLine](QByteArray& buffer, const QByteArray& chunk, bool captureErr) {
         buffer += chunk;
         while (true) {
             const qsizetype nl = buffer.indexOf('\n');
@@ -790,6 +800,9 @@ void YtDlpTool::downloadAudio(const QUrl& url, const QString& tempDir, const QSt
             const QByteArray line = buffer.first(nl).trimmed();
             buffer.remove(0, nl + 1);
             if (!line.startsWith("NOCTARA_PROG|")) {
+                if (captureErr) {
+                    appendStderrLine(line);
+                }
                 continue;
             }
             const QList<QByteArray> parts = line.split('|');
@@ -813,12 +826,9 @@ void YtDlpTool::downloadAudio(const QUrl& url, const QString& tempDir, const QSt
     };
 
     connect(proc, &QProcess::readyReadStandardOutput, this,
-            [this, proc, parseProgress] { parseProgress(m_stdoutProgressBuf, proc->readAllStandardOutput()); });
-    connect(proc, &QProcess::readyReadStandardError, this, [this, proc, parseProgress] {
-        const QByteArray chunk = proc->readAllStandardError();
-        m_stderrBuf += chunk;
-        parseProgress(m_stderrProgressBuf, chunk);
-    });
+            [this, proc, parseProgress] { parseProgress(m_stdoutProgressBuf, proc->readAllStandardOutput(), false); });
+    connect(proc, &QProcess::readyReadStandardError, this,
+            [this, proc, parseProgress] { parseProgress(m_stderrProgressBuf, proc->readAllStandardError(), true); });
     connect(proc, &QProcess::errorOccurred, this, [this, proc, done](QProcess::ProcessError) {
         if (m_process != proc) {
             return;
@@ -826,44 +836,49 @@ void YtDlpTool::downloadAudio(const QUrl& url, const QString& tempDir, const QSt
         cleanupProcess();
         done(fail(ErrorCode::IoError, "could not start yt-dlp"));
     });
-    connect(proc, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
-            [this, proc, tempDir, stem, hasJsRuntime, done](int exitCode, QProcess::ExitStatus status) {
-                if (m_process != proc) {
+    connect(
+        proc, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
+        [this, proc, tempDir, stem, hasJsRuntime, done, appendStderrLine](int exitCode, QProcess::ExitStatus status) {
+            if (m_process != proc) {
+                return;
+            }
+            const QByteArray trailing = m_stderrProgressBuf + proc->readAllStandardError();
+            for (const QByteArray& line : trailing.split('\n')) {
+                appendStderrLine(line.trimmed());
+            }
+            const QByteArray err = m_stderrBuf;
+            cleanupProcess();
+            if (status != QProcess::NormalExit || exitCode != 0) {
+                const QString fullErr = QString::fromUtf8(err);
+                const QString detail = extractYtDlpError(err);
+                if (isYouTubeSignInError(fullErr)) {
+                    done(fail(ErrorCode::SignInRequired,
+                              detail.isEmpty() ? std::string("YouTube requires sign-in") : detail.toStdString()));
                     return;
                 }
-                const QByteArray err = m_stderrBuf + proc->readAllStandardError();
-                cleanupProcess();
-                if (status != QProcess::NormalExit || exitCode != 0) {
-                    const QString fullErr = QString::fromUtf8(err);
-                    const QString detail = extractYtDlpError(err);
-                    if (isYouTubeSignInError(fullErr)) {
-                        done(fail(ErrorCode::SignInRequired,
-                                  detail.isEmpty() ? std::string("YouTube requires sign-in") : detail.toStdString()));
-                        return;
-                    }
-                    if (isJsRuntimeMissingError(fullErr, hasJsRuntime)) {
-                        done(fail(ErrorCode::Unsupported, "js-runtime-missing"));
-                        return;
-                    }
-                    done(fail(ErrorCode::ConnectionFailed,
-                              detail.isEmpty() ? std::string("yt-dlp download failed") : detail.toStdString()));
+                if (isJsRuntimeMissingError(fullErr, hasJsRuntime)) {
+                    done(fail(ErrorCode::Unsupported, "js-runtime-missing"));
                     return;
                 }
-                const QDir dir(tempDir);
-                const QStringList matches = dir.entryList({stem + QStringLiteral(".*")}, QDir::Files);
-                QString picked;
-                for (const QString& file : matches) {
-                    if (!file.endsWith(u".part") && !file.endsWith(u".ytdl")) {
-                        picked = dir.filePath(file);
-                        break;
-                    }
+                done(fail(ErrorCode::ConnectionFailed,
+                          detail.isEmpty() ? std::string("yt-dlp download failed") : detail.toStdString()));
+                return;
+            }
+            const QDir dir(tempDir);
+            const QStringList matches = dir.entryList({stem + QStringLiteral(".*")}, QDir::Files);
+            QString picked;
+            for (const QString& file : matches) {
+                if (!file.endsWith(u".part") && !file.endsWith(u".ytdl")) {
+                    picked = dir.filePath(file);
+                    break;
                 }
-                if (picked.isEmpty()) {
-                    done(fail(ErrorCode::NotFound, "downloaded audio file not found"));
-                    return;
-                }
-                done(picked);
-            });
+            }
+            if (picked.isEmpty()) {
+                done(fail(ErrorCode::NotFound, "downloaded audio file not found"));
+                return;
+            }
+            done(picked);
+        });
     proc->start(exe, args);
 }
 

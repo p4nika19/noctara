@@ -1039,6 +1039,40 @@ TEST_SUITE("drm.service")
               QStringList{QStringLiteral("WidevineCdm")});
     }
 
+    TEST_CASE("destroying DrmService while clearProfile is pending still wipes the profile")
+    {
+        QTemporaryDir dir;
+        const QString helper = dir.path() + QStringLiteral("/helper");
+        REQUIRE(QDir().mkpath(helper + QStringLiteral("/electron")));
+        REQUIRE(QDir().mkpath(helper + QStringLiteral("/app")));
+        REQUIRE(installMockElectron(helper));
+        QFile main(helper + QStringLiteral("/app/main.js"));
+        REQUIRE(main.open(QIODevice::WriteOnly));
+        main.close();
+        const QString profile = dir.path() + QStringLiteral("/electron");
+        REQUIRE(QDir().mkpath(profile + QStringLiteral("/WidevineCdm")));
+        QFile preferences(profile + QStringLiteral("/Preferences"));
+        REQUIRE(preferences.open(QIODevice::WriteOnly));
+        preferences.close();
+
+        ScopedEnv env{{"NOCTARA_MOCK_DRM_EXIT_FILE", "Local State"}};
+        settings::SettingsStore store(settings::Schema::builtin());
+        REQUIRE(store.setUserValue(settings::keys::ProxyMode, QStringLiteral("none")));
+        REQUIRE(store.setUserValue(settings::keys::ProtectedHelper, helper));
+        net::NetworkService network(store, net::processEnvironment(), false);
+        {
+            DrmService service(store, network, profile, QCoreApplication::applicationDirPath(), dir.path());
+            QSignalSpy ready(&service.host(), &DrmHost::ready);
+            service.host().warm();
+            REQUIRE(test::waitUntil([&] { return ready.size() == 1; }, 10000));
+            // Request profile clear while the helper is still running, then destroy DrmService immediately without
+            // returning to the event loop.
+            service.clearProfile();
+        }
+        CHECK(QDir(profile).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot) ==
+              QStringList{QStringLiteral("WidevineCdm")});
+    }
+
     TEST_CASE("a profile change stops an idle helper and applies on its next start")
     {
         QTemporaryDir dir;

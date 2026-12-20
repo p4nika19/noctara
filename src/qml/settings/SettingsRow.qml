@@ -289,7 +289,10 @@ Item {
         Switch {
             checked: row.value === true
             Accessible.name: row.label
-            onToggled: row.commit(checked)
+            onToggled: {
+                if (!row.commit(checked))
+                    checked = Qt.binding(() => row.value === true)
+            }
         }
     }
     Component {
@@ -319,7 +322,10 @@ Item {
             snapMode: Slider.SnapAlways
             value: row.value
             Accessible.name: row.label
-            onMoved: row.commit(value)
+            onMoved: {
+                if (!row.commit(value))
+                    value = Qt.binding(() => row.value)
+            }
         }
     }
     Component {

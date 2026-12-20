@@ -1,10 +1,12 @@
 #include "cache/MemoryPressure.hpp"
+#include "core/Handoff.hpp"
 #include "core/Log.hpp"
 
-#include <QMetaObject>
 #include <QPointer>
 
 #include <dispatch/dispatch.h>
+#include <memory>
+#include <mutex>
 
 namespace noctara::cache {
 
@@ -15,9 +17,16 @@ constexpr qint64 kMinIntervalMs = 5000;
 }  // namespace
 
 struct MemoryPressureMonitor::Impl {
+    struct Target {
+        std::mutex mutex;
+        MemoryPressureMonitor* owner = nullptr;
+        QPointer<MemoryPressureMonitor> guard;
+    };
+
     dispatch_queue_t queue = nullptr;
     dispatch_source_t source = nullptr;
     dispatch_semaphore_t cancelled = nullptr;
+    std::shared_ptr<Target> target = std::make_shared<Target>();
 };
 
 MemoryPressureMonitor::MemoryPressureMonitor(QObject* parent)
@@ -33,19 +42,20 @@ MemoryPressureMonitor::MemoryPressureMonitor(QObject* parent)
     }
     dispatch_semaphore_t cancelled = dispatch_semaphore_create(0);
     m_impl->cancelled = cancelled;
-    QPointer<MemoryPressureMonitor> self(this);
+    m_impl->target->owner = this;
+    m_impl->target->guard = this;
+    std::shared_ptr<Impl::Target> target = m_impl->target;
     dispatch_source_set_event_handler(m_impl->source, ^{
-      if (self.isNull()) {
+      const std::scoped_lock lock(target->mutex);
+      if (target->owner == nullptr) {
           return;
       }
-      QMetaObject::invokeMethod(
-          self,
-          [self] {
-              if (!self.isNull()) {
-                  self->notifyPressure();
-              }
-          },
-          Qt::QueuedConnection);
+      const QPointer<MemoryPressureMonitor> guard = target->guard;
+      handoff::post(target->owner, [guard] {
+          if (!guard.isNull()) {
+              guard->notifyPressure();
+          }
+      });
     });
     dispatch_source_set_cancel_handler(m_impl->source, ^{
       dispatch_semaphore_signal(cancelled);
@@ -55,13 +65,19 @@ MemoryPressureMonitor::MemoryPressureMonitor(QObject* parent)
 
 MemoryPressureMonitor::~MemoryPressureMonitor()
 {
-    if (m_impl && m_impl->source != nullptr) {
-        dispatch_source_cancel(m_impl->source);
-        if (m_impl->cancelled != nullptr) {
-            (void)dispatch_semaphore_wait(m_impl->cancelled,
-                                          dispatch_time(DISPATCH_TIME_NOW, static_cast<int64_t>(NSEC_PER_SEC) * 2));
+    if (m_impl) {
+        if (m_impl->target) {
+            const std::scoped_lock lock(m_impl->target->mutex);
+            m_impl->target->owner = nullptr;
         }
-        m_impl->source = nullptr;
+        if (m_impl->source != nullptr) {
+            dispatch_source_cancel(m_impl->source);
+            if (m_impl->cancelled != nullptr) {
+                (void)dispatch_semaphore_wait(m_impl->cancelled,
+                                              dispatch_time(DISPATCH_TIME_NOW, static_cast<int64_t>(NSEC_PER_SEC) * 2));
+            }
+            m_impl->source = nullptr;
+        }
     }
 }
 

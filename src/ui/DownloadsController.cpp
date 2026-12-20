@@ -100,7 +100,7 @@ void DownloadsController::rebuildAll()
     int customCount = 0;
     QSet<api::Id> customIds;
 
-    if (m_localSources != nullptr) {
+    if (m_localSources != nullptr && m_localSources->count() > 0) {
         // SoundCloud tracks with an attached alternative source keep their official SoundCloud artwork when known
         // from the audio cache or the account's Likes/History, falling back to any locally stored cover otherwise.
         QHash<api::Id, QString> knownArtwork;

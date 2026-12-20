@@ -19,7 +19,9 @@ extern "C" {
 #include <cerrno>
 #include <cstdarg>
 #include <cstdio>
+#include <limits>
 #include <mutex>
+#include <optional>
 
 namespace noctara::media {
 
@@ -122,16 +124,35 @@ struct Decoder::Impl {
         if ((flags & static_cast<unsigned>(AVSEEK_SIZE)) != 0U) {
             return size >= 0 ? size : AVERROR(ENOSYS);
         }
+        const auto checkedAdd = [](std::int64_t a, std::int64_t b) -> std::optional<std::int64_t> {
+            if ((b > 0 && a > std::numeric_limits<std::int64_t>::max() - b) ||
+                (b < 0 && a < std::numeric_limits<std::int64_t>::min() - b)) {
+                return std::nullopt;
+            }
+            return a + b;
+        };
         std::int64_t target = offset;
         switch (static_cast<int>(flags & ~static_cast<unsigned>(AVSEEK_FORCE))) {
         case SEEK_SET: break;
-        case SEEK_CUR: target += self->source.position(); break;
-        case SEEK_END:
+        case SEEK_CUR: {
+            const std::optional<std::int64_t> sum = checkedAdd(offset, self->source.position());
+            if (!sum) {
+                return AVERROR(EINVAL);
+            }
+            target = *sum;
+            break;
+        }
+        case SEEK_END: {
             if (size < 0) {
                 return AVERROR(ENOSYS);
             }
-            target += size;
+            const std::optional<std::int64_t> sum = checkedAdd(offset, size);
+            if (!sum) {
+                return AVERROR(EINVAL);
+            }
+            target = *sum;
             break;
+        }
         default: return AVERROR(EINVAL);
         }
         if (!self->source.seek(target)) {

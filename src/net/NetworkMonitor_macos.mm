@@ -1,17 +1,26 @@
+#include "core/Handoff.hpp"
 #include "net/NetworkMonitor.hpp"
 
-#include <QMetaObject>
 #include <QPointer>
 
 #include <Network/Network.h>
 #include <dispatch/dispatch.h>
+#include <memory>
+#include <mutex>
 
 namespace noctara::net {
 
 struct NetworkMonitor::Impl {
+    struct Target {
+        std::mutex mutex;
+        NetworkMonitor* owner = nullptr;
+        QPointer<NetworkMonitor> guard;
+    };
+
     nw_path_monitor_t monitor = nullptr;
     dispatch_queue_t queue = nullptr;
     dispatch_semaphore_t cancelled = nullptr;
+    std::shared_ptr<Target> target = std::make_shared<Target>();
 };
 
 NetworkMonitor::NetworkMonitor(QObject* parent)
@@ -25,7 +34,9 @@ NetworkMonitor::NetworkMonitor(QObject* parent)
     m_impl->queue = dispatch_queue_create("app.noctara.network-monitor", DISPATCH_QUEUE_SERIAL);
     dispatch_semaphore_t cancelled = dispatch_semaphore_create(0);
     m_impl->cancelled = cancelled;
-    QPointer<NetworkMonitor> self(this);
+    m_impl->target->owner = this;
+    m_impl->target->guard = this;
+    std::shared_ptr<Impl::Target> target = m_impl->target;
     nw_path_monitor_set_update_handler(m_impl->monitor, ^(nw_path_t path) {
       const nw_path_status_t status = nw_path_get_status(path);
       Connectivity connectivity = Connectivity::Unknown;
@@ -36,14 +47,16 @@ NetworkMonitor::NetworkMonitor(QObject* parent)
       case nw_path_status_invalid: connectivity = Connectivity::Unknown; break;
       }
       const bool metered = nw_path_is_expensive(path) || nw_path_is_constrained(path);
-      QMetaObject::invokeMethod(
-          self,
-          [self, connectivity, metered] {
-              if (!self.isNull()) {
-                  self->updateState(connectivity, metered);
-              }
-          },
-          Qt::QueuedConnection);
+      const std::scoped_lock lock(target->mutex);
+      if (target->owner == nullptr) {
+          return;
+      }
+      const QPointer<NetworkMonitor> guard = target->guard;
+      handoff::post(target->owner, [guard, connectivity, metered] {
+          if (!guard.isNull()) {
+              guard->updateState(connectivity, metered);
+          }
+      });
     });
     nw_path_monitor_set_cancel_handler(m_impl->monitor, ^{
       dispatch_semaphore_signal(cancelled);
@@ -54,13 +67,19 @@ NetworkMonitor::NetworkMonitor(QObject* parent)
 
 NetworkMonitor::~NetworkMonitor()
 {
-    if (m_impl && m_impl->monitor != nullptr) {
-        nw_path_monitor_cancel(m_impl->monitor);
-        if (m_impl->cancelled != nullptr) {
-            (void)dispatch_semaphore_wait(m_impl->cancelled,
-                                          dispatch_time(DISPATCH_TIME_NOW, static_cast<int64_t>(NSEC_PER_SEC) * 2));
+    if (m_impl) {
+        if (m_impl->target) {
+            const std::scoped_lock lock(m_impl->target->mutex);
+            m_impl->target->owner = nullptr;
         }
-        m_impl->monitor = nullptr;
+        if (m_impl->monitor != nullptr) {
+            nw_path_monitor_cancel(m_impl->monitor);
+            if (m_impl->cancelled != nullptr) {
+                (void)dispatch_semaphore_wait(m_impl->cancelled,
+                                              dispatch_time(DISPATCH_TIME_NOW, static_cast<int64_t>(NSEC_PER_SEC) * 2));
+            }
+            m_impl->monitor = nullptr;
+        }
     }
 }
 

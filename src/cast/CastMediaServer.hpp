@@ -91,7 +91,9 @@ private:
         std::stop_source stop;
         std::atomic<bool> alive{true};
         std::atomic<bool> finished{false};
-        std::atomic<qint64> pendingBytes{0};
+        std::atomic<qint64> queuedBytes{0};
+        std::atomic<qint64> socketBytes{0};
+        CastMediaServer* server = nullptr;
         QPointer<QTcpSocket> socket;
     };
 

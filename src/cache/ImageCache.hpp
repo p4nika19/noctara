@@ -6,8 +6,10 @@
 #include "net/CallbackChannel.hpp"
 #include "net/Transport.hpp"
 
+#include <QFuture>
 #include <QHash>
 #include <QImage>
+#include <QList>
 #include <QObject>
 #include <QSize>
 #include <QUrl>
@@ -84,6 +86,7 @@ private:
     void requestOnThread(const QUrl& url, Waiter waiter, bool useDisk = true);
     void onDownloaded(const QByteArray& key, const QUrl& url, Result<net::Response> result);
     void decode(const QUrl& url, const QByteArray& data, std::vector<Waiter> waiters, Source source);
+    void waitDecodeJobs();
     static void deliver(const Waiter& waiter, Result<QImage> result);
 
     [[nodiscard]] static QByteArray memoryKey(const QUrl& url, QSize size);
@@ -97,6 +100,7 @@ private:
     QHash<QByteArray, std::vector<Waiter>> m_pending;  // URL -> waiting requests (one download each)
     QHash<std::uint64_t, DecodeJob> m_decoding;        // cache-thread ownership of Waiters during QtConcurrent decode
     QHash<QByteArray, std::uint64_t> m_decodingByKey;  // disk key -> active decode id (coalesces disk hits)
+    QList<QFuture<void>> m_decodeJobs;
     std::uint64_t m_nextDecodeId = 1;
 
     // RAM tier (any thread).

@@ -20,6 +20,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -238,7 +239,7 @@ private:
         TrackInfo info;
         std::optional<HlsPlaylist> playlist;
     };
-    QHash<QByteArray, Retired> m_retired;
+    std::deque<std::pair<QByteArray, Retired>> m_retired;
     QList<QFuture<void>> m_tagJobs;
     QList<QByteArray> m_dirty;
     QTimer m_flushTimer;

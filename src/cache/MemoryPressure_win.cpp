@@ -1,7 +1,7 @@
 #include "cache/MemoryPressure.hpp"
+#include "core/Handoff.hpp"
 #include "core/Log.hpp"
 
-#include <QMetaObject>
 #include <QPointer>
 
 #include <array>
@@ -34,7 +34,7 @@ MemoryPressureMonitor::MemoryPressureMonitor(QObject* parent)
     const QPointer<MemoryPressureMonitor> self(this);
     HANDLE lowMem = m_impl->lowMemory;
     HANDLE stopEv = m_impl->stopEvent;
-    m_impl->watcher = std::jthread([self, lowMem, stopEv] {
+    m_impl->watcher = std::jthread([this, self, lowMem, stopEv] {
         const std::array<HANDLE, 2> handles{stopEv, lowMem};
         while (true) {
             const DWORD wait =
@@ -42,16 +42,11 @@ MemoryPressureMonitor::MemoryPressureMonitor(QObject* parent)
             if (wait != WAIT_OBJECT_0 + 1U) {
                 return;  // stopEvent signaled or wait failed
             }
-            if (!self.isNull()) {
-                QMetaObject::invokeMethod(
-                    self,
-                    [self] {
-                        if (!self.isNull()) {
-                            self->notifyPressure();
-                        }
-                    },
-                    Qt::QueuedConnection);
-            }
+            handoff::post(this, [self] {
+                if (!self.isNull()) {
+                    self->notifyPressure();
+                }
+            });
             // Wait before re-arming so sustained low memory does not spin the thread.
             if (::WaitForSingleObject(stopEv, static_cast<DWORD>(kMinIntervalMs)) != WAIT_TIMEOUT) {
                 return;

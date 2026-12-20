@@ -511,7 +511,10 @@ std::optional<MediaStatus> parseMediaStatus(const QJsonObject& json)
     }
     const QJsonObject item = list.first().toObject();
     MediaStatus status;
-    status.mediaSessionId = static_cast<std::int64_t>(item.value(QStringLiteral("mediaSessionId")).toDouble(0.0));
+    const double rawSessionId = item.value(QStringLiteral("mediaSessionId")).toDouble(0.0);
+    if (std::isfinite(rawSessionId) && rawSessionId >= 0.0 && rawSessionId < 9223372036854775808.0) {
+        status.mediaSessionId = static_cast<std::int64_t>(rawSessionId);
+    }
     const QString stateStr = item.value(QStringLiteral("playerState")).toString();
     if (stateStr == u"PLAYING") {
         status.playerState = MediaPlayerState::Playing;

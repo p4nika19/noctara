@@ -8,6 +8,8 @@
 #include <AppKit/AppKit.h>
 #include <Foundation/Foundation.h>
 #include <MediaPlayer/MediaPlayer.h>
+#include <algorithm>
+#include <cmath>
 
 namespace noctara::media {
 
@@ -95,7 +97,13 @@ void MacMediaSession::setEnabled(bool enabled)
                       return MPRemoteCommandHandlerStatusCommandFailed;
                   }
                   auto* seekEvent = static_cast<MPChangePlaybackPositionCommandEvent*>(event);
-                  player->seek(static_cast<qint64>(seekEvent.positionTime * 1000.0));
+                  const double posSec = seekEvent.positionTime;
+                  if (!std::isfinite(posSec)) {
+                      return MPRemoteCommandHandlerStatusCommandFailed;
+                  }
+                  constexpr double kMaxSeekSec = 1e12;
+                  const double clampedSec = std::clamp(posSec, 0.0, kMaxSeekSec);
+                  player->seek(static_cast<qint64>(std::llround(clampedSec * 1000.0)));
                   return MPRemoteCommandHandlerStatusSuccess;
                 }];
             m_impl->commandsRegistered = true;

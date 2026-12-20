@@ -1,6 +1,7 @@
 #include "models/CollectionModel.hpp"
 
 #include <QMetaObject>
+#include <QStringView>
 
 #include <algorithm>
 #include <ranges>
@@ -92,6 +93,62 @@ QVariant userData(const api::User& user, int role)
     case Role::OwnerIdRole: return QVariant::fromValue(user.id);
     default: return {};
     }
+}
+
+bool sameCount(std::int64_t a, std::int64_t b) noexcept
+{
+    return (a < 0 && b < 0) || a == b;
+}
+
+bool sameTrackRoles(const api::Track& a, const api::Track& b)
+{
+    return a.id == b.id && a.title == b.title && a.artist() == b.artist() && a.artwork() == b.artwork() &&
+           a.fullDurationMs == b.fullDurationMs && sameCount(a.playbackCount, b.playbackCount) &&
+           sameCount(a.likesCount, b.likesCount) && sameCount(a.repostsCount, b.repostsCount) && a.genre == b.genre &&
+           a.permalinkUrl == b.permalinkUrl && a.createdAt == b.createdAt && a.drm() == b.drm() &&
+           (a.previewOnly() && !a.localSource) == (b.previewOnly() && !b.localSource) &&
+           a.user.verified == b.user.verified && a.stub == b.stub && a.user.id == b.user.id &&
+           a.isLocalOnly() == b.isLocalOnly() && a.localSource == b.localSource &&
+           a.canAttachSource() == b.canAttachSource();
+}
+
+bool samePlaylistRoles(const api::Playlist& a, const api::Playlist& b)
+{
+    const QDateTime& createdA = a.publishedAt.isValid() ? a.publishedAt : a.createdAt;
+    const QDateTime& createdB = b.publishedAt.isValid() ? b.publishedAt : b.createdAt;
+    return a.id == b.id && a.title == b.title && a.user.username == b.user.username && a.artwork() == b.artwork() &&
+           a.durationMs == b.durationMs && sameCount(a.likesCount, b.likesCount) &&
+           sameCount(a.repostsCount, b.repostsCount) && a.trackCount == b.trackCount && a.genre == b.genre &&
+           a.permalinkUrl == b.permalinkUrl && createdA == createdB && a.user.verified == b.user.verified &&
+           a.album == b.album && a.user.id == b.user.id;
+}
+
+bool sameUserRoles(const api::User& a, const api::User& b)
+{
+    const QString& subA = a.city.isEmpty() ? a.fullName : a.city;
+    const QString& subB = b.city.isEmpty() ? b.fullName : b.city;
+    return a.id == b.id && a.username == b.username && subA == subB && a.avatarUrl == b.avatarUrl &&
+           sameCount(a.followersCount, b.followersCount) && sameCount(a.trackCount, b.trackCount) &&
+           a.permalinkUrl == b.permalinkUrl && a.verified == b.verified;
+}
+
+bool sameModelRoles(const api::Entry& a, const api::Entry& b)
+{
+    if (a.item.index() != b.item.index() || a.at != b.at) {
+        return false;
+    }
+    const QStringView repA = a.repostedBy ? QStringView(a.repostedBy->username) : QStringView{};
+    const QStringView repB = b.repostedBy ? QStringView(b.repostedBy->username) : QStringView{};
+    if (repA != repB) {
+        return false;
+    }
+    if (const auto* trackA = std::get_if<api::Track>(&a.item)) {
+        return sameTrackRoles(*trackA, std::get<api::Track>(b.item));
+    }
+    if (const auto* playlistA = std::get_if<api::Playlist>(&a.item)) {
+        return samePlaylistRoles(*playlistA, std::get<api::Playlist>(b.item));
+    }
+    return sameUserRoles(std::get<api::User>(a.item), std::get<api::User>(b.item));
 }
 
 }  // namespace
@@ -442,10 +499,13 @@ void CollectionModel::applyEntries(std::vector<api::Entry> fresh)
                 const auto* incoming = std::get_if<api::Track>(&fresh[i].item);
                 const auto* known = std::get_if<api::Track>(&m_entries[row].item);
                 if (incoming == nullptr || !incoming->stub || known == nullptr || known->stub) {
+                    const bool displayChanged = !sameModelRoles(m_entries[row], fresh[i]);
                     m_entries[row] = std::move(fresh[i]);
-                    const auto r = static_cast<int>(row);
-                    firstUpdated = firstUpdated < 0 ? r : std::min(firstUpdated, r);
-                    lastUpdated = std::max(lastUpdated, r);
+                    if (displayChanged) {
+                        const auto r = static_cast<int>(row);
+                        firstUpdated = firstUpdated < 0 ? r : std::min(firstUpdated, r);
+                        lastUpdated = std::max(lastUpdated, r);
+                    }
                 }
                 ++row;
                 ++i;

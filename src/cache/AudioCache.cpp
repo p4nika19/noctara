@@ -567,6 +567,10 @@ void AudioCache::loadIndex()
                     removeTree(dir);
                     continue;
                 }
+                for (const QString& stray : QDir(dir).entryList({QStringLiteral("*.tmp"), QStringLiteral("*.replaced")},
+                                                                QDir::Files | QDir::Hidden)) {
+                    QFile::remove(dir + u'/' + stray);
+                }
                 record(entry.toLatin1(), directorySize(dir),
                        QFileInfo(path(dir, "meta.json")).lastModified().toMSecsSinceEpoch(), info->complete,
                        info->coverHash, info->thumbHash, info->artworkUrl, info->artworkThumbUrl);
@@ -701,12 +705,13 @@ Result<std::shared_ptr<EntryState>> AudioCache::createEntry(const TrackInfo& inf
     entry->key = info.key;
     entry->name = info.key.name();
     entry->id = info.key.id();
-    if (const auto retired = m_retired.find(entry->name); retired != m_retired.end()) {
+    if (const auto retired = std::ranges::find(m_retired, entry->name, &std::pair<QByteArray, Retired>::first);
+        retired != m_retired.end()) {
         // Reopened soon after closing: keep the generation, so the RAM tier's pieces still match.
-        entry->current = retired->generation;
-        entry->dir = retired->dir;
-        entry->info = retired->info;
-        entry->playlist = retired->playlist;
+        entry->current = retired->second.generation;
+        entry->dir = retired->second.dir;
+        entry->info = retired->second.info;
+        entry->playlist = retired->second.playlist;
         const bool mediaChanged =
             !info.mediaEtag.isEmpty() && !entry->info.mediaEtag.isEmpty() && info.mediaEtag != entry->info.mediaEtag;
         if (mediaChanged) {
@@ -776,6 +781,10 @@ Result<void> AudioCache::loadStored(EntryState& entry, const TrackInfo& fresh)
         return written;
     }
     QFile::remove(path(dir, "data.tagging"));
+    for (const QString& stray :
+         QDir(dir).entryList({QStringLiteral("*.tmp"), QStringLiteral("*.replaced")}, QDir::Files | QDir::Hidden)) {
+        QFile::remove(dir + u'/' + stray);
+    }
 
     auto generation = std::make_shared<Generation>();
     generation->id = m_nextGeneration++;
@@ -954,10 +963,11 @@ void AudioCache::retire(const QByteArray& name)
         return;
     }
     const std::scoped_lock lock(entry->mutex);
-    if (m_retired.size() >= kRetiredGenerations) {
-        m_retired.erase(m_retired.begin());
+    std::erase_if(m_retired, [&name](const auto& item) { return item.first == name; });
+    if (std::ssize(m_retired) >= kRetiredGenerations) {
+        m_retired.pop_front();
     }
-    m_retired.insert(name, Retired{entry->current, entry->dir, entry->info, entry->playlist});
+    m_retired.emplace_back(name, Retired{entry->current, entry->dir, entry->info, entry->playlist});
 }
 
 // --- Fetching ------------------------------------------------------------------------------------------
@@ -1981,7 +1991,7 @@ void AudioCache::removeEntryFiles(const QByteArray& name)
     m_ledger.remove(name);
     m_entryComplete.remove(name);
     m_entryCovers.remove(name);
-    m_retired.remove(name);
+    std::erase_if(m_retired, [&name](const auto& item) { return item.first == name; });
     scheduleFlush({});
 }
 
@@ -2001,9 +2011,6 @@ void AudioCache::evictFor(std::int64_t bytes, const QByteArray& keep)
     for (const QByteArray& name : victims) {
         if (live(name) == nullptr) {
             removeEntryFiles(name);
-            if (const auto it = m_retired.find(name); it != m_retired.end()) {
-                m_retired.erase(it);
-            }
         }
     }
     if (!victims.empty()) {
@@ -2062,7 +2069,7 @@ void AudioCache::removeTrack(const QString& trackId)
     for (const TrackInfo& info : cachedTracks()) {
         if (info.key.trackId == trackId) {
             const QByteArray name = info.key.name();
-            m_retired.remove(name);
+            std::erase_if(m_retired, [&name](const auto& item) { return item.first == name; });
             if (Live* l = live(name)) {
                 l->doomed = true;
                 m_ledger.remove(name);

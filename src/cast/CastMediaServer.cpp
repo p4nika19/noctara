@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <mutex>
 #include <thread>
 #include <utility>
 
@@ -112,14 +113,17 @@ ByteRange parseRangeHeader(const QString& header, std::int64_t totalSize)
     return range;
 }
 
-QByteArray makeChunkedFrame(const QByteArray& payload)
+QByteArray makeChunkedFrame(QByteArrayView payload)
 {
     if (payload.isEmpty()) {
         return QByteArrayLiteral("0\r\n\r\n");
     }
-    QByteArray out = QByteArray::number(payload.size(), 16) + QByteArrayLiteral("\r\n");
-    out.append(payload);
-    out.append(QByteArrayLiteral("\r\n"));
+    const QByteArray header = QByteArray::number(payload.size(), 16) + QByteArrayLiteral("\r\n");
+    QByteArray out(header.size() + payload.size() + 2, Qt::Uninitialized);
+    std::memcpy(out.data(), header.constData(), static_cast<std::size_t>(header.size()));
+    std::memcpy(out.data() + header.size(), payload.data(), static_cast<std::size_t>(payload.size()));
+    out[header.size() + payload.size()] = '\r';
+    out[header.size() + payload.size() + 1] = '\n';
     return out;
 }
 
@@ -152,25 +156,26 @@ QString coverMimeForFile(const QString& path)
     return QStringLiteral("image/jpeg");
 }
 
-// Posts data to a QTcpSocket on its owning thread without blocking the worker on the GUI thread (deadlock-free
-// during stopAllStreams()), using an atomic pending-bytes counter for backpressure.
+// Posts data to the server's owning thread without blocking the worker on the GUI thread (deadlock-free during
+// stopAllStreams()), tracking both event-queue in-flight bytes and QTcpSocket's send buffer for backpressure.
 template <class StreamState>
-bool writeToSocket(const std::shared_ptr<StreamState>& state, const QByteArray& data, const std::stop_token& stop)
+bool writeToSocket(const std::shared_ptr<StreamState>& state, QByteArray data, const std::stop_token& stop)
 {
     while (!stop.stop_requested() && state->alive.load(std::memory_order_acquire)) {
-        if (state->pendingBytes.load(std::memory_order_acquire) < kMaxSocketBufferBytes) {
-            state->pendingBytes.fetch_add(data.size(), std::memory_order_acq_rel);
-            const QPointer<QTcpSocket> sock = state->socket;
-            if (!sock) {
-                return false;
-            }
-            handoff::post(sock.data(), [sock, state, data] {
-                if (!sock || sock->state() != QAbstractSocket::ConnectedState ||
+        const qint64 inFlight =
+            state->queuedBytes.load(std::memory_order_acquire) + state->socketBytes.load(std::memory_order_acquire);
+        if (inFlight < kMaxSocketBufferBytes) {
+            const qint64 chunkSize = data.size();
+            state->queuedBytes.fetch_add(chunkSize, std::memory_order_acq_rel);
+            handoff::post(state->server, [state, chunkSize, data = std::move(data)] {
+                state->queuedBytes.fetch_sub(chunkSize, std::memory_order_acq_rel);
+                QTcpSocket* sock = state->socket.data();
+                if (sock == nullptr || sock->state() != QAbstractSocket::ConnectedState ||
                     !state->alive.load(std::memory_order_acquire)) {
                     return;
                 }
                 (void)sock->write(data);
-                state->pendingBytes.store(sock->bytesToWrite(), std::memory_order_release);
+                state->socketBytes.store(sock->bytesToWrite(), std::memory_order_release);
             });
             return true;
         }
@@ -181,12 +186,9 @@ bool writeToSocket(const std::shared_ptr<StreamState>& state, const QByteArray& 
 
 template <class StreamState> void finishSocket(const std::shared_ptr<StreamState>& state)
 {
-    const QPointer<QTcpSocket> sock = state->socket;
-    if (!sock) {
-        return;
-    }
-    handoff::post(sock.data(), [sock] {
-        if (sock && sock->state() == QAbstractSocket::ConnectedState) {
+    handoff::post(state->server, [state] {
+        QTcpSocket* sock = state->socket.data();
+        if (sock != nullptr && sock->state() == QAbstractSocket::ConnectedState) {
             sock->disconnectFromHost();
         }
     });
@@ -205,15 +207,25 @@ template <class StreamState> struct FinishGuard {
     ~FinishGuard() { state->finished.store(true, std::memory_order_release); }
 };
 
-QByteArray floatSamplesToPcm16(const std::vector<float>& samples)
+QByteArray makeChunkedPcm16Frame(const std::vector<float>& samples)
 {
-    QByteArray pcm(static_cast<qsizetype>(samples.size() * 2), Qt::Uninitialized);
-    auto* dst = reinterpret_cast<std::int16_t*>(pcm.data());
-    for (std::size_t i = 0; i < samples.size(); ++i) {
-        const float clamped = std::clamp(samples[i], -1.0F, 1.0F);
-        dst[i] = static_cast<std::int16_t>(std::lrintf(clamped * 32767.0F));
+    const qsizetype pcmBytes = static_cast<qsizetype>(samples.size()) * static_cast<qsizetype>(sizeof(std::int16_t));
+    if (pcmBytes == 0) {
+        return {};
     }
-    return pcm;
+    const QByteArray header = QByteArray::number(pcmBytes, 16) + QByteArrayLiteral("\r\n");
+    QByteArray out(header.size() + pcmBytes + 2, Qt::Uninitialized);
+    std::memcpy(out.data(), header.constData(), static_cast<std::size_t>(header.size()));
+    char* dst = out.data() + header.size();
+    for (const float s : samples) {
+        const float clamped = std::clamp(s, -1.0F, 1.0F);
+        const auto sample = static_cast<std::int16_t>(std::lrintf(clamped * 32767.0F));
+        std::memcpy(dst, &sample, sizeof(sample));
+        dst += sizeof(sample);
+    }
+    dst[0] = '\r';
+    dst[1] = '\n';
+    return out;
 }
 
 }  // namespace
@@ -267,6 +279,29 @@ QHostAddress CastMediaServer::localAddressFor(const QHostAddress& peer)
     if (peer.isLoopback()) {
         return {QHostAddress::LocalHost};
     }
+
+    struct RouteCacheEntry {
+        QHostAddress peer;
+        QHostAddress local;
+        std::chrono::steady_clock::time_point expires;
+    };
+    constexpr std::chrono::seconds kRouteCacheTtl{15};
+    constexpr std::size_t kMaxRouteCacheEntries = 8;
+    static std::mutex cacheMutex;
+    static std::vector<RouteCacheEntry> routeCache;
+
+    const auto now = std::chrono::steady_clock::now();
+    if (!peer.isNull()) {
+        const std::scoped_lock lock(cacheMutex);
+        for (const RouteCacheEntry& entry : routeCache) {
+            if (entry.peer == peer && now < entry.expires) {
+                return entry.local;
+            }
+        }
+    }
+
+    QHostAddress resolved(QHostAddress::LocalHost);
+    bool found = false;
     // Ask the OS routing table which local IPv4 address reaches `peer` (no UDP packet is transmitted).
     if (!peer.isNull() && peer.protocol() == QAbstractSocket::IPv4Protocol) {
         QUdpSocket probe;
@@ -274,25 +309,42 @@ QHostAddress CastMediaServer::localAddressFor(const QHostAddress& peer)
         if (probe.waitForConnected(200)) {
             const QHostAddress local = probe.localAddress();
             if (!local.isNull() && local.protocol() == QAbstractSocket::IPv4Protocol && !local.isLoopback()) {
-                return local;
+                resolved = local;
+                found = true;
             }
         }
     }
-    // Fallback: first active non-loopback IPv4 interface address.
-    for (const QNetworkInterface& iface : QNetworkInterface::allInterfaces()) {
-        const auto flags = iface.flags();
-        if (!flags.testFlag(QNetworkInterface::IsUp) || !flags.testFlag(QNetworkInterface::IsRunning) ||
-            flags.testFlag(QNetworkInterface::IsLoopBack)) {
-            continue;
-        }
-        for (const QNetworkAddressEntry& entry : iface.addressEntries()) {
-            const QHostAddress addr = entry.ip();
-            if (addr.protocol() == QAbstractSocket::IPv4Protocol && !addr.isLoopback()) {
-                return addr;
+    if (!found) {
+        // Fallback: first active non-loopback IPv4 interface address.
+        for (const QNetworkInterface& iface : QNetworkInterface::allInterfaces()) {
+            const auto flags = iface.flags();
+            if (!flags.testFlag(QNetworkInterface::IsUp) || !flags.testFlag(QNetworkInterface::IsRunning) ||
+                flags.testFlag(QNetworkInterface::IsLoopBack)) {
+                continue;
+            }
+            for (const QNetworkAddressEntry& entry : iface.addressEntries()) {
+                const QHostAddress addr = entry.ip();
+                if (addr.protocol() == QAbstractSocket::IPv4Protocol && !addr.isLoopback()) {
+                    resolved = addr;
+                    found = true;
+                    break;
+                }
+            }
+            if (found) {
+                break;
             }
         }
     }
-    return {QHostAddress::LocalHost};
+    if (!peer.isNull() && found) {
+        const std::scoped_lock lock(cacheMutex);
+        const auto expires = std::chrono::steady_clock::now() + kRouteCacheTtl;
+        std::erase_if(routeCache, [&](const RouteCacheEntry& e) { return e.peer == peer || e.expires <= now; });
+        if (routeCache.size() >= kMaxRouteCacheEntries) {
+            routeCache.erase(routeCache.begin());
+        }
+        routeCache.push_back({.peer = peer, .local = resolved, .expires = expires});
+    }
+    return resolved;
 }
 
 QString CastMediaServer::castNativeMimeType(const QString& filePath)
@@ -582,13 +634,14 @@ void CastMediaServer::serveLocalFile(QTcpSocket* socket, const QString& path, co
 
     file.close();
     const auto state = std::make_shared<StreamState>();
+    state->server = this;
     state->socket = socket;
     connect(socket, &QAbstractSocket::disconnected, this, [state] {
         state->alive.store(false, std::memory_order_release);
         state->stop.request_stop();
     });
     connect(socket, &QIODevice::bytesWritten, this,
-            [state, socket](qint64) { state->pendingBytes.store(socket->bytesToWrite(), std::memory_order_release); });
+            [state, socket](qint64) { state->socketBytes.store(socket->bytesToWrite(), std::memory_order_release); });
     ActiveStream active;
     active.state = state;
     active.worker = std::jthread([path, start, length, state, stop = state->stop.get_token()] {
@@ -601,14 +654,15 @@ void CastMediaServer::serveLocalFile(QTcpSocket* socket, const QString& path, co
         std::int64_t remaining = length;
         while (remaining > 0 && !stop.stop_requested()) {
             const qint64 want = std::min<std::int64_t>(remaining, kChunkBytes);
-            const QByteArray chunk = f.read(want);
+            QByteArray chunk = f.read(want);
             if (chunk.isEmpty()) {
                 break;
             }
-            if (!writeToSocket(state, chunk, stop)) {
+            const qint64 chunkLen = chunk.size();
+            if (!writeToSocket(state, std::move(chunk), stop)) {
                 return;
             }
-            remaining -= chunk.size();
+            remaining -= chunkLen;
         }
         finishSocket(state);
     });
@@ -619,13 +673,14 @@ void CastMediaServer::serveProgressiveReader(QTcpSocket* socket, cache::AudioRea
                                              const QString& contentType, bool headOnly, const QString& rangeHeader)
 {
     const auto state = std::make_shared<StreamState>();
+    state->server = this;
     state->socket = socket;
     connect(socket, &QAbstractSocket::disconnected, this, [state] {
         state->alive.store(false, std::memory_order_release);
         state->stop.request_stop();
     });
     connect(socket, &QIODevice::bytesWritten, this,
-            [state, socket](qint64) { state->pendingBytes.store(socket->bytesToWrite(), std::memory_order_release); });
+            [state, socket](qint64) { state->socketBytes.store(socket->bytesToWrite(), std::memory_order_release); });
     ActiveStream active;
     active.state = state;
     active.worker = std::jthread([reader = std::move(reader), contentType, headOnly, rangeHeader, state,
@@ -701,11 +756,12 @@ void CastMediaServer::serveProgressiveReader(QTcpSocket* socket, cache::AudioRea
             if (bytes->isEmpty()) {
                 break;
             }
-            const QByteArray payload = knownSize ? *bytes : makeChunkedFrame(*bytes);
-            if (!writeToSocket(state, payload, stop)) {
+            const qint64 bytesLen = bytes->size();
+            QByteArray payload = knownSize ? std::move(*bytes) : makeChunkedFrame(*bytes);
+            if (!writeToSocket(state, std::move(payload), stop)) {
                 return;
             }
-            pos += bytes->size();
+            pos += bytesLen;
         }
         if (!knownSize && !stop.stop_requested()) {
             (void)writeToSocket(state, makeChunkedFrame({}), stop);
@@ -718,26 +774,27 @@ void CastMediaServer::serveProgressiveReader(QTcpSocket* socket, cache::AudioRea
 void CastMediaServer::serveWavTranscode(QTcpSocket* socket, const MediaEntry& entry, bool headOnly,
                                         std::int64_t startMs)
 {
-    const QByteArray header = QByteArrayLiteral("HTTP/1.1 200 OK\r\n"
-                                                "Content-Type: audio/wav\r\n"
-                                                "Transfer-Encoding: chunked\r\n"
-                                                "Cache-Control: no-store\r\n"
-                                                "Access-Control-Allow-Origin: *\r\n"
-                                                "Connection: close\r\n\r\n");
-    (void)socket->write(header);
+    static const QByteArray kWavOkHeader = QByteArrayLiteral("HTTP/1.1 200 OK\r\n"
+                                                             "Content-Type: audio/wav\r\n"
+                                                             "Transfer-Encoding: chunked\r\n"
+                                                             "Cache-Control: no-store\r\n"
+                                                             "Access-Control-Allow-Origin: *\r\n"
+                                                             "Connection: close\r\n\r\n");
     if (headOnly) {
+        (void)socket->write(kWavOkHeader);
         socket->disconnectFromHost();
         return;
     }
 
     const auto state = std::make_shared<StreamState>();
+    state->server = this;
     state->socket = socket;
     connect(socket, &QAbstractSocket::disconnected, this, [state] {
         state->alive.store(false, std::memory_order_release);
         state->stop.request_stop();
     });
     connect(socket, &QIODevice::bytesWritten, this,
-            [state, socket](qint64) { state->pendingBytes.store(socket->bytesToWrite(), std::memory_order_release); });
+            [state, socket](qint64) { state->socketBytes.store(socket->bytesToWrite(), std::memory_order_release); });
     ActiveStream active;
     active.state = state;
     active.worker = std::jthread(
@@ -782,6 +839,9 @@ void CastMediaServer::serveWavTranscode(QTcpSocket* socket, const MediaEntry& en
             if (!decoder) {
                 qCWarning(lcCast) << "Cast WAV transcode open failed:"
                                   << QString::fromStdString(decoder.error().describe());
+                const QByteArray resp = QByteArrayLiteral(
+                    "HTTP/1.1 502 Bad Gateway\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n");
+                (void)writeToSocket(state, resp, stop);
                 finishSocket(state);
                 return;
             }
@@ -794,7 +854,9 @@ void CastMediaServer::serveWavTranscode(QTcpSocket* socket, const MediaEntry& en
             }
 
             const QByteArray wavHeader = buildWavHeader(fmt.sampleRate, fmt.channels);
-            if (!writeToSocket(state, makeChunkedFrame(wavHeader), stop)) {
+            QByteArray initial = kWavOkHeader;
+            initial.append(makeChunkedFrame(wavHeader));
+            if (!writeToSocket(state, std::move(initial), stop)) {
                 return;
             }
 
@@ -808,11 +870,8 @@ void CastMediaServer::serveWavTranscode(QTcpSocket* socket, const MediaEntry& en
                                       << QString::fromStdString(more.error().describe());
                     break;
                 }
-                if (!samples.empty()) {
-                    const QByteArray pcm = floatSamplesToPcm16(samples);
-                    if (!writeToSocket(state, makeChunkedFrame(pcm), stop)) {
-                        return;
-                    }
+                if (!samples.empty() && !writeToSocket(state, makeChunkedPcm16Frame(samples), stop)) {
+                    return;
                 }
                 if (!*more) {
                     break;

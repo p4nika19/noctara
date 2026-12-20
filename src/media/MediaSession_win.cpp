@@ -1,13 +1,15 @@
 #include "media/MediaSession_win.hpp"
 
+#include "core/Handoff.hpp"
 #include "media/CoverFiles.hpp"
 #include "media/PlaybackController.hpp"
 
 #include <QGuiApplication>
-#include <QMetaObject>
 #include <QPointer>
 
 #include <atomic>
+#include <memory>
+#include <mutex>
 #include <string>
 // clang-format off
 #include <windows.h>
@@ -142,10 +144,16 @@ private:
     HSTRING m_handle = nullptr;
 };
 
+struct PlayerTarget {
+    std::mutex mutex;
+    PlaybackController* player = nullptr;
+    QPointer<PlaybackController> guard;
+};
+
 class ButtonHandler final : public IButtonPressedHandlerAbi {
 public:
-    explicit ButtonHandler(QPointer<PlaybackController> player)
-        : m_player(std::move(player))
+    explicit ButtonHandler(std::shared_ptr<PlayerTarget> target)
+        : m_target(std::move(target))
     {
     }
 
@@ -183,32 +191,34 @@ public:
         if (FAILED(args->get_Button(&button))) {
             return S_OK;
         }
-        const QPointer<PlaybackController> player = m_player;
-        if (player.isNull()) {
+        if (!m_target) {
             return S_OK;
         }
-        QMetaObject::invokeMethod(
-            player,
-            [player, button] {
-                if (player.isNull()) {
-                    return;
-                }
-                switch (button) {
-                case kButtonPlay: player->play(); break;
-                case kButtonPause: player->pause(); break;
-                case kButtonStop: player->stop(); break;
-                case kButtonNext: player->next(); break;
-                case kButtonPrevious: player->previous(); break;
-                default: break;
-                }
-            },
-            Qt::QueuedConnection);
+        const std::scoped_lock lock(m_target->mutex);
+        PlaybackController* rawPlayer = m_target->player;
+        if (rawPlayer == nullptr) {
+            return S_OK;
+        }
+        const QPointer<PlaybackController> player = m_target->guard;
+        handoff::post(rawPlayer, [player, button] {
+            if (player.isNull()) {
+                return;
+            }
+            switch (button) {
+            case kButtonPlay: player->play(); break;
+            case kButtonPause: player->pause(); break;
+            case kButtonStop: player->stop(); break;
+            case kButtonNext: player->next(); break;
+            case kButtonPrevious: player->previous(); break;
+            default: break;
+            }
+        });
         return S_OK;
     }
 
 private:
     std::atomic<ULONG> m_refs{1};
-    QPointer<PlaybackController> m_player;
+    std::shared_ptr<PlayerTarget> m_target;
 };
 
 #pragma clang diagnostic pop
@@ -223,11 +233,16 @@ struct WinMediaSession::Impl {
     ISmtcAbi* smtc = nullptr;
     IDisplayUpdaterAbi* updater = nullptr;
     ButtonHandler* handler = nullptr;
+    std::shared_ptr<PlayerTarget> target;
     EventToken buttonToken{};
     bool roInitialized = false;
 
     void teardown()
     {
+        if (target) {
+            const std::scoped_lock lock(target->mutex);
+            target->player = nullptr;
+        }
         if (smtc != nullptr) {
             if (buttonToken.value != 0) {
                 (void)smtc->remove_ButtonPressed(buttonToken);
@@ -246,6 +261,7 @@ struct WinMediaSession::Impl {
             handler->Release();
             handler = nullptr;
         }
+        target.reset();
         if (hwnd != nullptr) {
             ::DestroyWindow(hwnd);
             hwnd = nullptr;
@@ -289,7 +305,10 @@ struct WinMediaSession::Impl {
             return false;
         }
         (void)smtc->get_DisplayUpdater(&updater);
-        handler = new ButtonHandler(player);  // NOLINT(cppcoreguidelines-owning-memory): COM refcounted
+        target = std::make_shared<PlayerTarget>();
+        target->player = player;
+        target->guard = player;
+        handler = new ButtonHandler(target);  // NOLINT(cppcoreguidelines-owning-memory): COM refcounted
         (void)smtc->add_ButtonPressed(handler, &buttonToken);
         return true;
     }
@@ -305,6 +324,11 @@ WinMediaSession::WinMediaSession(PlaybackController& player, CoverFiles* covers,
     connect(&m_player, &PlaybackController::durationChanged, this, &WinMediaSession::syncNowPlaying);
     connect(&m_player, &PlaybackController::stateChanged, this, &WinMediaSession::syncPlaybackState);
     connect(&m_player, &PlaybackController::queueChanged, this, &WinMediaSession::syncPlaybackState);
+    connect(&m_player, &QObject::destroyed, this, [this] {
+        if (m_impl) {
+            m_impl->teardown();
+        }
+    });
 }
 
 WinMediaSession::~WinMediaSession()

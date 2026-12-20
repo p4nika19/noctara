@@ -224,7 +224,7 @@ QString CastService::statusText() const
     if (connecting()) {
         return QCoreApplication::translate("Cast", "Connecting to %1…").arg(deviceName());
     }
-    const int count = static_cast<int>(m_discovery.devices().size() + m_dlnaDiscovery.devices().size());
+    const int count = m_discovery.deviceCount() + m_dlnaDiscovery.deviceCount();
     if (count == 0) {
         return QCoreApplication::translate("Cast", "No devices found on this network");
     }

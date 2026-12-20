@@ -7,6 +7,7 @@
 #include "auth/BrowserCookieSource.hpp"
 #include "auth/SecretStore.hpp"
 #include "cache/CacheService.hpp"
+#include "core/Handoff.hpp"
 #include "core/Log.hpp"
 #include "core/LsanSuppressions.hpp"
 #include "core/Paths.hpp"
@@ -447,13 +448,15 @@ int main(int argc, char** argv)
     const theme::FontFamilies fonts = theme::FontLoader::loadBundled();
     theme::Theme theme(store, fonts);
     theme.setBlurAvailable(decision.hardware, decision.liquidGlassAllowed);
-    QGuiApplication::setFont(theme.font().body);
 
     // User themes (<config>/themes/*.toml): data only, hot-reloaded; the selected one overrides tokens.
     theme::ThemeLibrary themeLibrary(store, paths.themesDir());
     QObject::connect(&themeLibrary, &theme::ThemeLibrary::activeChanged, &theme,
                      [&theme, &themeLibrary] { theme.setUserTheme(themeLibrary.active()); });
     theme.setUserTheme(themeLibrary.active(), false);  // read by the constructor: in place before the first frame
+    QGuiApplication::setFont(theme.font().body);
+    QObject::connect(&theme, &theme::Theme::fontsChanged, &theme,
+                     [&theme] { QGuiApplication::setFont(theme.font().body); });
 
     theme::AccentEngine accent(store);
     QObject::connect(&accent, &theme::AccentEngine::seedChanged, &theme,
@@ -596,10 +599,17 @@ int main(int argc, char** argv)
             if (parsed.isLocalFile()) {
                 const QString localPath = parsed.toLocalFile();
                 if (localSources.ownsCoverFile(localPath)) {
-                    const QImage img(localPath);
-                    if (!img.isNull()) {
-                        accent.setArtwork(url, img);
-                    }
+                    QThreadPool::globalInstance()->start([&accent, &player, localPath, url] {
+                        QImage img(localPath);
+                        if (img.isNull()) {
+                            return;
+                        }
+                        handoff::post(&accent, [&accent, &player, url, img = std::move(img)] {
+                            if (url == player.artworkUrl()) {
+                                accent.setArtwork(url, img);
+                            }
+                        });
+                    });
                 }
                 return;
             }

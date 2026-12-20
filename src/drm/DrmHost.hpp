@@ -89,6 +89,8 @@ public:
     void warm();
     // Stops the helper now, gracefully (it is started again on the next message).
     void shutdown();
+    // Synchronously stops the helper and its process group without emitting stopped() (used on teardown).
+    void stopNow();
 
     [[nodiscard]] Status status() const noexcept { return m_status; }
     [[nodiscard]] bool running() const noexcept;

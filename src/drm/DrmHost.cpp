@@ -100,19 +100,32 @@ DrmHost::DrmHost(Options options, QObject* parent)
 
 DrmHost::~DrmHost()
 {
-    if (m_process == nullptr) {
-        return;
-    }
-    m_process->disconnect(this);
-    if (m_process->state() != QProcess::NotRunning) {
-        m_process->write(encode(typed("shutdown")));
-        m_process->closeWriteChannel();
-        if (!m_process->waitForFinished(static_cast<int>(m_options.shutdownGrace.count()))) {
-            killGroup();
-            (void)m_process->waitForFinished(1000);
+    stopNow();
+}
+
+void DrmHost::stopNow()
+{
+    m_heartbeatTimer.stop();
+    m_startTimer.stop();
+    m_killTimer.stop();
+    m_idleTimer.stop();
+    m_restartTimer.stop();
+    if (m_process != nullptr) {
+        m_process->disconnect(this);
+        if (m_process->state() != QProcess::NotRunning) {
+            m_process->write(encode(typed("shutdown")));
+            m_process->closeWriteChannel();
+            if (!m_process->waitForFinished(static_cast<int>(m_options.shutdownGrace.count()))) {
+                killGroup();
+                (void)m_process->waitForFinished(1000);
+            }
         }
+        delete m_process;  // NOLINT(cppcoreguidelines-owning-memory): child QProcess owned by DrmHost
+        m_process = nullptr;
     }
     killGroup();  // whatever the helper left behind in its group
+    m_pid = 0;
+    m_stopping = false;
 #ifdef NOCTARA_OS_WINDOWS
     if (m_job != nullptr) {
         ::CloseHandle(m_job);

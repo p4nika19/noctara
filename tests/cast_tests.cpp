@@ -28,6 +28,7 @@
 
 #include <array>
 #include <atomic>
+#include <limits>
 #include <mutex>
 #include <openssl/ssl.h>
 
@@ -312,6 +313,18 @@ TEST_SUITE("cast.protocol")
 
         CHECK(redactForLog(QStringLiteral("https://license.test/widevine?license_token=secret123")) ==
               u"https://license.test/widevine?<redacted>");
+
+        // Out-of-range / negative / non-finite mediaSessionId must not trigger double->int64 UB.
+        for (const double badSession : {1e30, -5.0, std::numeric_limits<double>::infinity()}) {
+            const QJsonObject badJson{
+                {QStringLiteral("type"), QStringLiteral("MEDIA_STATUS")},
+                {QStringLiteral("status"),
+                 QJsonArray{QJsonObject{{QStringLiteral("mediaSessionId"), badSession},
+                                        {QStringLiteral("playerState"), QStringLiteral("IDLE")}}}}};
+            const std::optional<MediaStatus> parsed = parseMediaStatus(badJson);
+            REQUIRE(parsed.has_value());
+            CHECK(parsed->mediaSessionId == 0);
+        }
     }
 }
 
@@ -347,6 +360,7 @@ TEST_SUITE("cast.discovery")
 
         const QString manualId = discovery.addManualDevice(QHostAddress(QStringLiteral("10.0.0.5")), 8009,
                                                            QStringLiteral("Bedroom Speaker"));
+        CHECK(discovery.deviceCount() == 2);
         CHECK(discovery.devices().size() == 2);
         const std::optional<CastDevice> manual = discovery.findDevice(manualId);
         REQUIRE(manual.has_value());
@@ -489,6 +503,47 @@ TEST_SUITE("cast.media_server")
             server.clearMedia();
             client.abort();
         }
+    }
+
+    TEST_CASE("WAV transcode returns 502 on unopenable media and 200 with chunked WAV on valid audio")
+    {
+        QTemporaryDir dir;
+        const QString brokenPath = dir.filePath(QStringLiteral("corrupt.wma"));
+        {
+            QFile f(brokenPath);
+            REQUIRE(f.open(QIODevice::WriteOnly));
+            REQUIRE(f.write("not valid audio") > 0);
+        }
+        // Use a non-native extension so CastMediaServer chooses the on-the-fly WAV transcode path, while FFmpeg
+        // still probes the real MP3 content inside the file.
+        const QString validPath = dir.filePath(QStringLiteral("sine.wma"));
+        REQUIRE(QFile::copy(QStringLiteral(NOCTARA_SOURCE_DIR "/tests/fixtures/audio/sine.mp3"), validPath));
+
+        CastMediaServer server;
+        Result<std::uint16_t> port = server.start(0);
+        REQUIRE(port.has_value());
+
+        Result<PublishedMedia> brokenPub = server.publishLocalFile(brokenPath, QHostAddress::LocalHost);
+        REQUIRE(brokenPub.has_value());
+        CHECK(brokenPub->contentType == u"audio/wav");
+        CHECK_FALSE(brokenPub->rangeSeekable);
+
+        const QByteArray failResp =
+            httpExchange(*port, "GET " + brokenPub->url.path().toUtf8() +
+                                    " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+        CHECK(failResp.startsWith("HTTP/1.1 502 Bad Gateway"));
+
+        Result<PublishedMedia> okPub = server.publishLocalFile(validPath, QHostAddress::LocalHost);
+        REQUIRE(okPub.has_value());
+        CHECK(okPub->contentType == u"audio/wav");
+
+        const QByteArray okResp = httpExchange(*port, "GET " + okPub->url.path().toUtf8() +
+                                                          " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+        CHECK(okResp.startsWith("HTTP/1.1 200 OK"));
+        CHECK(okResp.contains("Transfer-Encoding: chunked"));
+        CHECK(okResp.contains("RIFF"));
+        CHECK(okResp.contains("WAVE"));
+        CHECK(okResp.endsWith("0\r\n\r\n"));
     }
 }
 
@@ -820,6 +875,12 @@ TEST_SUITE("cast.dlna")
         CHECK(formatUpnpTime(3723000) == u"1:02:03");
         CHECK(parseUpnpTime(QStringLiteral("0:04:15")) == 255000);
         CHECK(parseUpnpTime(QStringLiteral("NOT_IMPLEMENTED")) == 0);
+        CHECK(parseUpnpTime(QStringLiteral("999999999999:00:00")) == 0);
+        CHECK(parseUpnpTime(QStringLiteral("0:00:1e300")) == 0);
+        CHECK(parseUpnpTime(QStringLiteral("0:00:nan")) == 0);
+
+        DlnaDiscovery dlnaDiscovery;
+        CHECK(dlnaDiscovery.deviceCount() == 0);
 
         CastMediaLoad media;
         media.contentUrl = QStringLiteral("http://192.168.1.97:8888/audio/tok?a=1&b=2");

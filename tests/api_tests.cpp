@@ -1342,6 +1342,43 @@ TEST_SUITE("models.sync")
         CHECK_FALSE(std::get<Track>(model.entries()[0].item).stub);
     }
 
+    TEST_CASE("applyEntries skips dataChanged for visually unchanged rows while still refreshing internal fields")
+    {
+        Harness h;
+        models::CollectionModel model(h.client);
+        test::ModelTester tester(&model);
+
+        Track initial;
+        initial.id = 10;
+        initial.title = QStringLiteral("Midnight Echo");
+        initial.user.id = 1;
+        initial.user.username = QStringLiteral("Artist");
+        initial.fullDurationMs = 180000;
+        initial.stale = true;
+        initial.trackAuthorization = QStringLiteral("old-auth");
+        model.setEntries({{.item = initial, .at = {}, .repostedBy = std::nullopt}});
+
+        QSignalSpy dataChanges(&model, &QAbstractItemModel::dataChanged);
+        QSignalSpy listChanges(&model, &models::CollectionModel::listChanged);
+
+        Track refreshed = initial;
+        refreshed.stale = false;
+        refreshed.trackAuthorization = QStringLiteral("fresh-auth");
+        model.applyEntries({{.item = refreshed, .at = {}, .repostedBy = std::nullopt}});
+
+        CHECK(dataChanges.isEmpty());
+        CHECK(listChanges.size() == 1);
+        CHECK_FALSE(std::get<Track>(model.entries()[0].item).stale);
+        CHECK(std::get<Track>(model.entries()[0].item).trackAuthorization == u"fresh-auth");
+
+        // Now change a displayed role and verify dataChanged fires.
+        Track renamed = refreshed;
+        renamed.title = QStringLiteral("Midnight Echo (Edit)");
+        model.applyEntries({{.item = renamed, .at = {}, .repostedBy = std::nullopt}});
+        CHECK(dataChanges.size() == 1);
+        CHECK(model.data(model.index(0), models::CollectionModel::TitleRole).toString() == u"Midnight Echo (Edit)");
+    }
+
     TEST_CASE("playlists listed without a cover show their first track's, never the owner's avatar")
     {
         Harness h;

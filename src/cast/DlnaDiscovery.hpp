@@ -49,6 +49,7 @@ public:
 
     void refresh();
 
+    [[nodiscard]] int deviceCount() const noexcept { return static_cast<int>(m_devices.size()); }
     [[nodiscard]] std::vector<CastDevice> devices() const;
     [[nodiscard]] std::optional<CastDevice> findDevice(const QString& id) const;
 

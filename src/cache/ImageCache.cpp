@@ -8,6 +8,7 @@
 #include <QtConcurrentRun>
 
 #include <algorithm>
+#include <utility>
 
 namespace noctara::cache {
 
@@ -48,10 +49,19 @@ ImageCache::ImageCache(net::INetworkTransport& transport, FileOps& ops, std::int
 ImageCache::~ImageCache()
 {
     m_mailbox->close();
+    waitDecodeJobs();
     m_decoding.clear();
     m_decodingByKey.clear();
     m_pending.clear();
     flush();
+}
+
+void ImageCache::waitDecodeJobs()
+{
+    QList<QFuture<void>> jobs = std::exchange(m_decodeJobs, {});
+    for (QFuture<void>& job : jobs) {
+        job.waitForFinished();
+    }
 }
 
 void ImageCache::setDisk(const QString& directory, std::int64_t budget)
@@ -262,57 +272,60 @@ void ImageCache::decode(const QUrl& url, const QByteArray& data, std::vector<Wai
     if (!m_decodingByKey.contains(diskKey)) {
         m_decodingByKey.insert(diskKey, decodeId);
     }
-    (void)QtConcurrent::run([this, mailbox = m_mailbox, decodeId, url, data, source, sizes = std::move(sizes)] {
-        // One decode per distinct size among the waiters; waiters stay on the cache thread so CallbackChannel is
-        // never destroyed on a pool thread after shutdown.
-        QHash<QByteArray, QImage> decoded;
-        for (const QSize size : sizes) {
-            const QByteArray key = memoryKey(url, size);
-            decoded.insert(key, decodeImage(data, size));
-        }
-        mailbox->post([this, decodeId, url, data, source, decoded = std::move(decoded)] {
-            const DecodeJob job = m_decoding.take(decodeId);
-            if (m_decodingByKey.value(job.diskKey) == decodeId) {
-                m_decodingByKey.remove(job.diskKey);
+    m_decodeJobs.removeIf([](const QFuture<void>& job) { return job.isFinished(); });
+    m_decodeJobs.append(
+        QtConcurrent::run([this, mailbox = m_mailbox, decodeId, url, data, source, sizes = std::move(sizes)] {
+            // One decode per distinct size among the waiters; waiters stay on the cache thread so CallbackChannel is
+            // never destroyed on a pool thread after shutdown.
+            QHash<QByteArray, QImage> decoded;
+            for (const QSize size : sizes) {
+                const QByteArray key = memoryKey(url, size);
+                decoded.insert(key, decodeImage(data, size));
             }
-            const bool usable = std::ranges::any_of(decoded, [](const QImage& image) { return !image.isNull(); });
-            if (!usable && source == Source::Disk) {
-                // A stored blob that does not decode (damaged, or a block page an older version kept): drop it and
-                // download again instead of failing from disk in every session.
-                if (m_disk) {
-                    m_disk->remove(job.diskKey);
+            mailbox->post([this, decodeId, url, data, source, decoded = std::move(decoded)] {
+                m_decodeJobs.removeIf([](const QFuture<void>& job) { return job.isFinished(); });
+                const DecodeJob job = m_decoding.take(decodeId);
+                if (m_decodingByKey.value(job.diskKey) == decodeId) {
+                    m_decodingByKey.remove(job.diskKey);
                 }
+                const bool usable = std::ranges::any_of(decoded, [](const QImage& image) { return !image.isNull(); });
+                if (!usable && source == Source::Disk) {
+                    // A stored blob that does not decode (damaged, or a block page an older version kept): drop it and
+                    // download again instead of failing from disk in every session.
+                    if (m_disk) {
+                        m_disk->remove(job.diskKey);
+                    }
+                    for (const Waiter& waiter : job.waiters) {
+                        requestOnThread(url, waiter, false);
+                    }
+                    return;
+                }
+                if (usable && source == Source::Network && m_disk) {
+                    // Stored only once it decodes: a captive portal's HTML page must not become the cover for good.
+                    if (auto stored = m_disk->put(job.diskKey, data); !stored) {
+                        qCDebug(lcCache) << "image not stored:" << stored.error().describe();
+                    }
+                }
+                std::vector<Waiter> extraSizes;
                 for (const Waiter& waiter : job.waiters) {
-                    requestOnThread(url, waiter, false);
+                    const QByteArray key = memoryKey(url, waiter.size);
+                    const auto it = decoded.constFind(key);
+                    if (it == decoded.cend()) {
+                        extraSizes.push_back(waiter);
+                        continue;
+                    }
+                    if (it->isNull()) {
+                        deliver(waiter, fail(ErrorCode::ParseError, "not a decodable image"));
+                        continue;
+                    }
+                    insertMemory(key, *it);
+                    deliver(waiter, *it);
                 }
-                return;
-            }
-            if (usable && source == Source::Network && m_disk) {
-                // Stored only once it decodes: a captive portal's HTML page must not become the cover for good.
-                if (auto stored = m_disk->put(job.diskKey, data); !stored) {
-                    qCDebug(lcCache) << "image not stored:" << stored.error().describe();
+                if (!extraSizes.empty()) {
+                    decode(url, data, std::move(extraSizes), Source::Fallback);
                 }
-            }
-            std::vector<Waiter> extraSizes;
-            for (const Waiter& waiter : job.waiters) {
-                const QByteArray key = memoryKey(url, waiter.size);
-                const auto it = decoded.constFind(key);
-                if (it == decoded.cend()) {
-                    extraSizes.push_back(waiter);
-                    continue;
-                }
-                if (it->isNull()) {
-                    deliver(waiter, fail(ErrorCode::ParseError, "not a decodable image"));
-                    continue;
-                }
-                insertMemory(key, *it);
-                deliver(waiter, *it);
-            }
-            if (!extraSizes.empty()) {
-                decode(url, data, std::move(extraSizes), Source::Fallback);
-            }
-        });
-    });
+            });
+        }));
 }
 
 }  // namespace noctara::cache

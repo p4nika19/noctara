@@ -232,7 +232,7 @@
     <name>AppearanceDrawer</name>
     <message>
         <location filename="../src/qml/settings/AppearanceDrawer.qml" line="+45"/>
-        <location line="+17"/>
+        <location line="+24"/>
         <source>Appearance</source>
         <translation type="unfinished"></translation>
     </message>
@@ -580,7 +580,7 @@
 <context>
     <name>CollectionView</name>
     <message>
-        <location filename="../src/qml/components/CollectionView.qml" line="+276"/>
+        <location filename="../src/qml/components/CollectionView.qml" line="+302"/>
         <source>Try again</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1121,13 +1121,13 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+76"/>
+        <location line="+84"/>
         <source>Protected tracks do not follow: %1.</source>
         <extracomment>%1 = list of network settings, e.g. &quot;custom DNS servers (…); the bandwidth limit&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+106"/>
+        <location line="+118"/>
         <source>Setting up the protected player: downloading, %1 % of %2 MB…</source>
         <extracomment>%1 = percent done, %2 = total size in MB</extracomment>
         <translation type="unfinished"></translation>
@@ -2917,7 +2917,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="+63"/>
         <source>Preview · %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3335,7 +3335,7 @@
     <name>QueueDrawer</name>
     <message>
         <location filename="../src/qml/components/QueueDrawer.qml" line="+30"/>
-        <location line="+24"/>
+        <location line="+25"/>
         <source>Queue</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3450,7 +3450,7 @@
 <context>
     <name>Settings</name>
     <message>
-        <location filename="../src/app/main.cpp" line="+218"/>
+        <location filename="../src/app/main.cpp" line="+266"/>
         <source>The installed libcurl was built without HTTP/3.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5816,7 +5816,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/settings/Schema.cpp" line="+160"/>
+        <location filename="../src/settings/Schema.cpp" line="+161"/>
         <source>General</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5916,7 +5916,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+191"/>
+        <location line="+197"/>
         <source>Default</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6257,7 +6257,7 @@
 <context>
     <name>TrackPage</name>
     <message>
-        <location filename="../src/qml/pages/TrackPage.qml" line="+83"/>
+        <location filename="../src/qml/pages/TrackPage.qml" line="+84"/>
         <source>Track</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6985,7 +6985,7 @@
 <context>
     <name>noctara::ui::LocalTracksController</name>
     <message>
-        <location filename="../src/ui/LocalTracksController.cpp" line="+67"/>
+        <location filename="../src/ui/LocalTracksController.cpp" line="+73"/>
         <source>yt-dlp installed.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7006,29 +7006,29 @@
     </message>
     <message>
         <location line="+18"/>
-        <location line="+204"/>
+        <location line="+206"/>
         <source>YouTube requires sign-in on this connection (common with VPN/proxy). Pick your browser&apos;s cookies or a cookies.txt file below and try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-198"/>
-        <location line="+205"/>
+        <location line="-200"/>
+        <location line="+207"/>
         <source>YouTube requires Node.js or Deno on this system so yt-dlp can load audio formats. Install Node.js or Deno and try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-200"/>
+        <location line="-202"/>
         <source>Could not inspect the YouTube link.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+61"/>
-        <location line="+194"/>
+        <location line="+196"/>
         <source>The chosen audio file could not be opened.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-189"/>
+        <location line="-191"/>
         <source>Reading audio file…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7038,7 +7038,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+50"/>
         <source>Could not read the chosen cover image.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7083,7 +7083,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+43"/>
         <source>Could not create the local tracks folder.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7093,7 +7093,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+63"/>
+        <location line="+65"/>
         <source>Could not save the local tracks index.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7108,7 +7108,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+14"/>
+        <source>Could not save the chosen cover image.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>Could not update track metadata.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7518,7 +7523,7 @@
 <context>
     <name>noctara::ui::TrayIcon</name>
     <message>
-        <location filename="../src/ui/TrayIcon.cpp" line="+134"/>
+        <location filename="../src/ui/TrayIcon.cpp" line="+151"/>
         <source>Previous</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7601,12 +7606,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+8"/>
         <source>Could not move yt-dlp into place.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+300"/>
+        <location line="+315"/>
         <source>Cancelled.</source>
         <translation type="unfinished"></translation>
     </message>

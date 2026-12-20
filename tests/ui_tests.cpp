@@ -1,5 +1,6 @@
 #include "ModelTester.hpp"
 #include "TestUtil.hpp"
+#include "api/LocalSources.hpp"
 #include "mock/FakeOrigin.hpp"
 
 #include "cache/FileOps.hpp"
@@ -23,6 +24,7 @@
 #include "ui/EffectsController.hpp"
 #include "ui/GlobalShortcuts.hpp"
 #include "ui/IconProvider.hpp"
+#include "ui/LocalTracksController.hpp"
 #include "ui/SettingsController.hpp"
 #include "ui/SettingsModel.hpp"
 #include "ui/WaveformItem.hpp"
@@ -675,7 +677,7 @@ void installStubs(stub::Factory player)
                                    "rowCover: true, density: 'comfortable', views: {}, cardSize: 'medium'})"));
     stub::singleton("Artwork", QStringLiteral("({hasArtwork: false, revision: 0})"));
     stub::singleton("App", QStringLiteral("({copyArtwork: url => {}, saveArtwork: (url, file) => {}, "
-                                          "graphicsNotice: ''})"));
+                                          "showToast: (kind, text, action, id) => {}, graphicsNotice: ''})"));
     stub::singleton(
         "Cast", QStringLiteral("({enabled: true, connected: false, connecting: false, deviceId: '', "
                                "deviceName: '', deviceModel: '', deviceKind: 'tv', deviceProtocol: 'cast', "
@@ -2738,5 +2740,115 @@ TEST_SUITE("ui.settings-panes")
         QCoreApplication::processEvents();
         CHECK(window->property("behindClicks").toInt() == 0);
         CHECK(window->property("menuCalls").toInt() == 1);
+    }
+
+    TEST_CASE("SettingsRow restores Switch and Slider controls when commit is rejected")
+    {
+        stub::singleton("Language", QStringLiteral("({localeName: 'en_US'})"));
+        stub::singleton("SettingsUi",
+                        QStringLiteral("({setValue: (key, value) => 'rejected by validation', reset: key => {}})"));
+        stub::singleton("App", QStringLiteral("({showToast: (kind, text, action, id) => {}})"));
+
+        const WindowHarness harness(R"(import "../settings"
+        Window {
+            id: root
+            width: 640; height: 320; visible: true
+            property bool boolVal: false
+            property int sliderVal: 50
+            property Item boolRow: boolRow
+            property Item sliderRow: sliderRow
+            Column {
+                width: 600
+                SettingsRow {
+                    id: boolRow
+                    width: 600
+                    key: "test.flag"; type: "bool"; label: "Flag"; description: ""
+                    value: root.boolVal; isDefault: true; options: []; minimum: 0; maximum: 0; step: 0; unit: ""
+                    requiresRestart: false; overridden: false; overrideHint: ""; shown: true; disabledReason: ""
+                    section: "s"; sectionLabel: "S"; sectionDescription: ""; categoryLabel: "C"
+                    sectionStart: false; status: ""
+                }
+                SettingsRow {
+                    id: sliderRow
+                    width: 600
+                    key: "test.level"; type: "int"; label: "Level"; description: ""
+                    value: root.sliderVal; isDefault: true; options: []; minimum: 0; maximum: 100; step: 10; unit: "%"
+                    requiresRestart: false; overridden: false; overrideHint: ""; shown: true; disabledReason: ""
+                    section: "s"; sectionLabel: "S"; sectionDescription: ""; categoryLabel: "C"
+                    sectionStart: false; status: ""
+                }
+            }
+        })");
+
+        QQuickItem* boolRow = harness.item("boolRow");
+        QQuickItem* sliderRow = harness.item("sliderRow");
+        REQUIRE(boolRow != nullptr);
+        REQUIRE(sliderRow != nullptr);
+
+        QQuickItem* sw = nullptr;
+        for (QQuickItem* child : boolRow->findChildren<QQuickItem*>()) {
+            if (QByteArrayView(child->metaObject()->className()).startsWith("Switch_QMLTYPE")) {
+                sw = child;
+                break;
+            }
+        }
+        QQuickItem* slider = nullptr;
+        for (QQuickItem* child : sliderRow->findChildren<QQuickItem*>()) {
+            if (QByteArrayView(child->metaObject()->className()).startsWith("Slider_QMLTYPE")) {
+                slider = child;
+                break;
+            }
+        }
+        REQUIRE(sw != nullptr);
+        REQUIRE(slider != nullptr);
+        CHECK_FALSE(sw->property("checked").toBool());
+        CHECK(slider->property("value").toDouble() == doctest::Approx(50.0));
+
+        // Simulate a user toggle/drag whose commit is rejected: both controls must snap back AND remain bound.
+        sw->setProperty("checked", true);
+        QMetaObject::invokeMethod(sw, "toggled");
+        CHECK_FALSE(sw->property("checked").toBool());
+        harness.window->setProperty("boolVal", true);
+        CHECK(sw->property("checked").toBool());
+
+        slider->setProperty("value", 80.0);
+        QMetaObject::invokeMethod(slider, "moved");
+        CHECK(slider->property("value").toDouble() == doctest::Approx(50.0));
+        harness.window->setProperty("sliderVal", 70);
+        CHECK(slider->property("value").toDouble() == doctest::Approx(70.0));
+    }
+
+    TEST_CASE("LocalTracksController sweeps stale tmp files on startup and fails updateMetadata on unreadable cover")
+    {
+        QTemporaryDir dir;
+        api::LocalSourceStore store(dir.filePath(QStringLiteral("sources")));
+        REQUIRE(QDir().mkpath(store.tmpDir()));
+        const QString orphan = store.tmpDir() + QStringLiteral("/stale-preview.jpg");
+        {
+            QFile f(orphan);
+            REQUIRE(f.open(QIODevice::WriteOnly));
+            REQUIRE(f.write("leftover") > 0);
+        }
+
+        test::FakeOrigin origin;
+        ui::LocalTracksController controller(store, origin, dir.path());
+        CHECK_FALSE(QFileInfo::exists(orphan));
+
+        api::LocalSource src;
+        src.trackId = store.allocateLocalId();
+        src.audioFile = QStringLiteral("a.mp3");
+        src.title = QStringLiteral("Original");
+        src.artist = QStringLiteral("Artist");
+        src.origin = QStringLiteral("file");
+        REQUIRE(store.upsert(src));
+
+        QSignalSpy savedSpy(&controller, &ui::LocalTracksController::saved);
+        controller.updateMetadata(src.trackId, QStringLiteral("Updated"), QStringLiteral("Artist"), {},
+                                  dir.filePath(QStringLiteral("does-not-exist.png")));
+        CHECK(savedSpy.isEmpty());
+        CHECK_FALSE(controller.errorText().isEmpty());
+        const std::optional<api::LocalSource> unchanged = store.find(src.trackId);
+        REQUIRE(unchanged.has_value());
+        CHECK(unchanged->title == u"Original");
     }
 }

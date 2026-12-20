@@ -1,7 +1,9 @@
+#include "core/Handoff.hpp"
 #include "net/NetworkMonitor.hpp"
 
-#include <QMetaObject>
 #include <QPointer>
+
+#include <mutex>
 
 // clang-format off
 #include <winsock2.h>
@@ -68,24 +70,33 @@ NetSnapshot probeNetwork()
 
 struct NetworkMonitor::Impl {
     HANDLE notifyHandle = nullptr;
-    QPointer<NetworkMonitor> owner;
+    std::mutex mutex;
+    NetworkMonitor* owner = nullptr;
+    QPointer<NetworkMonitor> guard;
 
     static void WINAPI onInterfaceChange(PVOID context, PMIB_IPINTERFACE_ROW /*row*/, MIB_NOTIFICATION_TYPE /*type*/)
     {
         auto* impl = static_cast<Impl*>(context);
-        if (impl == nullptr || impl->owner.isNull()) {
+        if (impl == nullptr) {
             return;
         }
+        {
+            const std::scoped_lock lock(impl->mutex);
+            if (impl->owner == nullptr) {
+                return;
+            }
+        }
         const NetSnapshot snap = probeNetwork();
-        const QPointer<NetworkMonitor> owner = impl->owner;
-        QMetaObject::invokeMethod(
-            owner,
-            [owner, snap] {
-                if (!owner.isNull()) {
-                    owner->updateState(snap.connectivity, snap.metered);
-                }
-            },
-            Qt::QueuedConnection);
+        const std::scoped_lock lock(impl->mutex);
+        if (impl->owner == nullptr) {
+            return;
+        }
+        const QPointer<NetworkMonitor> ownerGuard = impl->guard;
+        handoff::post(impl->owner, [ownerGuard, snap] {
+            if (!ownerGuard.isNull()) {
+                ownerGuard->updateState(snap.connectivity, snap.metered);
+            }
+        });
     }
 };
 
@@ -94,6 +105,7 @@ NetworkMonitor::NetworkMonitor(QObject* parent)
     , m_impl(std::make_unique<Impl>())
 {
     m_impl->owner = this;
+    m_impl->guard = this;
     const NetSnapshot initial = probeNetwork();
     updateState(initial.connectivity, initial.metered);
 
@@ -102,9 +114,15 @@ NetworkMonitor::NetworkMonitor(QObject* parent)
 
 NetworkMonitor::~NetworkMonitor()
 {
-    if (m_impl && m_impl->notifyHandle != nullptr) {
-        (void)::CancelMibChangeNotify2(m_impl->notifyHandle);
-        m_impl->notifyHandle = nullptr;
+    if (m_impl) {
+        {
+            const std::scoped_lock lock(m_impl->mutex);
+            m_impl->owner = nullptr;
+        }
+        if (m_impl->notifyHandle != nullptr) {
+            (void)::CancelMibChangeNotify2(m_impl->notifyHandle);
+            m_impl->notifyHandle = nullptr;
+        }
     }
 }
 

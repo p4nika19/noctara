@@ -742,19 +742,22 @@ TEST_SUITE("cache.disklru")
         CHECK(again.get("cccccccccccccccc"));
     }
 
-    TEST_CASE("a rebuild deletes temp files left over from interrupted writes")
+    TEST_CASE("a rebuild deletes temp and replaced files left over from interrupted writes")
     {
         QTemporaryDir dir;
         REQUIRE(QDir(dir.path()).mkpath(QStringLiteral("aa")));
         const QString temp = dir.path() + QStringLiteral("/aa/.aaaaaaaaaaaaaaaa.123abc.tmp");
-        {
-            QFile file(temp);
+        const QString replaced = dir.path() + QStringLiteral("/aa/bbbbbbbbbbbbbbbb.replaced");
+        for (const QString& junk : {temp, replaced}) {
+            QFile file(junk);
             REQUIRE(file.open(QIODevice::WriteOnly));
             file.write(QByteArray(100, 'a'));
         }
+        CHECK(directorySize(dir.path()) == 0);
         DiskLru lru(dir.path(), 1 << 20, FileOps::posix());  // no index: rebuilt by scanning
         lru.load();
         CHECK_FALSE(QFileInfo::exists(temp));
+        CHECK_FALSE(QFileInfo::exists(replaced));
         CHECK(lru.bytes() == 0);
     }
 

@@ -1,6 +1,7 @@
 #include "auth/BrowserCookiePlatform.hpp"
 #include "auth/SecureBytes.hpp"
 #include "auth/Token.hpp"
+#include "core/FileIo.hpp"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -26,6 +27,12 @@
 #include <sqlite3.h>
 #include <string>
 #include <utility>
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <cerrno>
+#include <unistd.h>
+#endif
 
 namespace noctara::auth {
 
@@ -101,6 +108,56 @@ QHash<QString, QHash<QString, QString>> readProfilesIni(const QString& path)
     return sections;
 }
 
+// Copies a live browser database file using delete-sharing on Windows so an open browser (e.g. Firefox SQLite WAL)
+// does not block snapshot creation with ERROR_SHARING_VIOLATION.
+bool copyFileShared(const QString& source, const QString& target)
+{
+    const UniqueFd in = openFileReadOnly(source);
+    if (!in) {
+        return false;
+    }
+    QFile out(target);
+    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        return false;
+    }
+    (void)out.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    std::array<char, 65536> buffer{};
+    while (true) {
+#ifdef _WIN32
+        const int got = ::_read(in.get(), buffer.data(), static_cast<unsigned int>(buffer.size()));
+        if (got < 0) {
+            out.close();
+            QFile::remove(target);
+            return false;
+        }
+#else
+        const ssize_t got = ::read(in.get(), buffer.data(), buffer.size());
+        if (got < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            out.close();
+            QFile::remove(target);
+            return false;
+        }
+#endif
+        if (got == 0) {
+            break;
+        }
+        if (out.write(buffer.data(), static_cast<qint64>(got)) != static_cast<qint64>(got)) {
+            out.close();
+            QFile::remove(target);
+            return false;
+        }
+    }
+    if (!out.flush()) {
+        out.close();
+        QFile::remove(target);
+        return false;
+    }
+    return true;
+}
+
 class CookieSnapshot {
 public:
     explicit CookieSnapshot(const QString& source)
@@ -114,14 +171,14 @@ public:
             return;
         }
         m_path = m_directory.filePath(QStringLiteral("cookies.sqlite"));
-        if (!QFile::copy(source, m_path)) {
+        if (!copyFileShared(source, m_path)) {
             m_result = fail(ErrorCode::IoError, "Could not copy the browser cookie database");
             return;
         }
         // Without its WAL or rollback journal the copy would be an older (or torn) state of the database.
         for (const char* suffix : {"-wal", "-shm", "-journal"}) {
             const QString sidecar = source + QString::fromLatin1(suffix);
-            if (QFileInfo::exists(sidecar) && !QFile::copy(sidecar, m_path + QString::fromLatin1(suffix))) {
+            if (QFileInfo::exists(sidecar) && !copyFileShared(sidecar, m_path + QString::fromLatin1(suffix))) {
                 if (!QFileInfo::exists(sidecar)) {
                     continue;  // transient journal checkpointed and removed by the running browser
                 }
