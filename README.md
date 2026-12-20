@@ -11,10 +11,10 @@ Noctara is a native SoundCloud desktop client written in C++23 and Qt 6 Quick. I
 > [!NOTE]
 > **Geo-blocked regions & proxy recommendation**
 >
-> Если вы сидите с российского IP или IP любой другой страны с геоблоками, клиент получает треки с помощью обращений к официальным API SoundCloud и **не** обходит геоблокировки по умолчанию. Советуем приобрести или снять прокси — это недорого и просто. Соответствующие настройки уже есть в самом клиенте, и тогда все треки будут загружаться корректно.
+> Если вы сидите с российского IP или IP любой другой страны с геоблоками, клиент получает треки с помощью обращений к официальным API SoundCloud и **НЕ** обходит геоблокировки по умолчанию. Советую приобрести или снять прокси — это недорого и просто. Соответствующие настройки уже есть в самом клиенте, и тогда все треки будут загружаться корректно.
 >
 > <details>
-> <summary>English translation</summary>
+> <summary><b>English translation<b></summary>
 >
 > If you are connecting from a Russian IP or any other geo-blocked country, note that Noctara fetches tracks directly through the official SoundCloud API and does **not** bypass geo-blocks by default. We recommend buying or renting a proxy — it's inexpensive and easy to set up. Proxy settings are built right into the client so all tracks will load properly.
 >
