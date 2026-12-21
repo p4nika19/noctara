@@ -156,6 +156,11 @@ void AppController::triggerAction(const QString& actionId)
         restart();
     } else if (actionId == u"open-accounts") {
         Q_EMIT pageRequested(QStringLiteral("settings"), QStringLiteral("accounts"));
+#ifdef Q_OS_MACOS
+    } else if (actionId == u"open-full-disk-access") {
+        QDesktopServices::openUrl(
+            QUrl(QStringLiteral("x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")));
+#endif
     }
 }
 

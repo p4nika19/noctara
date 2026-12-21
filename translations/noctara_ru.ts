@@ -1274,12 +1274,12 @@
     <name>Errors</name>
     <message>
         <location filename="../src/i18n/ErrorMessages.cpp" line="+11"/>
-        <location line="+122"/>
+        <location line="+124"/>
         <source>Something went wrong.</source>
         <translation>Что-то пошло не так.</translation>
     </message>
     <message>
-        <location line="-121"/>
+        <location line="-123"/>
         <source>The operation was cancelled.</source>
         <translation>Операция отменена.</translation>
     </message>
@@ -1567,6 +1567,11 @@
         <location line="+2"/>
         <source>Skipped a protected track while casting.</source>
         <translation>Защищённый трек пропущен во время трансляции.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The system did not allow Noctara to read this browser&apos;s data.</source>
+        <translation>Система не разрешила Noctara прочитать данные этого браузера.</translation>
     </message>
     <message>
         <location line="+11"/>
@@ -2820,7 +2825,37 @@
         <translation>Открыть системные настройки</translation>
     </message>
     <message>
-        <location line="-692"/>
+        <location line="+14"/>
+        <source>Browser access blocked by macOS</source>
+        <translation>macOS ограничила доступ к данным браузера</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>macOS did not allow Noctara to read this browser&apos;s cookie database. Noctara only reads the SoundCloud oauth_token cookie from a temporary copy and never stores other cookies.</source>
+        <translation>macOS не разрешила Noctara прочитать базу cookie этого браузера. Noctara считывает только cookie oauth_token для SoundCloud из временной копии и никогда не сохраняет другие cookie.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open Privacy Settings</source>
+        <translation>Открыть настройки конфиденциальности</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>How to allow browser sign-in:
+1. Open System Settings → Privacy &amp; Security → Full Disk Access.
+2. Add and turn on Noctara (after updating Noctara, toggle it off and back on).
+3. Quit Noctara completely (⌘Q), reopen it, and click &quot;Import session…&quot; again.
+
+Alternatively, you can paste your OAuth token manually without granting Full Disk Access.</source>
+        <translation>Как разрешить вход через браузер:
+1. Откройте Системные настройки → Конфиденциальность и безопасность → Полный доступ к диску.
+2. Добавьте и включите Noctara (после обновления приложения выключите и снова включите переключатель).
+3. Полностью закройте Noctara (⌘Q), откройте снова и ещё раз нажмите «Импортировать сессию…».
+
+Либо вставьте OAuth-токен вручную — для этого «Полный доступ к диску» не нужен.</translation>
+    </message>
+    <message>
+        <location line="-713"/>
         <location line="+158"/>
         <location line="+42"/>
         <location line="+19"/>
@@ -7065,7 +7100,7 @@
 <context>
     <name>noctara::ui::AccountController</name>
     <message>
-        <location filename="../src/ui/AccountController.cpp" line="+208"/>
+        <location filename="../src/ui/AccountController.cpp" line="+217"/>
         <source>Paste your SoundCloud OAuth token to sign in.</source>
         <translation>Вставьте OAuth-токен SoundCloud, чтобы войти.</translation>
     </message>
@@ -7075,7 +7110,7 @@
         <translation>Сессия SoundCloud в Noctara</translation>
     </message>
     <message>
-        <location line="-139"/>
+        <location line="-148"/>
         <source>Could not inspect the installed browser profiles.</source>
         <translation>Не удалось просмотреть установленные профили браузеров.</translation>
     </message>
@@ -7118,7 +7153,12 @@
         <translation>Noctara не удалось разблокировать cookie этого браузера. Разблокируйте системную связку ключей и повторите попытку или вставьте OAuth-токен.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+8"/>
+        <source>The system did not allow Noctara to read this browser&apos;s cookies. Check the browser profile&apos;s file permissions, or paste your OAuth token.</source>
+        <translation>Система не разрешила Noctara прочитать cookie этого браузера. Проверьте права доступа к файлам профиля браузера или вставьте OAuth-токен.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>This browser&apos;s cookie encryption is not supported yet. Paste your OAuth token instead.</source>
         <translation>Шифрование cookie этого браузера пока не поддерживается. Вместо этого вставьте OAuth-токен.</translation>
     </message>
@@ -7133,12 +7173,12 @@
         <translation>Бесплатный</translation>
     </message>
     <message>
-        <location line="-217"/>
+        <location line="-226"/>
         <source>The selected browser profile is no longer available. Scan again.</source>
         <translation>Выбранный профиль браузера больше недоступен. Выполните сканирование снова.</translation>
     </message>
     <message>
-        <location line="+72"/>
+        <location line="+81"/>
         <source>That does not look like an OAuth token. Copy only the oauth_token value, without spaces.</source>
         <translation>Это не похоже на OAuth-токен. Скопируйте только значение oauth_token, без пробелов.</translation>
     </message>
@@ -7233,7 +7273,7 @@
         <translation>Обложка сохранена.</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+69"/>
         <source>More configuration problems were found. See the log for details.</source>
         <translation>Найдены и другие проблемы в настройках. Подробности — в журнале.</translation>
     </message>

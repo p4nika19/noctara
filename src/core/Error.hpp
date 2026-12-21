@@ -86,6 +86,9 @@ enum class ErrorCode : std::uint16_t {
     CastConnectionFailed,  // could not connect to or lost connection with the Cast device
     CastPlaybackFailed,    // the Cast device refused or failed to play the media
     CastDrmSkipped,        // protected track skipped while casting (by user setting)
+
+    // browser sign-in
+    BrowserDataBlocked,  // the OS refused to let Noctara read another app's data (e.g. macOS Full Disk Access)
 };
 
 // Stable English identifier, used in logs and diagnostics.

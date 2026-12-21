@@ -133,7 +133,7 @@ TEST_SUITE("i18n")
     TEST_CASE("every error code has a translated Russian message")
     {
         Fixture f("ru");
-        constexpr auto kLast = static_cast<int>(ErrorCode::CastDrmSkipped);
+        constexpr auto kLast = static_cast<int>(ErrorCode::BrowserDataBlocked);
         // errorCodeName names every enumerator (-Wswitch), so a code added after kLast has a name: move kLast then.
         REQUIRE(errorCodeName(static_cast<ErrorCode>(kLast + 1)) == "Unknown");
         for (int code = 0; code <= kLast; ++code) {

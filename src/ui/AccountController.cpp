@@ -156,6 +156,15 @@ void AccountController::importBrowserToken(const QString& profileId)
                 message = tr("Noctara could not unlock this browser's cookies. Unlock your desktop keyring and "
                              "try again, or paste your OAuth token.");
                 break;
+            case ErrorCode::BrowserDataBlocked:
+#ifdef Q_OS_MACOS
+                Q_EMIT browserDataBlocked();
+                return;
+#else
+                message = tr("The system did not allow Noctara to read this browser's cookies. Check the "
+                             "browser profile's file permissions, or paste your OAuth token.");
+                break;
+#endif
             case ErrorCode::Unsupported:
                 message = tr("This browser's cookie encryption is not supported yet. Paste your OAuth token "
                              "instead.");

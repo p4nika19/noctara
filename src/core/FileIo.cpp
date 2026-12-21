@@ -56,8 +56,8 @@ int win32ToErrno(DWORD err) noexcept
     case ERROR_FILE_EXISTS:
     case ERROR_ALREADY_EXISTS: return EEXIST;
     case ERROR_ACCESS_DENIED:
-    case ERROR_WRITE_PROTECT:
-    case ERROR_SHARING_VIOLATION: return EACCES;
+    case ERROR_WRITE_PROTECT: return EACCES;
+    case ERROR_SHARING_VIOLATION: return EBUSY;
     case ERROR_DISK_FULL:
     case ERROR_HANDLE_DISK_FULL: return ENOSPC;
     default: return EIO;

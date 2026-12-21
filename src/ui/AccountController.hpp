@@ -104,6 +104,8 @@ Q_SIGNALS:
     // A toast; `actionId` is handled by App.triggerAction (e.g. "open-accounts").
     void notice(const QString& kind, const QString& message, const QString& actionLabel = {},
                 const QString& actionId = {});
+    // Emitted on macOS when TCC blocks reading a browser's cookie database (Full Disk Access required).
+    void browserDataBlocked();
 
 private:
     void loadStored();

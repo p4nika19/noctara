@@ -185,7 +185,7 @@ public:
         }
         m_path = m_directory.filePath(QStringLiteral("cookies.sqlite"));
         if (Result<void> copied = copyFileShared(source, m_path); !copied) {
-            m_result = std::unexpected(copied.error());
+            m_result = std::unexpected(blockedByOs(copied.error()));
             return;
         }
         // Copy only persistent WAL / rollback journals (never -shm, which holds live process-local mmap state and is
@@ -199,7 +199,7 @@ public:
                 if (copied.error().code == ErrorCode::NotFound || !QFileInfo::exists(sidecar)) {
                     continue;  // transient journal checkpointed and removed by the running browser
                 }
-                m_result = std::unexpected(copied.error());
+                m_result = std::unexpected(blockedByOs(copied.error()));
                 return;
             }
         }
@@ -209,6 +209,16 @@ public:
     [[nodiscard]] const QString& path() const { return m_path; }
 
 private:
+    // Reading another app's files fails with EPERM/EACCES when the OS privacy layer blocks it (on macOS, Chrome's
+    // profile needs Full Disk Access). Report that separately: it is not the keyring/Keychain step failing.
+    static Error blockedByOs(Error error)
+    {
+        if (error.code == ErrorCode::PermissionDenied) {
+            error.code = ErrorCode::BrowserDataBlocked;
+        }
+        return error;
+    }
+
     // The copy holds every site's cookies: keep it on the per-user tmpfs ($XDG_RUNTIME_DIR, mode 0700) when there
     // is one, so it never reaches a disk.
     static QString snapshotTemplate()

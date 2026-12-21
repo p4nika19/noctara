@@ -496,6 +496,24 @@ TEST_SUITE("ui.account")
         CHECK(account.state() == AccountController::SignedOut);
         CHECK(h.session.token().isEmpty());
         CHECK_FALSE(h.stored().has_value());
+
+        // OS-level refusal to read browser files (e.g. macOS TCC Full Disk Access) is surfaced distinctly from
+        // desktop keyring errors.
+        QSignalSpy blocked(&account, &AccountController::browserDataBlocked);
+        const qsizetype noticesBefore = notice.count();
+        browsers.token =
+            fail(ErrorCode::BrowserDataBlocked, "Could not open browser cookie file: Operation not permitted");
+        account.importBrowserToken(QStringLiteral("profile-1"));
+#ifdef NOCTARA_OS_MACOS
+        REQUIRE(test::waitUntil([&] { return blocked.count() == 1; }, 3000));
+        CHECK(notice.count() == noticesBefore);
+#else
+        REQUIRE(test::waitUntil([&] { return notice.count() == noticesBefore + 1; }, 3000));
+        CHECK(blocked.isEmpty());
+        CHECK(notice.last().constFirst().toString() == u"error");
+        CHECK(notice.last().at(1).toString().contains(u"permissions"));
+#endif
+        CHECK(account.state() == AccountController::SignedOut);
     }
 }
 

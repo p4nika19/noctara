@@ -63,7 +63,7 @@ To allow launching after copying `Noctara.app` to `/Applications`, clear the qua
 xattr -cr /Applications/Noctara.app
 ```
 
-Because ad-hoc signatures change between builds, macOS Keychain may ask you to re-approve Noctara's access to saved credentials after updating to a new version.
+Because ad-hoc signatures change between builds, macOS Keychain may ask you to re-approve Noctara's access to saved credentials after updating to a new version. To import a SoundCloud session from Chrome or another browser on macOS, grant Noctara **Full Disk Access** (*System Settings → Privacy & Security → Full Disk Access*) and restart it (or paste your OAuth token manually).
 
 </details>
 

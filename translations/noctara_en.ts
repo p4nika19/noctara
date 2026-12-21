@@ -1266,12 +1266,12 @@
     <name>Errors</name>
     <message>
         <location filename="../src/i18n/ErrorMessages.cpp" line="+11"/>
-        <location line="+122"/>
+        <location line="+124"/>
         <source>Something went wrong.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-121"/>
+        <location line="-123"/>
         <source>The operation was cancelled.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1558,6 +1558,11 @@
     <message>
         <location line="+2"/>
         <source>Skipped a protected track while casting.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The system did not allow Noctara to read this browser&apos;s data.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2800,7 +2805,32 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-692"/>
+        <location line="+14"/>
+        <source>Browser access blocked by macOS</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>macOS did not allow Noctara to read this browser&apos;s cookie database. Noctara only reads the SoundCloud oauth_token cookie from a temporary copy and never stores other cookies.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open Privacy Settings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>How to allow browser sign-in:
+1. Open System Settings → Privacy &amp; Security → Full Disk Access.
+2. Add and turn on Noctara (after updating Noctara, toggle it off and back on).
+3. Quit Noctara completely (⌘Q), reopen it, and click &quot;Import session…&quot; again.
+
+Alternatively, you can paste your OAuth token manually without granting Full Disk Access.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-713"/>
         <location line="+158"/>
         <location line="+42"/>
         <location line="+19"/>
@@ -7038,7 +7068,7 @@
 <context>
     <name>noctara::ui::AccountController</name>
     <message>
-        <location filename="../src/ui/AccountController.cpp" line="+208"/>
+        <location filename="../src/ui/AccountController.cpp" line="+217"/>
         <source>Paste your SoundCloud OAuth token to sign in.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7048,7 +7078,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-139"/>
+        <location line="-148"/>
         <source>Could not inspect the installed browser profiles.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7091,7 +7121,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+8"/>
+        <source>The system did not allow Noctara to read this browser&apos;s cookies. Check the browser profile&apos;s file permissions, or paste your OAuth token.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>This browser&apos;s cookie encryption is not supported yet. Paste your OAuth token instead.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7106,12 +7141,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-217"/>
+        <location line="-226"/>
         <source>The selected browser profile is no longer available. Scan again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+72"/>
+        <location line="+81"/>
         <source>That does not look like an OAuth token. Copy only the oauth_token value, without spaces.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7206,7 +7241,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+69"/>
         <source>More configuration problems were found. See the log for details.</source>
         <translation type="unfinished"></translation>
     </message>

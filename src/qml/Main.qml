@@ -796,6 +796,29 @@ Window {
             onClicked: Player.openVisualizerPermissionSettings()
         }
     }
+    Connections {
+        target: Account
+        ignoreUnknownSignals: true
+        function onBrowserDataBlocked() {
+            browserDataBlockedDialog.open()
+        }
+    }
+    Dialog {
+        id: browserDataBlockedDialog
+        objectName: "browserDataBlockedDialog"
+        title: qsTr("Browser access blocked by macOS")
+        message: qsTr("macOS did not allow Noctara to read this browser's cookie database. Noctara only reads the SoundCloud oauth_token cookie from a temporary copy and never stores other cookies.")
+        confirmText: qsTr("Open Privacy Settings")
+        onAccepted: App.triggerAction("open-full-disk-access")
+
+        Text {
+            width: parent.width
+            text: qsTr("How to allow browser sign-in:\n1. Open System Settings → Privacy & Security → Full Disk Access.\n2. Add and turn on Noctara (after updating Noctara, toggle it off and back on).\n3. Quit Noctara completely (⌘Q), reopen it, and click \"Import session…\" again.\n\nAlternatively, you can paste your OAuth token manually without granting Full Disk Access.")
+            font: Theme.font.body
+            color: Theme.colors.textPrimary
+            wrapMode: Text.Wrap
+        }
+    }
 
     ToastHost { anchors.fill: parent; z: 6 }
     ResizeEdges {

@@ -17,6 +17,9 @@
 #include <optional>
 #include <sqlite3.h>
 #include <string>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 using namespace noctara;
 
@@ -370,6 +373,30 @@ TEST_SUITE("auth.browser-cookies")
         token = importToken(source, chromiumProfile(database));
         REQUIRE(token);
         CHECK(*token == QByteArrayLiteral("dot-host"));
+    }
+
+    TEST_CASE("an unreadable cookie database is reported as blocked by the system, not as a keyring problem")
+    {
+#ifdef _WIN32
+        MESSAGE("POSIX file mode bits do not apply on Windows; skipped");
+        return;
+#else
+        if (::geteuid() == 0) {
+            MESSAGE("permissions do not apply to root; skipped");
+            return;
+        }
+        QTemporaryDir home;
+        const QString database =
+            makeChromiumProfile(home.path() + QStringLiteral("/.config/chromium"),
+                                {.encrypted = encryptChromium("secret", "right", "v11", "soundcloud.com")});
+        // macOS answers EPERM for another app's data without Full Disk Access; mode 000 gives EACCES, same path.
+        REQUIRE(QFile::setPermissions(database, QFileDevice::Permissions{}));
+        FakeKeyring keyring{.answer = std::optional<QByteArray>("right")};
+        auth::BrowserCookieSource source(home.path(), keyring.provider());
+        CHECK(test::errorOf(importToken(source, chromiumProfile(database))) == ErrorCode::BrowserDataBlocked);
+        CHECK(keyring.calls == 0);  // never asked for the Safe Storage password
+        REQUIRE(QFile::setPermissions(database, QFileDevice::ReadOwner | QFileDevice::WriteOwner));
+#endif
     }
 
     TEST_CASE("v11 without a keyring password falls back to the empty password")

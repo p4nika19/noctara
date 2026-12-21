@@ -129,6 +129,8 @@ QString errorMessage(ErrorCode code)
         return QCoreApplication::translate("Errors", "The Cast device could not play this track.");
     case ErrorCode::CastDrmSkipped:
         return QCoreApplication::translate("Errors", "Skipped a protected track while casting.");
+    case ErrorCode::BrowserDataBlocked:
+        return QCoreApplication::translate("Errors", "The system did not allow Noctara to read this browser's data.");
     }
     return QCoreApplication::translate("Errors", "Something went wrong.");
 }
