@@ -15,7 +15,9 @@
 #include "core/FileIo.hpp"
 #include "media/CoverFiles.hpp"
 #include "media/Decoder.hpp"
+#include "media/LoudnessNormalizer.hpp"
 #include "media/Mixer.hpp"
+#include "media/SpectrumAnalyzer.hpp"
 #ifdef NOCTARA_OS_LINUX
 #include "media/Mpris.hpp"
 #include "media/OtherPlayers.hpp"
@@ -341,6 +343,10 @@ public:
     }
     void setGain(double value) override { gain = value; }
     void setCrossfade(std::int64_t ms) override { crossfade = ms; }
+    void setVisualizerEnabled(bool enabled) override { visualizerEnabled = enabled; }
+    void retryVisualizerPermission() override { ++retryPermissionCalls; }
+    [[nodiscard]] bool supportsVisualizerPermissionSettings() const override { return supportsPermSettings; }
+    void openVisualizerPermissionSettings() override { ++openPermissionSettingsCalls; }
     [[nodiscard]] BackendState state() const override { return m_state; }
     [[nodiscard]] std::int64_t position() const override { return m_position; }
     [[nodiscard]] bool buffering() const override { return false; }
@@ -356,6 +362,7 @@ public:
         m_state = state;
         Q_EMIT stateChanged();
     }
+    void emitVisualizerPermissionDenied() { Q_EMIT visualizerPermissionDenied(); }
 
     std::vector<PlaybackSource> loads;
     std::vector<std::int64_t> startPositions;
@@ -363,6 +370,10 @@ public:
     std::optional<PlaybackSource> next;
     double gain = -1;
     std::int64_t crossfade = -1;
+    bool visualizerEnabled = false;
+    bool supportsPermSettings = false;
+    int retryPermissionCalls = 0;
+    int openPermissionSettingsCalls = 0;
     QPointer<QObject> usedBy;
 
 private:
@@ -1849,5 +1860,246 @@ TEST_SUITE("ui.waveform")
     {
         CHECK(ui::storedBars({0.0, 0.5}, 4) == std::vector<bool>{true, true, false, false});
         CHECK(ui::storedBars({0.3, 0.4, 0.8, 1.0}, 5) == std::vector<bool>{false, true, false, false, true});
+    }
+}
+
+TEST_SUITE("media.normalization")
+{
+    namespace {
+    // Generates interleaved stereo 1 kHz sine at the given RMS dBFS amplitude.
+    std::vector<float> makeTone(int sampleRate, double seconds, double amplitude)
+    {
+        const auto frames = static_cast<std::size_t>(std::llround(sampleRate * seconds));
+        std::vector<float> pcm(frames * 2);
+        constexpr double kFreq = 1000.0;
+        const double step = 2.0 * std::numbers::pi * kFreq / static_cast<double>(sampleRate);
+        for (std::size_t i = 0; i < frames; ++i) {
+            const auto sample = static_cast<float>(amplitude * std::sin(static_cast<double>(i) * step));
+            pcm[i * 2] = sample;
+            pcm[(i * 2) + 1] = sample;
+        }
+        return pcm;
+    }
+
+    double tailRms(const std::vector<float>& pcm, std::size_t tailFrames)
+    {
+        const std::size_t totalFrames = pcm.size() / 2;
+        const std::size_t start = totalFrames > tailFrames ? totalFrames - tailFrames : 0;
+        double sum = 0.0;
+        std::size_t count = 0;
+        for (std::size_t i = start; i < totalFrames; ++i) {
+            const double l = static_cast<double>(pcm[i * 2]);
+            const double r = static_cast<double>(pcm[(i * 2) + 1]);
+            sum += (l * l) + (r * r);
+            count += 2;
+        }
+        return count > 0 ? std::sqrt(sum / static_cast<double>(count)) : 0.0;
+    }
+    }  // namespace
+
+    TEST_CASE("soft loudness normalization adjusts quiet and loud tracks independently while preserving character")
+    {
+        constexpr AudioFormat kFmt{.sampleRate = 48000, .channels = 2};
+
+        // Loud track (~ -5 LUFS, amp ~0.6): at default 55% loud reduction it is attenuated gently,
+        // still louder than normal (-14 LUFS, amp ~0.2), while 100% pulls it down further and 0% leaves it alone.
+        LoudnessNormalizer loudGentle(kFmt);
+        loudGentle.setConfig({.enabled = true, .quietStrength = 0.55F, .loudStrength = 0.55F});
+        std::vector<float> loudPcm = makeTone(48000, 3.0, 0.6);
+        const double loudRawRms = tailRms(loudPcm, 4800);
+        loudGentle.process(loudPcm);
+        const double loudGentleRms = tailRms(loudPcm, 4800);
+
+        LoudnessNormalizer loudFull(kFmt);
+        loudFull.setConfig({.enabled = true, .quietStrength = 0.55F, .loudStrength = 1.0F});
+        std::vector<float> loudFullPcm = makeTone(48000, 3.0, 0.6);
+        loudFull.process(loudFullPcm);
+        const double loudFullRms = tailRms(loudFullPcm, 4800);
+
+        LoudnessNormalizer loudZero(kFmt);
+        loudZero.setConfig({.enabled = true, .quietStrength = 1.0F, .loudStrength = 0.0F});
+        std::vector<float> loudZeroPcm = makeTone(48000, 3.0, 0.6);
+        loudZero.process(loudZeroPcm);
+        const double loudZeroRms = tailRms(loudZeroPcm, 4800);
+
+        CHECK(loudZeroRms == doctest::Approx(loudRawRms).epsilon(0.02));
+        CHECK(loudGentleRms < loudRawRms * 0.85);
+        CHECK(loudGentleRms > loudFullRms * 1.15);
+
+        // Quiet track (~ -25 LUFS, amp ~0.055): boosted gently at 55%, boosted hard at 100%, untouched at 0%.
+        LoudnessNormalizer quietGentle(kFmt);
+        quietGentle.setConfig({.enabled = true, .quietStrength = 0.55F, .loudStrength = 0.55F});
+        std::vector<float> quietPcm = makeTone(48000, 4.0, 0.055);
+        const double quietRawRms = tailRms(quietPcm, 4800);
+        quietGentle.process(quietPcm);
+        const double quietGentleRms = tailRms(quietPcm, 4800);
+
+        LoudnessNormalizer quietFull(kFmt);
+        quietFull.setConfig({.enabled = true, .quietStrength = 1.0F, .loudStrength = 0.1F});
+        std::vector<float> quietFullPcm = makeTone(48000, 4.0, 0.055);
+        quietFull.process(quietFullPcm);
+        const double quietFullRms = tailRms(quietFullPcm, 4800);
+
+        LoudnessNormalizer quietZero(kFmt);
+        quietZero.setConfig({.enabled = true, .quietStrength = 0.0F, .loudStrength = 1.0F});
+        std::vector<float> quietZeroPcm = makeTone(48000, 4.0, 0.055);
+        quietZero.process(quietZeroPcm);
+        const double quietZeroRms = tailRms(quietZeroPcm, 4800);
+
+        CHECK(quietZeroRms == doctest::Approx(quietRawRms).epsilon(0.02));
+        CHECK(quietGentleRms > quietRawRms * 1.25);
+        CHECK(quietFullRms > quietGentleRms * 1.15);
+    }
+
+    TEST_CASE("peak safety limiter prevents clipping on boosted transients and relative gate avoids pumping")
+    {
+        constexpr AudioFormat kFmt{.sampleRate = 48000, .channels = 2};
+        LoudnessNormalizer norm(kFmt);
+        norm.setConfig({.enabled = true, .quietStrength = 1.0F, .loudStrength = 1.0F});
+
+        // Establish a high quiet boost on a very quiet track, then hit it with a sudden 0.65 peak transient.
+        std::vector<float> quiet = makeTone(48000, 4.0, 0.04);
+        norm.process(quiet);
+        REQUIRE(norm.currentGain() > 2.0F);
+        std::vector<float> spike(2048, 0.04F);
+        spike[100] = 0.65F;
+        spike[101] = -0.65F;
+        norm.process(spike);
+        for (const float s : spike) {
+            CHECK(std::abs(s) < 1.0F);
+        }
+
+        // Relative gate: after a loud chorus, a 14 dB quieter bridge must not pump gain upward.
+        norm.reset();
+        std::vector<float> chorus = makeTone(48000, 2.5, 0.5);
+        norm.process(chorus);
+        const float chorusGain = norm.currentGain();
+        REQUIRE(chorusGain < 0.85F);
+        std::vector<float> bridge = makeTone(48000, 3.0, 0.08);
+        norm.process(bridge);
+        CHECK(norm.currentGain() <= chorusGain + 0.08F);
+    }
+
+    TEST_CASE("SpectrumAnalyzer separates low and high frequencies and Mixer tap respects enabled flag")
+    {
+        SpectrumAnalyzer analyzer;
+        std::array<float, SpectrumAnalyzer::kFftSize> bass{};
+        std::array<float, SpectrumAnalyzer::kFftSize> treble{};
+        for (std::size_t i = 0; i < SpectrumAnalyzer::kFftSize; ++i) {
+            const double t = static_cast<double>(i) / 48000.0;
+            bass[i] = static_cast<float>(0.6 * std::sin(2.0 * std::numbers::pi * 120.0 * t));
+            treble[i] = static_cast<float>(0.6 * std::sin(2.0 * std::numbers::pi * 5000.0 * t));
+        }
+
+        for (int pass = 0; pass < 6; ++pass) {
+            analyzer.analyze(bass, 48000);
+        }
+        float lowPeak = 0.0F;
+        float highPeak = 0.0F;
+        for (std::size_t i = 0; i < 8; ++i) {
+            lowPeak = std::max(lowPeak, analyzer.bands()[i]);
+        }
+        for (std::size_t i = 20; i < SpectrumAnalyzer::kBandCount; ++i) {
+            highPeak = std::max(highPeak, analyzer.bands()[i]);
+        }
+        CHECK(lowPeak > 0.35F);
+        CHECK(lowPeak > highPeak * 2.0F);
+
+        analyzer.reset();
+        for (int pass = 0; pass < 6; ++pass) {
+            analyzer.analyze(treble, 48000);
+        }
+        lowPeak = 0.0F;
+        highPeak = 0.0F;
+        for (std::size_t i = 0; i < 8; ++i) {
+            lowPeak = std::max(lowPeak, analyzer.bands()[i]);
+        }
+        for (std::size_t i = 20; i < SpectrumAnalyzer::kBandCount; ++i) {
+            highPeak = std::max(highPeak, analyzer.bands()[i]);
+        }
+        CHECK(highPeak > 0.35F);
+        CHECK(highPeak > lowPeak * 2.0F);
+
+        bool stillActive = true;
+        for (int step = 0; step < 120 && stillActive; ++step) {
+            stillActive = analyzer.decay();
+        }
+        CHECK_FALSE(stillActive);
+
+        // Mixer audio tap captures pre-volume mono samples only while enabled.
+        constexpr AudioFormat kFmt{.sampleRate = 48000, .channels = 2};
+        auto ring = std::make_shared<PcmRing>(2, 4096);
+        std::vector<float> tone = makeTone(48000, 0.05, 0.5);
+        std::stop_source stop;
+        REQUIRE(ring->write(tone, stop.get_token()));
+        Mixer mixer(kFmt);
+        mixer.setGain(0.05F);  // very low volume slider must not flatten the visualizer tap
+        mixer.setVoices(ring, nullptr);
+        std::vector<float> out(2048, 0.0F);
+        std::array<float, 256> tapped{};
+        mixer.render(out);
+        CHECK(mixer.copyVisualizerSamples(tapped) == 0);
+
+        mixer.setVisualizerEnabled(true);
+        mixer.render(out);
+        const std::size_t copied = mixer.copyVisualizerSamples(tapped);
+        CHECK(copied == tapped.size());
+        float maxTap = 0.0F;
+        for (const float s : tapped) {
+            maxTap = std::max(maxTap, std::abs(s));
+        }
+        CHECK(maxTap > 0.2F);  // pre-volume signal preserved despite 5% volume gain
+
+        // Latency-aligned read returns the earlier segment matching what is currently heard rather than the newest
+        // rendered chunk, and disabling/re-enabling resets the baseline cleanly.
+        auto seqRing = std::make_shared<PcmRing>(2, 8192);
+        std::vector<float> firstHalf(4096 * 2, 0.25F);
+        std::vector<float> secondHalf(4096 * 2, 0.75F);
+        REQUIRE(seqRing->write(firstHalf, stop.get_token()));
+        Mixer latencyMixer(kFmt);
+        latencyMixer.setVisualizerEnabled(true);
+        latencyMixer.setVoices(seqRing, nullptr);
+        std::vector<float> block(4096 * 2, 0.0F);
+        latencyMixer.render(block);
+        REQUIRE(seqRing->write(secondHalf, stop.get_token()));
+        latencyMixer.render(block);
+
+        std::array<float, 512> delayed{};
+        REQUIRE(latencyMixer.copyVisualizerSamples(delayed, /*latencyFrames=*/4800) == delayed.size());
+        CHECK(static_cast<double>(delayed[0]) == doctest::Approx(0.25).epsilon(0.05));
+
+        latencyMixer.setVisualizerEnabled(false);
+        CHECK(latencyMixer.copyVisualizerSamples(delayed) == 0);
+        latencyMixer.setVisualizerEnabled(true);
+        CHECK(latencyMixer.copyVisualizerSamples(delayed) == 0);  // old samples before re-enable are ignored
+    }
+
+    TEST_CASE("PlaybackController reverts discovery wave on visualizer permission denial and supports retry")
+    {
+        Player player({}, {{1, apiTrack(1, true)}}, /*withProtected=*/true);
+        player.protectedBackend.supportsPermSettings = true;
+        REQUIRE(player.store.setUserValue(settings::keys::DiscoveryWaveMode, QStringLiteral("visualizer")));
+        player.controller->setVisualizerActive(true);
+        CHECK(player.backend.visualizerEnabled);
+        CHECK(player.protectedBackend.visualizerEnabled);
+        CHECK(player.controller->canOpenVisualizerPermissionSettings());
+        CHECK_FALSE(player.controller->visualizerPermissionDenied());
+
+        QSignalSpy deniedSpy(player.controller.get(), &PlaybackController::visualizerPermissionDeniedChanged);
+        QSignalSpy revertedSpy(player.controller.get(), &PlaybackController::visualizerPermissionReverted);
+        player.protectedBackend.emitVisualizerPermissionDenied();
+
+        CHECK(player.controller->visualizerPermissionDenied());
+        CHECK(deniedSpy.size() == 1);
+        CHECK(revertedSpy.size() == 1);
+        CHECK(player.store.stringValue(settings::keys::DiscoveryWaveMode) == u"ambient");
+
+        player.controller->openVisualizerPermissionSettings();
+        CHECK(player.protectedBackend.openPermissionSettingsCalls == 1);
+
+        player.controller->retryVisualizerPermission();
+        CHECK(player.protectedBackend.retryPermissionCalls == 1);
+        CHECK_FALSE(player.controller->visualizerPermissionDenied());
+        CHECK(player.store.stringValue(settings::keys::DiscoveryWaveMode) == u"visualizer");
     }
 }

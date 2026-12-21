@@ -7,11 +7,15 @@ T.TextField {
 
     property string iconName
     property bool monospace: false
+    property bool clearable: false
+    property string clearText: qsTr("Clear")
+    property bool dismissOnOutsideClick: false
+    signal cleared()
 
     implicitWidth: Math.max(220 * Theme.scale, implicitBackgroundWidth)
     implicitHeight: Theme.space.controlHeight
     leftPadding: iconName.length > 0 ? Theme.space.xl + Theme.space.lg : Theme.space.lg
-    rightPadding: Theme.space.md
+    rightPadding: clearable && length > 0 ? clearButton.width + Theme.space.xs * 2 : Theme.space.md
     verticalAlignment: TextInput.AlignVCenter
     font: monospace ? Theme.font.mono : Theme.font.body
     color: Theme.colors.textPrimary
@@ -65,5 +69,26 @@ T.TextField {
             size: Theme.space.iconSizeSmall
             color: Theme.targetColors.iconSecondary
         }
+    }
+
+    FocusDismiss {
+        target: control
+        active: control.dismissOnOutsideClick && control.activeFocus
+    }
+
+    IconButton {
+        id: clearButton
+        objectName: "clearButton"
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.space.xs
+        anchors.verticalCenter: parent.verticalCenter
+        width: Theme.space.controlHeightSmall
+        height: width
+        visible: control.clearable && control.length > 0
+        material: "flat"
+        iconName: "x"
+        iconSize: Theme.space.iconSizeSmall
+        text: control.clearText
+        onClicked: control.cleared()
     }
 }

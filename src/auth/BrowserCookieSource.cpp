@@ -19,13 +19,17 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstring>
+#include <format>
 #include <limits>
 #include <memory>
 #include <openssl/evp.h>
 #include <optional>
 #include <sqlite3.h>
 #include <string>
+#include <system_error>
+#include <thread>
 #include <utility>
 #ifdef _WIN32
 #include <io.h>
@@ -110,15 +114,18 @@ QHash<QString, QHash<QString, QString>> readProfilesIni(const QString& path)
 
 // Copies a live browser database file using delete-sharing on Windows so an open browser (e.g. Firefox SQLite WAL)
 // does not block snapshot creation with ERROR_SHARING_VIOLATION.
-bool copyFileShared(const QString& source, const QString& target)
+Result<void> copyFileShared(const QString& source, const QString& target)
 {
     const UniqueFd in = openFileReadOnly(source);
     if (!in) {
-        return false;
+        const int err = errno;
+        return fail(errorCodeFromErrno(err),
+                    std::format("Could not open browser cookie file: {}", std::generic_category().message(err)));
     }
     QFile out(target);
     if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        return false;
+        return fail(ErrorCode::IoError,
+                    std::format("Could not create cookie snapshot file: {}", out.errorString().toStdString()));
     }
     (void)out.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
     std::array<char, 65536> buffer{};
@@ -126,9 +133,11 @@ bool copyFileShared(const QString& source, const QString& target)
 #ifdef _WIN32
         const int got = ::_read(in.get(), buffer.data(), static_cast<unsigned int>(buffer.size()));
         if (got < 0) {
+            const int err = errno;
             out.close();
             QFile::remove(target);
-            return false;
+            return fail(errorCodeFromErrno(err),
+                        std::format("Could not read browser cookie file: {}", std::generic_category().message(err)));
         }
 #else
         const ssize_t got = ::read(in.get(), buffer.data(), buffer.size());
@@ -136,26 +145,30 @@ bool copyFileShared(const QString& source, const QString& target)
             if (errno == EINTR) {
                 continue;
             }
+            const int err = errno;
             out.close();
             QFile::remove(target);
-            return false;
+            return fail(errorCodeFromErrno(err),
+                        std::format("Could not read browser cookie file: {}", std::generic_category().message(err)));
         }
 #endif
         if (got == 0) {
             break;
         }
         if (out.write(buffer.data(), static_cast<qint64>(got)) != static_cast<qint64>(got)) {
+            const std::string detail = out.errorString().toStdString();
             out.close();
             QFile::remove(target);
-            return false;
+            return fail(ErrorCode::IoError, "Could not write cookie snapshot file: " + detail);
         }
     }
     if (!out.flush()) {
+        const std::string detail = out.errorString().toStdString();
         out.close();
         QFile::remove(target);
-        return false;
+        return fail(ErrorCode::IoError, "Could not flush cookie snapshot file: " + detail);
     }
-    return true;
+    return {};
 }
 
 class CookieSnapshot {
@@ -171,18 +184,22 @@ public:
             return;
         }
         m_path = m_directory.filePath(QStringLiteral("cookies.sqlite"));
-        if (!copyFileShared(source, m_path)) {
-            m_result = fail(ErrorCode::IoError, "Could not copy the browser cookie database");
+        if (Result<void> copied = copyFileShared(source, m_path); !copied) {
+            m_result = std::unexpected(copied.error());
             return;
         }
-        // Without its WAL or rollback journal the copy would be an older (or torn) state of the database.
-        for (const char* suffix : {"-wal", "-shm", "-journal"}) {
+        // Copy only persistent WAL / rollback journals (never -shm, which holds live process-local mmap state and is
+        // rebuilt cleanly by SQLite when opening our private temporary copy).
+        for (const char* suffix : {"-wal", "-journal"}) {
             const QString sidecar = source + QString::fromLatin1(suffix);
-            if (QFileInfo::exists(sidecar) && !copyFileShared(sidecar, m_path + QString::fromLatin1(suffix))) {
-                if (!QFileInfo::exists(sidecar)) {
+            if (!QFileInfo::exists(sidecar)) {
+                continue;
+            }
+            if (Result<void> copied = copyFileShared(sidecar, m_path + QString::fromLatin1(suffix)); !copied) {
+                if (copied.error().code == ErrorCode::NotFound || !QFileInfo::exists(sidecar)) {
                     continue;  // transient journal checkpointed and removed by the running browser
                 }
-                m_result = fail(ErrorCode::IoError, "Could not copy the browser cookie database journal");
+                m_result = std::unexpected(copied.error());
                 return;
             }
         }
@@ -206,12 +223,22 @@ private:
     Result<void> m_result;
 };
 
+// Opens our private temporary copy (never the browser's live file) read-write so SQLite can cleanly recover a hot
+// rollback -journal or rebuild the -shm index for a copied -wal from a running browser (SQLITE_OPEN_READONLY fails
+// with SQLITE_READONLY on hot journals or missing -shm files).
 Result<Database> openSnapshot(const QString& path)
 {
     sqlite3* rawDatabase = nullptr;
     const QByteArray native = QFile::encodeName(path);
-    if (sqlite3_open_v2(native.constData(), &rawDatabase, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nullptr) !=
-        SQLITE_OK) {
+    int rc = sqlite3_open_v2(native.constData(), &rawDatabase, SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOMUTEX, nullptr);
+    if (rc != SQLITE_OK) {
+        if (rawDatabase != nullptr) {
+            sqlite3_close_v2(rawDatabase);
+            rawDatabase = nullptr;
+        }
+        rc = sqlite3_open_v2(native.constData(), &rawDatabase, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nullptr);
+    }
+    if (rc != SQLITE_OK) {
         const std::string detail = rawDatabase != nullptr ? sqlite3_errmsg(rawDatabase) : "sqlite open failed";
         if (rawDatabase != nullptr) {
             sqlite3_close_v2(rawDatabase);
@@ -737,10 +764,21 @@ void BrowserCookieSource::importToken(const BrowserProfile& profile, QObject* co
 {
     deliver(QtConcurrent::run(&m_pool,
                               [profile, passwords = m_passwords] -> Result<QByteArray> {
-                                  if (profile.family == BrowserFamily::Firefox) {
-                                      return readFirefox(profile.databasePath);
+                                  const auto attempt = [&] -> Result<QByteArray> {
+                                      if (profile.family == BrowserFamily::Firefox) {
+                                          return readFirefox(profile.databasePath);
+                                      }
+                                      return readChromium(profile, passwords);
+                                  };
+                                  Result<QByteArray> first = attempt();
+                                  if (!first && (first.error().code == ErrorCode::IoError ||
+                                                 first.error().code == ErrorCode::Corrupt ||
+                                                 first.error().code == ErrorCode::ParseError)) {
+                                      // A running browser may have been mid-checkpoint while snapshotting: retry once.
+                                      std::this_thread::sleep_for(std::chrono::milliseconds(40));
+                                      return attempt();
                                   }
-                                  return readChromium(profile, passwords);
+                                  return first;
                               }),
             context, std::move(callback));
 }

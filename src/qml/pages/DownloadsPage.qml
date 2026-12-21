@@ -641,6 +641,8 @@ Item {
                         id: tabSwitch
                         objectName: "downloadsTabSwitch"
                         anchors.left: parent.left
+                        anchors.right: tabRight.left
+                        anchors.rightMargin: Theme.space.md
                         anchors.verticalCenter: parent.verticalCenter
                         currentId: root.tab
                         model: [
@@ -660,7 +662,10 @@ Item {
                         Text {
                             id: tabMeta
                             anchors.verticalCenter: parent.verticalCenter
-                            visible: text.length > 0 && parent.parent.width >= 660 * Theme.scale
+                            visible: text.length > 0
+                                     && parent.parent.width >= Math.max(660 * Theme.scale,
+                                                                        tabSwitch.implicitWidth + addCustomBtn.implicitWidth
+                                                                        + implicitWidth + Theme.space.md * 3)
                             text: {
                                 if (Format.revision < 0 || root.activeCount === 0)
                                     return ""

@@ -663,4 +663,59 @@ TEST_SUITE("auth.browser-cookies")
         REQUIRE(token);
         CHECK(*token == QByteArrayLiteral("in-wal"));
     }
+
+    TEST_CASE(
+        "reads a Chromium cookie database with an active hot rollback journal without modifying the live database")
+    {
+        QTemporaryDir home;
+        const QString root = home.path() + QStringLiteral("/.config/chromium");
+        const QString path = makeChromiumProfile(
+            root, {.encrypted = encryptChromium("committed-token", "peanuts", "v10", "soundcloud.com")});
+        auto writer = openDatabase(path);
+        execute(writer.get(), "PRAGMA journal_mode=DELETE");
+        // Start an uncommitted write transaction so SQLite keeps a real hot -journal file on disk while running.
+        execute(writer.get(), "BEGIN IMMEDIATE");
+        execute(writer.get(), "UPDATE cookies SET value='uncommitted' WHERE name='oauth_token'");
+        const QString journalPath = path + QStringLiteral("-journal");
+        REQUIRE(QFileInfo::exists(journalPath));
+        REQUIRE(QFileInfo(journalPath).size() > 0);
+        const QByteArray liveBefore = fileContents(path);
+
+        auth::BrowserCookieSource source(home.path(), {});
+        auto token = importToken(source, chromiumProfile(path));
+        REQUIRE_MESSAGE(token, test::describe(token));
+        CHECK(*token == QByteArrayLiteral("committed-token"));
+        CHECK(fileContents(path) == liveBefore);
+
+        execute(writer.get(), "ROLLBACK");
+    }
+
+    TEST_CASE("reads a Chromium WAL database even when -shm is absent or stale")
+    {
+        QTemporaryDir home;
+        const QString root = home.path() + QStringLiteral("/.config/chromium");
+        const QString path = root + QStringLiteral("/Default/Network/Cookies");
+        auto writer = openDatabase(path);
+        execute(writer.get(), "PRAGMA journal_mode=WAL");
+        execute(writer.get(), kChromiumSchema);
+        setChromiumVersion(writer.get(), 24);
+        insertChromiumCookie(writer.get(),
+                             {.encrypted = encryptChromium("wal-no-shm-token", "peanuts", "v10", "soundcloud.com")});
+        REQUIRE(QFileInfo::exists(path + QStringLiteral("-wal")));
+
+        // Corrupt the live -shm copy's sibling on disk? Never touch live -shm; instead copy DB+-wal alone (no -shm)
+        // into a separate profile directory so recovery must rebuild -shm on our private snapshot.
+        QTemporaryDir isolated;
+        const QString isolatedPath = isolated.path() + QStringLiteral("/Default/Network/Cookies");
+        REQUIRE(QDir().mkpath(QFileInfo(isolatedPath).absolutePath()));
+        REQUIRE(QFile::copy(path, isolatedPath));
+        REQUIRE(QFile::copy(path + QStringLiteral("-wal"), isolatedPath + QStringLiteral("-wal")));
+        REQUIRE_FALSE(QFileInfo::exists(isolatedPath + QStringLiteral("-shm")));
+
+        auth::BrowserCookieSource source(isolated.path(), {});
+        auto token = importToken(source, chromiumProfile(isolatedPath));
+        REQUIRE_MESSAGE(token, test::describe(token));
+        CHECK(*token == QByteArrayLiteral("wal-no-shm-token"));
+        CHECK_FALSE(QFileInfo::exists(isolatedPath + QStringLiteral("-shm")));
+    }
 }

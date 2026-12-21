@@ -29,6 +29,9 @@ GlassPanel {
                                       >= 96 * Theme.scale
     readonly property bool fullPlayerOpen: bar.Window.window && bar.Window.window.fullPlayer === true
     readonly property real progress: !fullPlayerOpen && Player.duration > 0 ? Math.min(1, Player.position / Player.duration) : 0
+    readonly property real currentTrackId: Player.hasTrack ? Number(Player.trackId) : 0
+    readonly property bool canLike: Player.hasTrack && (currentTrackId < 0 || (Account.signedIn && currentTrackId > 0))
+    readonly property bool liked: canLike && Catalog.likedRevision >= 0 && Catalog.isLiked(currentTrackId)
 
     function positionVolumePopup() {
         const overlay = volumePopup.parent
@@ -174,9 +177,27 @@ GlassPanel {
         }
     }
 
+    IconButton {
+        id: likeButton
+        objectName: "nowPlayingLikeButton"
+        anchors.left: info.right
+        anchors.leftMargin: Theme.space.xs
+        anchors.verticalCenter: parent.verticalCenter
+        visible: bar.canLike
+        width: visible ? Theme.space.controlHeightSmall : 0
+        height: Theme.space.controlHeightSmall
+        material: "flat"
+        iconSize: Theme.space.iconSizeSmall
+        iconName: bar.liked ? "heart-filled" : "heart"
+        checked: bar.liked
+        glowScale: 0.75
+        text: bar.liked ? qsTr("Remove from likes") : qsTr("Like")
+        onClicked: Catalog.toggleLike(bar.currentTrackId)
+    }
+
     Row {
         id: transport
-        anchors.left: info.right
+        anchors.left: likeButton.visible ? likeButton.right : info.right
         anchors.leftMargin: bar.sectionGap
         anchors.verticalCenter: parent.verticalCenter
         spacing: Theme.space.xs

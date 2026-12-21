@@ -181,6 +181,33 @@ TEST_SUITE("api.parse")
         CHECK(static_cast<double>(wave->samples[3]) == doctest::Approx(1.0));
     }
 
+    TEST_CASE("user profile parsing captures reposts, country fallback and subscription tiers")
+    {
+        const Result<User> goPlus = parse::user(R"({
+            "kind":"user","id":42,"username":"Synth","permalink":"synth-artist",
+            "country":"Germany","city":"Berlin","plan":"Pro Unlimited",
+            "reposts_count":17,"likes_count":99,"track_count":12,"playlist_count":3,
+            "consumer_subscription":{"product":{"id":"high_tier_go_plus"}}
+        })");
+        REQUIRE_MESSAGE(goPlus, test::describe(goPlus));
+        CHECK(goPlus->permalink == u"synth-artist");
+        CHECK(goPlus->countryCode == u"Germany");
+        CHECK(goPlus->repostsCount == 17);
+        CHECK(goPlus->plan == u"Pro Unlimited");
+        CHECK(goPlus->subscriptionTier == u"go_plus");
+
+        const Result<User> goMid = parse::user(R"({
+            "kind":"user","id":43,"username":"Mid","consumer_subscription":{"product":{"id":"mid_tier_go"}}
+        })");
+        REQUIRE(goMid);
+        CHECK(goMid->subscriptionTier == u"go");
+
+        const Result<User> freeUser = parse::user(R"({"kind":"user","id":44,"username":"Free","plan":"Free"})");
+        REQUIRE(freeUser);
+        CHECK(freeUser->subscriptionTier == u"free");
+        CHECK(freeUser->repostsCount == -1);
+    }
+
     TEST_CASE("encrypted and snipped transcodings")
     {
         const QByteArray json = R"({"kind":"track","id":5,"title":"Go+","policy":"SNIP","media":{"transcodings":[

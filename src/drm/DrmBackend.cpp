@@ -5,6 +5,7 @@
 #include "core/Log.hpp"
 #include "drm/DrmHost.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
 
@@ -59,7 +60,9 @@ DrmBackend::DrmBackend(DrmHost& host, QObject* parent)
             qCInfo(lcDrm) << "resuming the protected track at" << m_position << "ms";
             open();
         }
+        syncAudioTap();
     });
+    connect(&m_audioTap, &ProcessAudioTap::permissionDenied, this, &DrmBackend::visualizerPermissionDenied);
     connect(&m_host, &DrmHost::failed, this, [this](const Error& error) {
         if (m_source && m_state != BackendState::Idle && m_state != BackendState::Ended &&
             m_state != BackendState::Failed) {
@@ -205,6 +208,58 @@ void DrmBackend::setCrossfade(std::int64_t /*ms*/)
     // Tracks in the helper do not overlap.
 }
 
+void DrmBackend::setVisualizerEnabled(bool enabled)
+{
+    if (m_visualizerEnabled != enabled) {
+        m_visualizerEnabled = enabled;
+        syncAudioTap();
+    }
+}
+
+std::size_t DrmBackend::copyAudioSamples(std::span<float> out, int* sampleRate)
+{
+    const bool playingNow = m_state == BackendState::Playing && !m_buffering;
+    m_audioTap.reportPlaybackAudible(playingNow && m_gain > 0.02);
+    if (!playingNow || m_gain <= 0.001) {
+        return 0;
+    }
+    const std::size_t got = m_audioTap.copySamples(out, sampleRate);
+    if (got == 0) {
+        return 0;
+    }
+    // Compensate for the helper's <audio>.volume gain so DRM visualization stays volume-independent like NativeBackend.
+    const float invGain = std::min(1.0F / static_cast<float>(m_gain), 25.0F);
+    for (std::size_t i = 0; i < got; ++i) {
+        out[i] = std::clamp(out[i] * invGain, -1.0F, 1.0F);
+    }
+    return got;
+}
+
+void DrmBackend::retryVisualizerPermission()
+{
+    m_audioTap.clearDeniedState();
+    syncAudioTap();
+}
+
+bool DrmBackend::supportsVisualizerPermissionSettings() const
+{
+    return ProcessAudioTap::supportsPermissionSettings();
+}
+
+void DrmBackend::openVisualizerPermissionSettings()
+{
+    ProcessAudioTap::openSystemPermissionSettings();
+}
+
+void DrmBackend::syncAudioTap()
+{
+    if (m_visualizerEnabled && m_state == BackendState::Playing && m_host.running() && m_host.processId() > 0) {
+        m_audioTap.setTarget(m_host.processId());
+    } else {
+        m_audioTap.stop();
+    }
+}
+
 bool DrmBackend::current(const QJsonObject& message) const
 {
     return m_source && message.value(u"id").toString() == QString::number(m_serial);
@@ -256,6 +311,7 @@ void DrmBackend::onEvent(const QJsonObject& message)
 void DrmBackend::onStopped(bool unexpected)
 {
     m_loaded = false;
+    m_audioTap.stop();
     if (!m_source || m_opening || m_state == BackendState::Idle || m_state == BackendState::Ended ||
         m_state == BackendState::Failed) {
         return;
@@ -283,6 +339,7 @@ void DrmBackend::setState(BackendState state)
 {
     if (state != m_state) {
         m_state = state;
+        syncAudioTap();
         Q_EMIT stateChanged();
     }
 }

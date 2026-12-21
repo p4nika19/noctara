@@ -21,7 +21,9 @@
 #include "theme/Theme.hpp"
 #include "ui/AppController.hpp"
 #include "ui/CoverImageProvider.hpp"
+#include "ui/DiscoveryWaveItem.hpp"
 #include "ui/EffectsController.hpp"
+#include "ui/FocusDismiss.hpp"
 #include "ui/GlobalShortcuts.hpp"
 #include "ui/IconProvider.hpp"
 #include "ui/LocalTracksController.hpp"
@@ -510,6 +512,14 @@ void singleton(const char* name, const QString& source)
     singleton(name, [source](QJSEngine* js) { return js->evaluate(source); });
 }
 
+void ensureSingleton(const char* name, const QString& source)
+{
+    const QString key = QString::fromLatin1(name);
+    if (!factories().contains(key)) {
+        singleton(name, source);
+    }
+}
+
 }  // namespace stub
 
 // Solid squares in the requested colour, loaded asynchronously like the real icon provider.
@@ -640,7 +650,8 @@ constexpr auto kThemeStub = R"js(({
               easingEmphasized: 7 },
     glass: {
         buttons: 'plain', primary: 'material', primaryOnAccent: false, flat: true, surface: 'flat', style: 'solid',
-        blurred: false, translucent: false, backdrop: false, backdropAnimated: false, discoveryAnimated: false, grain: 0, glow: 0,
+        blurred: false, translucent: false, backdrop: false, backdropAnimated: false, discoveryAnimated: false,
+        discoveryWaveMode: 'ambient', grain: 0, glow: 0,
         glowControls: false, glowCover: false, glowProgress: false, blurDownsample: 1, blurIterations: 0,
         blurOffset: 0, blurSigma: 0, brightnessLift: 0, saturationLift: 0, dispersion: 0, fresnel: 0, lightAngle: 0,
         refraction: 0, rimDarkening: 0, specular: 0, thickness: 0
@@ -650,17 +661,29 @@ constexpr auto kThemeStub = R"js(({
 constexpr auto kPlayerStub = R"js(({
     artworkUrl: 'https://example.com/cover.jpg', title: 'Title', artist: 'Artist', artistId: 0, context: '',
     duration: 0, position: 0, playing: false, canGoNext: false, shuffle: false, repeat: 0, volume: 1, muted: false,
-    waveform: [], cachedRanges: [], errorCode: 0, queue: null, hasTrack: false, trackId: ''
+    waveform: [], cachedRanges: [], errorCode: 0, queue: null, hasTrack: false, trackId: '',
+    visualizerActive: false, visualizerLevels: [], visualizerPhase: 0,
+    visualizerPermissionDenied: false, canOpenVisualizerPermissionSettings: false,
+    retryVisualizerPermission: () => {}, openVisualizerPermissionSettings: () => {}
 }))js";
 
 void installStubs(stub::Factory player)
 {
-    static const bool waveform = [] {
+    static const bool registeredTypes = [] {
         qmlRegisterType<ui::WaveformItem>("Noctara", 1, 0, "WaveformItem");
+        qmlRegisterType<ui::DiscoveryWaveItem>("Noctara", 1, 0, "DiscoveryWaveItem");
+        qmlRegisterType<ui::FocusDismiss>("Noctara", 1, 0, "FocusDismiss");
         return true;
     }();
-    (void)waveform;
+    (void)registeredTypes;
     stub::singleton("Theme", QString::fromUtf8(kThemeStub));
+    stub::ensureSingleton(
+        "Account", QStringLiteral("({signedIn: false, userId: 0, state: 0, keyringLocked: false, displayName: '', "
+                                  "username: '', avatarUrl: '', subscriptionLabel: '', subscriptionTier: 'free', "
+                                  "unlockKeyring: () => {}})"));
+    stub::ensureSingleton("Catalog", QStringLiteral("({likedRevision: 0, isLiked: id => false, toggleLike: id => {}, "
+                                                    "ensure: list => {}, query: '', searchKind: 'all', "
+                                                    "search: (t, k) => {}, searchNow: () => {}})"));
     stub::singleton(
         "Graphics",
         QStringLiteral("({hardware: false, ndcYUp: true, api: '', deviceName: '', driver: '', safeMode: false})"));
@@ -1481,16 +1504,26 @@ Root.Main {
         }));
     }
 
-    TEST_CASE("the list search field opens on its key, drives its filter, and Escape empties then closes it")
+    TEST_CASE(
+        "the list search field opens on its key, Escape and outside clicks unfocus without clearing, and X clears")
     {
         registerDetailTypes();
         stub::singleton("Shortcuts", QStringLiteral("({sequences: {find_in_list: '/'}, display: text => text, "
                                                     "fromKeyEvent: (key, mods) => ''})"));
         const WindowHarness harness(R"(Window {
-            width: 400; height: 100; visible: true
+            width: 400; height: 120; visible: true
             property Item field: field
             property QtObject filter: listFilter
             property int summons: 0
+            property int outsideClicks: 0
+            Rectangle {
+                anchors.fill: parent
+                color: "transparent"
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: outsideClicks++
+                }
+            }
             CollectionFilter { id: listFilter }
             FilterField { id: field; x: 10; y: 10; filter: listFilter; prompt: "Search"; onSummoned: summons++ }
         })");
@@ -1524,13 +1557,32 @@ Root.Main {
         type("neon");
         CHECK(filter->property("text").toString() == u"neon");
 
-        // Escape empties it, a second Escape closes it.
-        QTest::keyClick(window, Qt::Key_Escape);
-        CHECK(filter->property("text").toString().isEmpty());
-        CHECK(field->property("text").toString().isEmpty());
-        CHECK(field->hasActiveFocus());
+        // Escape removes focus WITHOUT clearing the search text.
         QTest::keyClick(window, Qt::Key_Escape);
         CHECK_FALSE(field->hasActiveFocus());
+        CHECK(filter->property("text").toString() == u"neon");
+        CHECK(field->property("text").toString() == u"neon");
+        CHECK(field->property("open").toBool());
+
+        // Refocusing and clicking outside the field removes focus without clearing AND lets the outside click land.
+        QTest::keyClick(window, Qt::Key_Slash);
+        REQUIRE(field->hasActiveFocus());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(380, 100));
+        QCoreApplication::processEvents();
+        CHECK_FALSE(field->hasActiveFocus());
+        CHECK(filter->property("text").toString() == u"neon");
+        CHECK(window->property("outsideClicks").toInt() == 1);
+
+        // Clicking the clear ("x") button empties the search and collapses the unfocused field.
+        auto* clearBtn = field->findChild<QQuickItem*>(QStringLiteral("clearButton"));
+        REQUIRE(clearBtn != nullptr);
+        REQUIRE(clearBtn->isVisible());
+        const QPoint clearCenter =
+            clearBtn->mapToScene(QPointF(clearBtn->width() / 2, clearBtn->height() / 2)).toPoint();
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, clearCenter);
+        QCoreApplication::processEvents();
+        CHECK(filter->property("text").toString().isEmpty());
+        CHECK(field->property("text").toString().isEmpty());
         CHECK_FALSE(field->property("open").toBool());
 
         // A search set while it is closed keeps it open; emptied from outside (another playlist opened in the same
@@ -1913,7 +1965,9 @@ TEST_SUITE("ui.pages")
             QQmlEngine::setObjectOwnership(model, QQmlEngine::CppOwnership);
         }
         stub::singleton("Catalog", [&](QJSEngine* js) {
-            QJSValue catalog = js->evaluate(QStringLiteral("({ensure: name => {}})"));
+            QJSValue catalog =
+                js->evaluate(QStringLiteral("({ensure: name => {}, likedRevision: 0, isLiked: id => false, "
+                                            "toggleLike: id => {}})"));
             catalog.setProperty(QStringLiteral("history"), js->newQObject(&history));
             catalog.setProperty(QStringLiteral("feed"), js->newQObject(&feed));
             catalog.setProperty(QStringLiteral("charts"), js->newQObject(&charts));
@@ -2833,6 +2887,51 @@ TEST_SUITE("ui.settings-panes")
         CHECK(slider->property("value").toDouble() == doctest::Approx(70.0));
     }
 
+    TEST_CASE("SettingsRow opens visualizer permission dialog when retrying after denial")
+    {
+        stub::singleton("Language", QStringLiteral("({localeName: 'en_US'})"));
+        stub::singleton("SettingsUi", QStringLiteral("({commits: 0, setValue: function(key, value) { "
+                                                     "this.commits += 1; return ''; }, reset: key => {}})"));
+        stub::singleton("App", QStringLiteral("({showToast: (kind, text, action, id) => {}})"));
+
+        const WindowHarness harness(
+            R"(import "../settings"
+            Window {
+                id: root
+                width: 640; height: 240; visible: true
+                property int dialogCalls: 0
+                property int commits: SettingsUi.commits
+                property string waveVal: "ambient"
+                property Item waveRow: waveRow
+                function openVisualizerPermissionDialog() { dialogCalls += 1 }
+                SettingsRow {
+                    id: waveRow
+                    width: 600
+                    key: "appearance.motion.discovery_wave"; type: "enum"; label: "Discovery card wave"; description: ""
+                    value: root.waveVal; isDefault: true
+                    options: [{id: "ambient", label: "Ambient wave"}, {id: "visualizer", label: "Audio visualizer"}]
+                    minimum: 0; maximum: 0; step: 0; unit: ""
+                    requiresRestart: false; overridden: false; overrideHint: ""; shown: true; disabledReason: ""
+                    section: "motion"; sectionLabel: "Motion"; sectionDescription: ""; categoryLabel: "Appearance"
+                    sectionStart: false; status: ""
+                }
+            })",
+            nullptr, [](QJSEngine* js) {
+                return js->evaluate(QStringLiteral(
+                    "({visualizerPermissionDenied: true, canOpenVisualizerPermissionSettings: true, "
+                    "retryVisualizerPermission: () => {}, openVisualizerPermissionSettings: () => {}})"));
+            });
+
+        QQuickItem* waveRow = harness.item("waveRow");
+        REQUIRE(waveRow != nullptr);
+        QVariant accepted;
+        REQUIRE(QMetaObject::invokeMethod(waveRow, "commit", Q_RETURN_ARG(QVariant, accepted),
+                                          Q_ARG(QVariant, QStringLiteral("visualizer"))));
+        CHECK_FALSE(accepted.toBool());
+        CHECK(harness.window->property("dialogCalls").toInt() == 1);
+        CHECK(harness.window->property("commits").toInt() == 0);
+    }
+
     TEST_CASE("LocalTracksController sweeps stale tmp files on startup and fails updateMetadata on unreadable cover")
     {
         QTemporaryDir dir;
@@ -2865,5 +2964,408 @@ TEST_SUITE("ui.settings-panes")
         const std::optional<api::LocalSource> unchanged = store.find(src.trackId);
         REQUIRE(unchanged.has_value());
         CHECK(unchanged->title == u"Original");
+    }
+
+    TEST_CASE("QueueDrawer opens centered on the currently playing track and re-centers on reopen")
+    {
+        media::PlaybackQueue queue;
+        media::QueueModel model(queue);
+        queue.replace(queueItems(200), 120);
+        model.reload();
+        QQmlEngine::setObjectOwnership(&model, QQmlEngine::CppOwnership);
+        const WindowHarness harness(R"(Window {
+            width: 420; height: 480; visible: true
+            property Item drawer: drawer
+            QueueDrawer {
+                id: drawer
+                anchors.fill: parent
+                open: false
+            }
+        })",
+                                    nullptr, [&model](QJSEngine* js) {
+                                        QJSValue player = js->evaluate(QString::fromUtf8(kPlayerStub));
+                                        player.setProperty(QStringLiteral("queue"), js->newQObject(&model));
+                                        return player;
+                                    });
+        QQuickItem* drawer = harness.item("drawer");
+        REQUIRE(drawer != nullptr);
+
+        auto findQueueList = [&]() -> QQuickItem* {
+            for (QQuickItem* child : drawer->findChildren<QQuickItem*>()) {
+                if (QByteArrayView(child->metaObject()->className()).startsWith("QueueList_QMLTYPE")) {
+                    return child;
+                }
+            }
+            return nullptr;
+        };
+        QQuickItem* list = findQueueList();
+        REQUIRE(list != nullptr);
+
+        // Open the queue drawer: current item (120) must be centered inside the viewport.
+        drawer->setProperty("open", true);
+        REQUIRE(test::waitUntil([&] {
+            const qreal y = list->property("contentY").toReal();
+            const qreal h = list->height();
+            const qreal rowY = 120.0 * 40.0;
+            return h > 0 && y <= rowY && rowY + 40.0 <= y + h;
+        }));
+
+        // Close, advance playback to track 165, and reopen: must center on track 165.
+        drawer->setProperty("open", false);
+        REQUIRE(test::waitUntil([&] { return !list->property("active").toBool(); }));
+        REQUIRE(queue.jump(165));
+        model.reload();
+        drawer->setProperty("open", true);
+        REQUIRE(test::waitUntil([&] {
+            const qreal y = list->property("contentY").toReal();
+            const qreal h = list->height();
+            const qreal rowY = 165.0 * 40.0;
+            return h > 0 && y <= rowY && rowY + 40.0 <= y + h;
+        }));
+    }
+
+    TEST_CASE("SearchPage search box blurs on Escape and outside click without clearing, and clears via X")
+    {
+        registerDetailTypes();
+        RecordingClient client;
+        models::CollectionModel searchResults(client);
+        QQmlEngine::setObjectOwnership(&searchResults, QQmlEngine::CppOwnership);
+        QJSValue catalogObj;
+        stub::singleton("Catalog", [&](QJSEngine* js) {
+            catalogObj = js->evaluate(QStringLiteral(
+                "({query: '', searchKind: 'all', likedRevision: 0, isLiked: id => false, toggleLike: id => {},"
+                "  search: function(t, k) { this.query = t; this.searchKind = k }, searchNow: () => {}})"));
+            catalogObj.setProperty(QStringLiteral("searchResults"), js->newQObject(&searchResults));
+            return catalogObj;
+        });
+        const WindowHarness harness(R"(import "../pages"
+        Window {
+            width: 800; height: 500; visible: true
+            property Item page: page
+            SearchPage { id: page; anchors.fill: parent }
+        })");
+        QQuickWindow* window = harness.window.get();
+        window->requestActivate();
+        REQUIRE(test::waitUntil([&] { return QGuiApplication::focusWindow() == window; }));
+        QQuickItem* page = harness.item("page");
+        REQUIRE(page != nullptr);
+
+        QQuickItem* field = nullptr;
+        for (QQuickItem* child : page->findChildren<QQuickItem*>()) {
+            if (QByteArrayView(child->metaObject()->className()).startsWith("TextField_QMLTYPE")) {
+                field = child;
+                break;
+            }
+        }
+        REQUIRE(field != nullptr);
+        QMetaObject::invokeMethod(page, "focusField");
+        REQUIRE(field->hasActiveFocus());
+        for (const char ch : {'a', 'b', 'c'}) {
+            QTest::keyClick(window, ch);
+        }
+        CHECK(field->property("text").toString() == u"abc");
+
+        // Escape blurs without clearing.
+        QTest::keyClick(window, Qt::Key_Escape);
+        CHECK_FALSE(field->hasActiveFocus());
+        CHECK(field->property("text").toString() == u"abc");
+
+        // Refocus and click outside blurs without clearing.
+        QMetaObject::invokeMethod(page, "focusField");
+        REQUIRE(field->hasActiveFocus());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(750, 450));
+        QCoreApplication::processEvents();
+        CHECK_FALSE(field->hasActiveFocus());
+        CHECK(field->property("text").toString() == u"abc");
+
+        // Clear ("x") button clears text and search query.
+        auto* clearBtn = field->findChild<QQuickItem*>(QStringLiteral("clearButton"));
+        REQUIRE(clearBtn != nullptr);
+        REQUIRE(clearBtn->isVisible());
+        const QPoint center = clearBtn->mapToScene(QPointF(clearBtn->width() / 2, clearBtn->height() / 2)).toPoint();
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center);
+        QCoreApplication::processEvents();
+        CHECK(field->property("text").toString().isEmpty());
+        CHECK(catalogObj.property(QStringLiteral("query")).toString().isEmpty());
+    }
+
+    TEST_CASE("CatalogRow and NowPlayingBar expose inline like buttons without right-clicking")
+    {
+        QJSValue catalogObj;
+        stub::singleton("Account", QStringLiteral("({signedIn: true, userId: 1})"));
+        stub::singleton("Catalog", [&](QJSEngine* js) {
+            catalogObj = js->evaluate(QStringLiteral(
+                "({likedRevision: 0, toggled: [], likedIds: {}, "
+                "  isLiked: function(id) { return !!this.likedIds[id] }, "
+                "  toggleLike: function(id) { this.toggled.push(id); this.likedIds[id] = !this.likedIds[id]; "
+                "                             this.likedRevision++ }})"));
+            return catalogObj;
+        });
+
+        const WindowHarness harness(R"(Window {
+            id: root
+            width: 960; height: 260; visible: true
+            property alias row: row
+            property alias bar: bar
+            property int rowLikes: 0
+            CatalogRow {
+                id: row
+                width: root.width
+                index: 0; kind: "track"; itemId: 42; ownerId: 2; permalink: ""; title: "Song"; subtitle: "Artist"
+                thumbnail: ""; duration: 180000; plays: 100; likes: 5; reposts: 0; followers: undefined
+                trackCount: undefined; repostedBy: ""; protectedMedia: false; preview: false; verified: false
+                album: false; pending: false; canLike: true; liked: false
+                onLikeRequested: {
+                    root.rowLikes++
+                    liked = !liked
+                }
+            }
+            NowPlayingBar {
+                id: bar
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+            }
+        })",
+                                    nullptr, [](QJSEngine* js) {
+                                        return js->evaluate(QStringLiteral(
+                                            "({hasTrack: true, trackId: '42', artistId: 7, title: 'Song', "
+                                            "artist: 'Artist', coverUrl: '', preview: false, errorCode: -1, "
+                                            "playing: false, loading: false, canGoNext: false, shuffle: false, "
+                                            "repeat: 'off', position: 0, duration: 1000, volume: 0.8, muted: false, "
+                                            "waveform: [], cachedRanges: [], toggleShuffle: () => {}, "
+                                            "previous: () => {}, playPause: () => {}, next: () => {}, "
+                                            "cycleRepeat: () => {}, seek: ms => {}, toggleMute: () => {}})"));
+                                    });
+        QQuickWindow* window = harness.window.get();
+        window->requestActivate();
+        REQUIRE(test::waitUntil([&] { return QGuiApplication::focusWindow() == window; }));
+
+        QQuickItem* row = harness.item("row");
+        REQUIRE(row != nullptr);
+        auto* rowLike = row->findChild<QQuickItem*>(QStringLiteral("rowLikeButton"));
+        REQUIRE(rowLike != nullptr);
+        // Move the pointer clear of earlier tests' coordinates so the row starts unhovered.
+        QTest::mouseMove(window, QPoint(5, 140));
+        REQUIRE(test::waitUntil([&] { return rowLike->opacity() < 0.01; }));
+        CHECK(rowLike->opacity() == doctest::Approx(0.0));
+
+        // Hover reveals the row like button; clicking emits likeRequested and keeps it visible in filled state.
+        const QPoint rowLikePos = rowLike->mapToScene(QPointF(rowLike->width() / 2, rowLike->height() / 2)).toPoint();
+        QTest::mouseMove(window, rowLikePos);
+        REQUIRE(test::waitUntil([&] { return rowLike->isEnabled() && rowLike->opacity() > 0.9; }));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, rowLikePos);
+        CHECK(window->property("rowLikes").toInt() == 1);
+        CHECK(rowLike->property("iconName").toString() == u"heart-filled");
+        QTest::mouseMove(window, QPoint(5, 250));
+        QCoreApplication::processEvents();
+        CHECK(rowLike->opacity() > 0.9);  // stays visible while liked even without hover
+
+        // NowPlayingBar inline like button toggles Catalog.toggleLike directly.
+        QQuickItem* bar = harness.item("bar");
+        REQUIRE(bar != nullptr);
+        auto* barLike = bar->findChild<QQuickItem*>(QStringLiteral("nowPlayingLikeButton"));
+        REQUIRE(barLike != nullptr);
+        REQUIRE(barLike->isVisible());
+        const QPoint barLikePos = barLike->mapToScene(QPointF(barLike->width() / 2, barLike->height() / 2)).toPoint();
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, barLikePos);
+        QCoreApplication::processEvents();
+        CHECK(catalogObj.property(QStringLiteral("toggled")).property(QStringLiteral("length")).toInt() == 1);
+        CHECK(catalogObj.property(QStringLiteral("toggled")).property(0).toInt() == 42);
+    }
+
+    TEST_CASE("DiscoveryWaveItem produces continuous audio-reactive curves across both discovery cards")
+    {
+        ui::DiscoveryWaveItem left;
+        left.setSize(QSizeF(500, 164));
+        left.setCardIndex(0);
+        left.setTotalRowWidth(1016);
+        left.setRowSpacing(16);
+
+        ui::DiscoveryWaveItem right;
+        right.setSize(QSizeF(500, 164));
+        right.setCardIndex(1);
+        right.setTotalRowWidth(1016);
+        right.setRowSpacing(16);
+
+        const auto idleLeft = left.sampleCurves(32);
+        REQUIRE(idleLeft.x.size() == 32);
+
+        // Idle (paused/silent) mode still gently drifts as phase advances, never freezing statically.
+        left.setPhase(0.25);
+        const auto idleMoved = left.sampleCurves(32);
+        float idleShift = 0.0F;
+        for (std::size_t i = 0; i < idleLeft.y1.size(); ++i) {
+            idleShift = std::max(idleShift, std::abs(idleMoved.y1[i] - idleLeft.y1[i]));
+        }
+        CHECK(idleShift > 4.0F);
+        left.setPhase(0.0);
+
+        QList<float> active(32, 0.85F);
+        left.setLevels(active);
+        right.setLevels(active);
+        const auto activeLeft = left.sampleCurves(32);
+        const auto activeRight = right.sampleCurves(32);
+        REQUIRE(activeLeft.y1.size() == 32);
+        REQUIRE(activeRight.y1.size() == 32);
+
+        // Active music visibly moves the wave relative to silence, and stays safely within card bounds.
+        float maxDelta = 0.0F;
+        for (std::size_t i = 0; i < activeLeft.y1.size(); ++i) {
+            maxDelta = std::max(maxDelta, std::abs(activeLeft.y1[i] - idleLeft.y1[i]));
+            CHECK(activeLeft.y1[i] >= 0.0F);
+            CHECK(activeLeft.y1[i] <= 164.0F);
+            CHECK(activeRight.y1[i] >= 0.0F);
+            CHECK(activeRight.y1[i] <= 164.0F);
+        }
+        CHECK(maxDelta > 8.0F);
+        // Right edge of Daily Drops meets left edge of Weekly Wave continuously across the small row gap.
+        CHECK(std::abs(activeLeft.y1.back() - activeRight.y1.front()) < 14.0F);
+
+        // Phase wrap 1.0 -> 0.0 must be completely seamless (no jump/teleportation on either ribbon).
+        left.setPhase(0.9999);
+        const auto beforeWrap = left.sampleCurves(32);
+        left.setPhase(0.0001);
+        const auto afterWrap = left.sampleCurves(32);
+        for (std::size_t i = 0; i < beforeWrap.y1.size(); ++i) {
+            CHECK(std::abs(beforeWrap.y1[i] - afterWrap.y1[i]) < 0.5F);
+            CHECK(std::abs(beforeWrap.y2[i] - afterWrap.y2[i]) < 0.5F);
+        }
+    }
+
+    TEST_CASE("DownloadsPage stretches the All / Likes / Custom tabs equally across available width")
+    {
+        registerDetailTypes();
+        RecordingClient client;
+        models::CollectionModel tracks(client);
+        QQmlEngine::setObjectOwnership(&tracks, QQmlEngine::CppOwnership);
+        stub::singleton("Account", QStringLiteral("({signedIn: false})"));
+        stub::singleton("Downloads", [&](QJSEngine* js) {
+            QJSValue dl = js->evaluate(
+                QStringLiteral("({loaded: true, watching: false, totalDurationMs: 0, likedDurationMs: 0,"
+                               " customDurationMs: 0, customBytes: 0, customCount: 0, refresh: () => {}})"));
+            dl.setProperty(QStringLiteral("tracks"), js->newQObject(&tracks));
+            dl.setProperty(QStringLiteral("likedTracks"), js->newQObject(&tracks));
+            dl.setProperty(QStringLiteral("customTracks"), js->newQObject(&tracks));
+            return dl;
+        });
+        stub::singleton("Storage",
+                        QStringLiteral("({tracksBytes: 0, partialBytes: 0, coverBytes: 0, audioDiskBytes: 0,"
+                                       " audioDiskBudget: 1000000, audioDiskEnabled: true, memoryBytes: 0,"
+                                       " memoryBudget: 1000000, freeBytes: 1000000, totalBytes: 0, cachedTracks: 0,"
+                                       " partialTracks: 0, clearOnExit: false, diskFull: false, clearing: false,"
+                                       " problem: '', location: '', refresh: () => {}, clear: p => {}})"));
+        stub::singleton("Shortcuts", QStringLiteral("({sequences: {find_in_list: '/'}, display: s => s})"));
+
+        const WindowHarness harness(R"(import "../pages"
+        Window {
+            width: 960; height: 700; visible: true
+            property Item page: page
+            DownloadsPage { id: page; anchors.fill: parent }
+        })");
+        QQuickItem* page = harness.item("page");
+        REQUIRE(page != nullptr);
+        auto* tabSwitch = page->findChild<QQuickItem*>(QStringLiteral("downloadsTabSwitch"));
+        REQUIRE(tabSwitch != nullptr);
+        REQUIRE(test::waitUntil([&] { return tabSwitch->width() > tabSwitch->implicitWidth() + 100.0; }));
+        const QVariantList widths = tabSwitch->property("segmentWidths").toList();
+        REQUIRE(widths.size() == 3);
+        CHECK(widths[0].toDouble() == doctest::Approx(widths[1].toDouble()).epsilon(0.01));
+        CHECK(widths[1].toDouble() == doctest::Approx(widths[2].toDouble()).epsilon(0.01));
+    }
+
+    TEST_CASE("ProfilePage invites sign-in when signed out and opens the user's own UserPage when signed in")
+    {
+        registerDetailTypes();
+        RecordingClient client;
+        models::UserDetail me(client, 77, 10);
+        QQmlEngine::setObjectOwnership(&me, QQmlEngine::CppOwnership);
+
+        // Signed out: shows the invitation card and sends Sign in to Settings -> Accounts.
+        stub::singleton("Account",
+                        QStringLiteral("({signedIn: false, userId: 0, displayName: '', avatarUrl: '',"
+                                       " keyringLocked: false, subscriptionLabel: '', subscriptionTier: 'free',"
+                                       " unlockKeyring: () => {}})"));
+        stub::singleton("Catalog", [&](QJSEngine* js) {
+            QJSValue cat = js->evaluate(QStringLiteral("({user: () => null})"));
+            return cat;
+        });
+        {
+            const WindowHarness harness(R"(import "../pages"
+            Window {
+                id: root
+                width: 960; height: 700; visible: true
+                property string page: "profile"
+                property string settingsCategory: "general"
+                property Item profile: profile
+                ProfilePage { id: profile; anchors.fill: parent }
+            })");
+            QQuickItem* profile = harness.item("profile");
+            REQUIRE(profile != nullptr);
+            CHECK_FALSE(profile->property("ready").toBool());
+            // Find the "Sign in" button and click it.
+            QQuickItem* signInBtn = nullptr;
+            for (QQuickItem* child : profile->findChildren<QQuickItem*>()) {
+                if (child->property("text").toString() == u"Sign in") {
+                    signInBtn = child;
+                    break;
+                }
+            }
+            REQUIRE(signInBtn != nullptr);
+            const QPoint center =
+                signInBtn->mapToScene(QPointF(signInBtn->width() / 2, signInBtn->height() / 2)).toPoint();
+            QTest::mouseClick(harness.window.get(), Qt::LeftButton, Qt::NoModifier, center);
+            QCoreApplication::processEvents();
+            CHECK(harness.window->property("page").toString() == u"settings");
+            CHECK(harness.window->property("settingsCategory").toString() == u"accounts");
+        }
+
+        // Signed in: loads UserPage with isSelf and the account's subscription metadata.
+        stub::singleton("Account", QStringLiteral("({signedIn: true, userId: 77, displayName: 'Alex', avatarUrl: '',"
+                                                  " keyringLocked: false, subscriptionLabel: 'SoundCloud Go+',"
+                                                  " subscriptionTier: 'go_plus', unlockKeyring: () => {}})"));
+        stub::singleton("Catalog", [&](QJSEngine* js) {
+            QJSValue cat =
+                js->evaluate(QStringLiteral("({likedRevision: 0, isLiked: () => false, toggleLike: () => {}})"));
+            QJSValue fn =
+                js->evaluate(QStringLiteral("(function(d) { return function(id) { return id === 77 ? d : null; }; })"));
+            cat.setProperty(QStringLiteral("user"), fn.call({js->newQObject(&me)}));
+            return cat;
+        });
+        stub::singleton("Layout",
+                        QStringLiteral("({rowPlays: true, rowLikes: false, rowReposts: false, rowDuration: true,"
+                                       " rowCover: true, density: 'comfortable', collectionView: 'list'})"));
+        stub::singleton("Format", QStringLiteral("({revision: 0, duration: ms => '1:00', error: code => '',"
+                                                 " count: n => String(n)})"));
+        stub::singleton("Shortcuts", QStringLiteral("({sequences: {find_in_list: '/'}, display: s => s})"));
+        {
+            const WindowHarness harness(R"(import "../pages"
+            Window {
+                id: root
+                width: 960; height: 700; visible: true
+                property string page: "profile"
+                property string settingsCategory: "general"
+                property var detail: null
+                property Item profile: profile
+                ProfilePage { id: profile; anchors.fill: parent }
+            })");
+            QQuickItem* profile = harness.item("profile");
+            REQUIRE(profile != nullptr);
+            CHECK(profile->property("ready").toBool());
+            // The Loader inside ProfilePage mounts a UserPage with isSelf: true and the Go+ label.
+            QQuickItem* userPage = nullptr;
+            REQUIRE(test::waitUntil([&] {
+                for (QQuickItem* child : profile->findChildren<QQuickItem*>()) {
+                    if (child->property("isSelf").isValid() && child->property("isSelf").toBool()) {
+                        userPage = child;
+                        return true;
+                    }
+                }
+                return false;
+            }));
+            REQUIRE(userPage != nullptr);
+            CHECK(userPage->property("subscriptionLabel").toString() == u"SoundCloud Go+");
+            CHECK(userPage->property("subscriptionTier").toString() == u"go_plus");
+        }
     }
 }

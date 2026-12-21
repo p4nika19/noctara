@@ -114,6 +114,7 @@ Measured on a release build (Qt 6.12.1, Linux 7.3, Wayland 120 Hz, Intel Core Ul
 | libcurl (with TLS, HTTP/2, IPv6; HTTP/3 optional) | 8.23 | system, pkg-config |
 | libproxy | 0.5 | system, pkg-config |
 | libsecret | 0.21 | system, pkg-config |
+| libpulse (Linux per-process visualizer tap for protected playback) | 17.0 | system, pkg-config |
 | TagLib | 2.3 | system, pkg-config |
 | xxHash | 0.8 | system, pkg-config |
 | OpenSSL (cookie/secret encryption and mock TLS tests) | 3.6 | system, pkg-config |
@@ -126,7 +127,7 @@ Arch (everything needed to build, the same list CI installs):
 ```sh
 pacman -S --needed clang mold xmake pkgconf \
     qt6-base qt6-declarative qt6-svg qt6-shadertools qt6-tools qt6-translations qt6-multimedia tomlplusplus \
-    curl libarchive libproxy libsecret openssl sqlite simdjson taglib xxhash ffmpeg
+    curl libarchive libproxy libpulse libsecret openssl sqlite simdjson taglib xxhash ffmpeg
 ```
 
 `qt6-tools` provides `lrelease`/`lupdate` (translations) and `qt6-shadertools` provides `qsb` (shaders); without
@@ -134,7 +135,7 @@ them configuring stops with "… not found in the Qt installation".
 
 Debian/Ubuntu: `clang mold xmake pkgconf qt6-base-dev qt6-base-dev-tools qt6-declarative-dev qt6-svg-dev
 qt6-shadertools-dev qt6-shader-baker qt6-l10n-tools qt6-tools-dev qt6-multimedia-dev libtomlplusplus-dev
-libcurl4-openssl-dev libarchive-dev libproxy-dev libsecret-1-dev libssl-dev libsqlite3-dev libsimdjson-dev
+libcurl4-openssl-dev libarchive-dev libproxy-dev libpulse-dev libsecret-1-dev libssl-dev libsqlite3-dev libsimdjson-dev
 libtag-dev libxxhash-dev libavformat-dev libavcodec-dev libavutil-dev libswresample-dev` (package names vary
 between releases; the Arch list is the tested one).
 

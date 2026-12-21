@@ -136,8 +136,11 @@ Item {
                 localOnly: rowWrap.localOnly
                 hasLocalSource: rowWrap.hasLocalSource
                 canAttachSource: rowWrap.canAttachSource
+                canLike: rowWrap.kind === "track" && (rowWrap.localOnly || (Account.signedIn && rowWrap.itemId > 0))
+                liked: canLike && Catalog.likedRevision >= 0 && Catalog.isLiked(rowWrap.itemId)
                 onActivated: root.activate(rowWrap.index, rowWrap.kind, rowWrap.itemId)
                 onPlayNextRequested: Player.enqueueCollection(root.model, rowWrap.index, true)
+                onLikeRequested: Catalog.toggleLike(rowWrap.itemId)
                 onMenuRequested: point => root.menu(rowWrap.index, rowItem, point)
             }
         }
@@ -223,6 +226,8 @@ Item {
                 localOnly: cell.localOnly
                 hasLocalSource: cell.hasLocalSource
                 canAttachSource: cell.canAttachSource
+                canLike: cell.kind === "track" && (cell.localOnly || (Account.signedIn && cell.itemId > 0))
+                liked: canLike && Catalog.likedRevision >= 0 && Catalog.isLiked(cell.itemId)
                 onActivated: root.activate(cell.index, cell.kind, cell.itemId)
                 onPlayRequested: {
                     if (cell.kind === "playlist")
@@ -230,6 +235,7 @@ Item {
                     else
                         root.activate(cell.index, cell.kind, cell.itemId)
                 }
+                onLikeRequested: Catalog.toggleLike(cell.itemId)
                 onMenuRequested: point => root.menu(cell.index, this, point)
             }
         }

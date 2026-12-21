@@ -6,6 +6,7 @@
 #include <Security/Security.h>
 #include <array>
 #include <atomic>
+#include <format>
 
 namespace noctara::auth {
 
@@ -101,11 +102,20 @@ Result<std::optional<QByteArray>> platformSafeStoragePassword(const BrowserProfi
             return std::nullopt;
         }
         if (status == errSecAuthFailed || status == errSecInteractionNotAllowed || status == errSecUserCanceled) {
-            return fail(ErrorCode::PermissionDenied, "Keychain denied access to the browser's Safe Storage password");
+            return fail(ErrorCode::PermissionDenied,
+                        std::format("Keychain denied access to Safe Storage (OSStatus {})", static_cast<int>(status)));
         }
         if (status != errSecSuccess) {
-            return fail(ErrorCode::PermissionDenied,
-                        "Could not read the browser's Safe Storage password from Keychain");
+            std::string detail =
+                std::format("Could not read Safe Storage from Keychain (OSStatus {})", static_cast<int>(status));
+            if (CFStringRef cfMsg = SecCopyErrorMessageString(status, nullptr)) {
+                NSString* nsMsg = (__bridge_transfer NSString*)cfMsg;
+                if (nsMsg.UTF8String != nullptr) {
+                    detail = std::format("Could not read Safe Storage from Keychain: {} (OSStatus {})",
+                                         nsMsg.UTF8String, static_cast<int>(status));
+                }
+            }
+            return fail(ErrorCode::PermissionDenied, std::move(detail));
         }
         NSData* data = (__bridge_transfer NSData*)result;
         if (data == nullptr || data.length == 0) {

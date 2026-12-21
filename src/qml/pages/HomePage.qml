@@ -64,60 +64,66 @@ Flickable {
 
         Column {
             width: column.width
-            spacing: Theme.space.xs
-            Text {
-                text: root.now.toLocaleDateString(Qt.locale(Language.localeName), "dddd, d MMMM")
-                font: Theme.font.eyebrow
-                color: Theme.colors.textTertiary
-            }
-            Text {
-                objectName: "homeGreeting"
-                width: parent.width
-                wrapMode: Text.WordWrap
-                text: {
-                    void Language.localeName
-                    const pick = (root.greetingSeed >> (root.greetingSlot * 2)) & 3
-                    switch (root.greetingSlot) {
-                    case 0:
-                        return [qsTr("Midnight vibes"), qsTr("Up late?"),
-                                qsTr("Night owl hours"), qsTr("The night is still young")][pick]
-                    case 1:
-                        return [qsTr("Still awake?"), qsTr("Quiet hours"),
-                                qsTr("Almost dawn"), qsTr("Before the world wakes")][pick]
-                    case 2:
-                        return [qsTr("Early start"), qsTr("Rise and shine"),
-                                qsTr("Fresh morning"), qsTr("Up with the sun")][pick]
-                    case 3:
-                        return [qsTr("Good morning"), qsTr("Morning soundtrack"),
-                                qsTr("Ease into the day"), qsTr("Coffee and music")][pick]
-                    case 4:
-                        return [qsTr("Have a great morning"), qsTr("In the groove"),
-                                qsTr("Ready for the day"), qsTr("Morning momentum")][pick]
-                    case 5:
-                        return [qsTr("Good afternoon"), qsTr("Midday break"),
-                                qsTr("Halfway through the day"), qsTr("Keep the rhythm going")][pick]
-                    case 6:
-                        return [qsTr("Afternoon flow"), qsTr("Enjoy your afternoon"),
-                                qsTr("Coasting toward evening"), qsTr("Late afternoon vibes")][pick]
-                    case 7:
-                        return [qsTr("Good evening"), qsTr("Evening unwind"),
-                                qsTr("Golden hour"), qsTr("Time to slow down")][pick]
-                    default:
-                        return [qsTr("Good night"), qsTr("Late evening"),
-                                qsTr("After hours"), qsTr("Unwind for the night")][pick]
-                    }
-                }
-                font: Theme.font.display
-                color: Theme.colors.textPrimary
-                Accessible.role: Accessible.Heading
-            }
-        }
+            // Optical balance: display text has built-in top leading while GlassPanel starts flush at its border,
+            // so Theme.space.lg below the greeting matches the visual gap between the date eyebrow and the greeting.
+            spacing: Theme.space.lg
 
-        GlassPanel {
-            id: hero
-            width: column.width
-            height: heroRow.implicitHeight + Theme.space.xl * 2
-            radius: Theme.radius.lg
+            Column {
+                width: parent.width
+                spacing: Theme.space.xs
+                Text {
+                    text: root.now.toLocaleDateString(Qt.locale(Language.localeName), "dddd, d MMMM")
+                    font: Theme.font.eyebrow
+                    color: Theme.colors.textTertiary
+                }
+                Text {
+                    objectName: "homeGreeting"
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    text: {
+                        void Language.localeName
+                        const pick = (root.greetingSeed >> (root.greetingSlot * 2)) & 3
+                        switch (root.greetingSlot) {
+                        case 0:
+                            return [qsTr("Midnight vibes"), qsTr("Up late?"),
+                                    qsTr("Night owl hours"), qsTr("The night is still young")][pick]
+                        case 1:
+                            return [qsTr("Still awake?"), qsTr("Quiet hours"),
+                                    qsTr("Almost dawn"), qsTr("Before the world wakes")][pick]
+                        case 2:
+                            return [qsTr("Early start"), qsTr("Rise and shine"),
+                                    qsTr("Fresh morning"), qsTr("Up with the sun")][pick]
+                        case 3:
+                            return [qsTr("Good morning"), qsTr("Morning soundtrack"),
+                                    qsTr("Ease into the day"), qsTr("Coffee and music")][pick]
+                        case 4:
+                            return [qsTr("Have a great morning"), qsTr("In the groove"),
+                                    qsTr("Ready for the day"), qsTr("Morning momentum")][pick]
+                        case 5:
+                            return [qsTr("Good afternoon"), qsTr("Midday break"),
+                                    qsTr("Halfway through the day"), qsTr("Keep the rhythm going")][pick]
+                        case 6:
+                            return [qsTr("Afternoon flow"), qsTr("Enjoy your afternoon"),
+                                    qsTr("Coasting toward evening"), qsTr("Late afternoon vibes")][pick]
+                        case 7:
+                            return [qsTr("Good evening"), qsTr("Evening unwind"),
+                                    qsTr("Golden hour"), qsTr("Time to slow down")][pick]
+                        default:
+                            return [qsTr("Good night"), qsTr("Late evening"),
+                                    qsTr("After hours"), qsTr("Unwind for the night")][pick]
+                        }
+                    }
+                    font: Theme.font.display
+                    color: Theme.colors.textPrimary
+                    Accessible.role: Accessible.Heading
+                }
+            }
+
+            GlassPanel {
+                id: hero
+                width: column.width
+                height: heroRow.implicitHeight + Theme.space.xl * 2
+                radius: Theme.radius.lg
 
             Behavior on height {
                 NumberAnimation {
@@ -217,6 +223,7 @@ Flickable {
                     }
                 }
             }
+            }
         }
 
         Loader {
@@ -231,10 +238,27 @@ Flickable {
                 spacing: Theme.space.lg
 
                 property real waveProgress: 0
+                readonly property bool visualizerMode: Theme.glass.discoveryWaveMode === "visualizer"
+                    && Theme.glass.discoveryAnimated
+                readonly property bool homeShown: root.visible
+                    && (!Window.window || Window.window.page === undefined
+                        || (Window.window.page === "home" && Window.window.detail === null))
                 readonly property bool animating: Theme.glass.discoveryAnimated
                     && Window.window && Window.window.active
                     && Window.window.visibility !== Window.Minimized
                     && !Window.window.fullPlayer
+                readonly property bool visualizerRunning: visualizerMode && homeShown && animating
+
+                function syncVisualizer() {
+                    if (Player.visualizerActive !== undefined)
+                        Player.visualizerActive = visualizerRunning
+                }
+                onVisualizerRunningChanged: syncVisualizer()
+                Component.onCompleted: syncVisualizer()
+                Component.onDestruction: {
+                    if (Player.visualizerActive !== undefined)
+                        Player.visualizerActive = false
+                }
 
                 NumberAnimation {
                     id: waveAnim
@@ -244,7 +268,7 @@ Flickable {
                     to: 1.0
                     duration: 36000
                     loops: Animation.Infinite
-                    running: discoveryRow.visible
+                    running: discoveryRow.homeShown && !discoveryRow.visualizerMode
                     paused: running && !discoveryRow.animating
                 }
 
@@ -253,6 +277,7 @@ Flickable {
                     totalRowWidth: discoveryRow.width
                     rowSpacing: discoveryRow.spacing
                     waveProgress: discoveryRow.waveProgress
+                    visualizerMode: discoveryRow.visualizerMode
                     width: (discoveryRow.width - Theme.space.lg) / 2
                     model: Catalog.dailyDrops
                     title: qsTr("Daily Drops")
@@ -265,6 +290,7 @@ Flickable {
                     totalRowWidth: discoveryRow.width
                     rowSpacing: discoveryRow.spacing
                     waveProgress: discoveryRow.waveProgress
+                    visualizerMode: discoveryRow.visualizerMode
                     width: (discoveryRow.width - Theme.space.lg) / 2
                     model: Catalog.weeklyWave
                     title: qsTr("Weekly Wave")
@@ -312,6 +338,7 @@ Flickable {
         property real totalRowWidth: 0
         property real rowSpacing: Theme.space.lg
         property real waveProgress: 0
+        property bool visualizerMode: false
 
         readonly property bool isDaily: kind === "daily-drops"
 
@@ -464,6 +491,7 @@ Flickable {
 
             Canvas {
                 id: waveCanvas
+                visible: !card.visualizerMode
                 y: 0
                 height: card.height
                 readonly property real period: card.totalRowWidth > 0 ? card.totalRowWidth : (card.width * 2 + card.rowSpacing)
@@ -540,6 +568,22 @@ Flickable {
                 property real uiScale: Theme.scale
                 onUiScaleChanged: requestPaint()
                 Component.onCompleted: requestPaint()
+            }
+
+            DiscoveryWaveItem {
+                id: waveVisualizer
+                objectName: "discoveryWaveVisualizer"
+                anchors.fill: parent
+                visible: card.visualizerMode
+                levels: card.visualizerMode && Player.visualizerLevels !== undefined ? Player.visualizerLevels : []
+                phase: card.visualizerMode && Player.visualizerPhase !== undefined ? Player.visualizerPhase : 0
+                primaryColor: card.waveColor1
+                secondaryColor: card.waveColor2
+                cardIndex: card.cardIndex
+                totalRowWidth: card.totalRowWidth
+                rowSpacing: card.rowSpacing
+                cornerRadius: card.radius
+                uiScale: Theme.scale
             }
         }
 
@@ -761,6 +805,8 @@ Flickable {
             visible: cardRow.model.count > 0
             delegate: Card {
                 width: cardRow.cardWidth
+                canLike: kind === "track" && (localOnly || (Account.signedIn && itemId > 0))
+                liked: canLike && Catalog.likedRevision >= 0 && Catalog.isLiked(itemId)
                 onActivated: {
                     if (kind === "track")
                         Player.playCollection(cardRow.model, index, cardRow.context)
@@ -770,6 +816,7 @@ Flickable {
                         Window.window.openUser(itemId)
                 }
                 onPlayRequested: Player.playCollection(cardRow.model, index, cardRow.context)
+                onLikeRequested: Catalog.toggleLike(itemId)
                 onMenuRequested: point => Window.window.showCollectionMenu(cardRow.model, index, cardRow.context, this, point)
             }
         }

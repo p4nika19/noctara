@@ -31,11 +31,14 @@ Item {
     property bool localOnly: false
     property bool hasLocalSource: false
     property bool canAttachSource: false
+    property bool liked: false
+    property bool canLike: false
 
     signal activated()
     // Right-click (or the menu key): `point` in this row's coordinates.
     signal menuRequested(point point)
     signal playNextRequested()
+    signal likeRequested()
 
     implicitHeight: Theme.space.rowHeight
     Accessible.role: Accessible.ListItem
@@ -94,7 +97,7 @@ Item {
     StateLayer {
         // Concentric with the cover, which sits Theme.space.sm inside the row.
         radius: Math.min(height / 2, Theme.radius.sm + Theme.space.sm)
-        hovered: area.containsMouse || playNextButton.hovered
+        hovered: area.containsMouse || playNextButton.hovered || likeButton.hovered
         pressed: area.pressed
     }
 
@@ -215,7 +218,7 @@ Item {
             width: Theme.space.controlHeightSmall
             height: width
             // Keeps its place for every track (including protected ones) when hidden, so columns stay aligned.
-            readonly property bool shown: area.containsMouse || hovered || activeFocus
+            readonly property bool shown: area.containsMouse || hovered || activeFocus || likeButton.hovered
             visible: root.kind === "track"
             opacity: shown ? 1 : 0
             enabled: shown
@@ -224,6 +227,27 @@ Item {
             iconSize: Theme.space.iconSizeSmall
             text: qsTr("Play next")
             onClicked: root.playNextRequested()
+        }
+        IconButton {
+            id: likeButton
+            objectName: "rowLikeButton"
+            anchors.verticalCenter: parent.verticalCenter
+            width: Theme.space.controlHeightSmall
+            height: width
+            // Always visible when liked; otherwise revealed on hover/focus while reserving its slot for alignment.
+            readonly property bool shown: root.canLike && (root.liked || area.containsMouse || hovered || activeFocus
+                                                           || playNextButton.hovered)
+            visible: root.kind === "track"
+            opacity: shown ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.motion.fast } }
+            enabled: shown
+            material: "flat"
+            iconName: root.liked ? "heart-filled" : "heart"
+            iconSize: Theme.space.iconSizeSmall
+            checked: root.liked
+            glowScale: 0.75
+            text: root.liked ? qsTr("Remove from likes") : qsTr("Like")
+            onClicked: root.likeRequested()
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter

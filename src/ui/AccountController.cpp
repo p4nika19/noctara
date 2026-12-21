@@ -145,6 +145,7 @@ void AccountController::importBrowserToken(const QString& profileId)
     m_browsers->importToken(*profile, this, [this](Result<QByteArray> result) {
         setBrowserBusy(false);
         if (!result) {
+            qCWarning(lcAuth) << "browser cookie import failed:" << QString::fromStdString(result.error().describe());
             QString message;
             switch (result.error().code) {
             case ErrorCode::NotFound:
@@ -343,13 +344,30 @@ void AccountController::onRejected(const QByteArray& digest)
     expire();  // a no-op once signed out or already expired
 }
 
+QString AccountController::subscriptionLabel() const
+{
+    if (m_subscriptionTier == u"go_plus") {
+        return QStringLiteral("SoundCloud Go+");
+    }
+    if (m_subscriptionTier == u"go") {
+        return QStringLiteral("SoundCloud Go");
+    }
+    if (!m_plan.isEmpty() && m_plan.compare(u"Free", Qt::CaseInsensitive) != 0) {
+        return m_plan;
+    }
+    return tr("Free");
+}
+
 void AccountController::applyUser(const api::User& user)
 {
     m_username = user.username;
     m_userId = user.id;
     m_displayName = user.fullName.isEmpty() ? user.username : user.fullName;
+    m_permalink = user.permalink;
     m_permalinkUrl = user.permalinkUrl;
     m_avatarUrl = QUrl(user.avatarUrl);
+    m_plan = user.plan;
+    m_subscriptionTier = user.subscriptionTier;
 }
 
 void AccountController::clearAccount()
@@ -357,8 +375,11 @@ void AccountController::clearAccount()
     m_username.clear();
     m_userId = 0;
     m_displayName.clear();
+    m_permalink.clear();
     m_permalinkUrl.clear();
     m_avatarUrl.clear();
+    m_plan.clear();
+    m_subscriptionTier.clear();
 }
 
 void AccountController::setState(State state)

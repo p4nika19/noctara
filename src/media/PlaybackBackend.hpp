@@ -5,12 +5,14 @@
 #include "cache/AudioCache.hpp"
 #include "cache/TrackInfo.hpp"
 #include "core/Error.hpp"
+#include "media/LoudnessNormalizer.hpp"
 
 #include <QObject>
 
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -59,6 +61,18 @@ public:
     // Linear gain 0…1 (the caller applies the loudness curve).
     virtual void setGain(double gain) = 0;
     virtual void setCrossfade(std::int64_t ms) = 0;
+    // Soft loudness normalization (native backend only; other backends ignore it).
+    virtual void setNormalization(NormalizationConfig /*config*/) {}
+    // Real-time audio tap for the optional live visualizer (native & protected backends).
+    virtual void setVisualizerEnabled(bool /*enabled*/) {}
+    [[nodiscard]] virtual bool supportsAudioSamples() const { return false; }
+    [[nodiscard]] virtual std::size_t copyAudioSamples(std::span<float> /*out*/, int* /*sampleRate*/ = nullptr)
+    {
+        return 0;
+    }
+    virtual void retryVisualizerPermission() {}
+    [[nodiscard]] virtual bool supportsVisualizerPermissionSettings() const { return false; }
+    virtual void openVisualizerPermissionSettings() {}
 
     [[nodiscard]] virtual BackendState state() const = 0;
     [[nodiscard]] virtual std::int64_t position() const = 0;  // ms, as heard
@@ -79,6 +93,8 @@ Q_SIGNALS:
     // The current source played to its end with nothing to follow.
     void ended();
     void failed(const noctara::Error& error);
+    // OS refused audio capture permission for the live visualizer (e.g. macOS System Audio Recording denied).
+    void visualizerPermissionDenied();
 };
 
 }  // namespace noctara::media

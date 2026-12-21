@@ -44,9 +44,14 @@ class AccountController : public QObject {
     Q_PROPERTY(QVariantList browserProfiles READ browserProfiles NOTIFY browserProfilesChanged)
     Q_PROPERTY(bool browserBusy READ browserBusy NOTIFY browserBusyChanged)
     Q_PROPERTY(QString username READ username NOTIFY changed)
+    Q_PROPERTY(qint64 userId READ userId NOTIFY changed)
     Q_PROPERTY(QString displayName READ displayName NOTIFY changed)
+    Q_PROPERTY(QString permalink READ permalink NOTIFY changed)
     Q_PROPERTY(QString permalinkUrl READ permalinkUrl NOTIFY changed)
     Q_PROPERTY(QUrl avatarUrl READ avatarUrl NOTIFY changed)
+    Q_PROPERTY(QString plan READ plan NOTIFY changed)
+    Q_PROPERTY(QString subscriptionTier READ subscriptionTier NOTIFY changed)
+    Q_PROPERTY(QString subscriptionLabel READ subscriptionLabel NOTIFY changed)
 
 public:
     enum State : int {
@@ -75,8 +80,12 @@ public:
     // The signed-in user's SoundCloud id, 0 while nobody is signed in (or before /me answered).
     [[nodiscard]] api::Id userId() const noexcept { return m_userId; }
     [[nodiscard]] const QString& displayName() const noexcept { return m_displayName; }
+    [[nodiscard]] const QString& permalink() const noexcept { return m_permalink; }
     [[nodiscard]] const QString& permalinkUrl() const noexcept { return m_permalinkUrl; }
     [[nodiscard]] const QUrl& avatarUrl() const noexcept { return m_avatarUrl; }
+    [[nodiscard]] const QString& plan() const noexcept { return m_plan; }
+    [[nodiscard]] const QString& subscriptionTier() const noexcept { return m_subscriptionTier; }
+    [[nodiscard]] QString subscriptionLabel() const;
 
     Q_INVOKABLE void signInWithToken(const QString& token);
     Q_INVOKABLE void signOut();
@@ -129,8 +138,11 @@ private:
     QString m_username;
     api::Id m_userId = 0;
     QString m_displayName;
+    QString m_permalink;
     QString m_permalinkUrl;
     QUrl m_avatarUrl;
+    QString m_plan;
+    QString m_subscriptionTier;
 };
 
 }  // namespace noctara::ui

@@ -19,6 +19,7 @@ Item {
     property bool hovered: false
     property bool pressed: false
     property bool active: false
+    property real glowScale: 1.0
     property color accent: Theme.colors.accent
 
     readonly property bool primary: material === "primary"
@@ -73,9 +74,10 @@ Item {
         offsetY: root.accentFill ? 6 * Theme.scale : 0
         // Flat surfaces and outlines keep the halo for hover only: a constant glow would read as a shadow.
         property real strength: !Theme.glass.glowControls ? 0
-                                : Theme.glass.glow * (root.accentFill ? (Theme.glass.flat ? 0.55 : 0.85)
-                                                      : root.primary ? (root.hovered ? 0.7 : 0.35)
-                                                      : root.active || (root.hovered && root.material !== "flat") ? 0.7 : 0)
+                                : Theme.glass.glow * root.glowScale
+                                  * (root.accentFill ? (Theme.glass.flat ? 0.55 : 0.85)
+                                     : root.primary ? (root.hovered ? 0.7 : 0.35)
+                                     : root.active || (root.hovered && root.material !== "flat") ? 0.7 : 0)
         // Only the strength animates; the hue follows the accent directly. Animating the colour restarted the
         // animation of every button on each frame of an accent crossfade.
         Behavior on strength { NumberAnimation { duration: Theme.motion.normal } }

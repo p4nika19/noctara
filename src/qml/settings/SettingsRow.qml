@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import Noctara
 import "../components"
 
@@ -69,6 +70,12 @@ Item {
     Accessible.name: label
 
     function commit(newValue) {
+        if (row.key === "appearance.motion.discovery_wave" && newValue === "visualizer"
+            && typeof Player !== "undefined" && Player && Player.visualizerPermissionDenied === true) {
+            if (row.Window.window && row.Window.window.openVisualizerPermissionDialog)
+                row.Window.window.openVisualizerPermissionDialog()
+            return false
+        }
         const error = SettingsUi.setValue(row.key, newValue)
         if (error.length > 0) {
             App.showToast("warning", error, "", "")

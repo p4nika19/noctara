@@ -172,8 +172,9 @@ Item {
                                 onClicked: root.play()
                             }
                             IconButton {
-                                iconName: "heart"
+                                iconName: root.liked ? "heart-filled" : "heart"
                                 checked: root.liked
+                                glowScale: 0.75
                                 text: root.liked ? qsTr("Remove from likes") : qsTr("Like")
                                 enabled: Account.signedIn && root.detail !== null && root.detail.self.count > 0
                                 onClicked: if (root.detail) Catalog.toggleLike(root.detail.trackId)

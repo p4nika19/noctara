@@ -128,6 +128,9 @@ struct User {
     std::int64_t trackCount = -1;
     std::int64_t playlistCount = -1;
     std::int64_t likesCount = -1;
+    std::int64_t repostsCount = -1;
+    QString plan;
+    QString subscriptionTier;  // "free", "go", "go_plus"
     bool verified = false;
     bool pro = false;  // SoundCloud Artist / Artist Pro badge
 

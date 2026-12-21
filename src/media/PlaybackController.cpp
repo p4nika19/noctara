@@ -86,10 +86,16 @@ PlaybackController::PlaybackController(Dependencies dependencies, QObject* paren
         connectBackend(*m_cast);
     }
     connect(&m_settings, &settings::SettingsStore::valueChanged, this, [this](const QString& key) {
-        if (key == QLatin1StringView(keys::Crossfade)) {
+        if (key == QLatin1StringView(keys::Crossfade) || key == QLatin1StringView(keys::VolumeNormalize) ||
+            key == QLatin1StringView(keys::VolumeNormalizeQuiet) ||
+            key == QLatin1StringView(keys::VolumeNormalizeLoud)) {
             applySettings();
         }
     });
+    m_visualizerLevels.fill(0.0F, static_cast<qsizetype>(SpectrumAnalyzer::kBandCount));
+    m_visualizerTimer.setTimerType(Qt::PreciseTimer);
+    m_visualizerTimer.setInterval(16);
+    connect(&m_visualizerTimer, &QTimer::timeout, this, &PlaybackController::tickVisualizer);
     if (m_localSources != nullptr) {
         connect(m_localSources, &api::LocalSourceStore::sourceChanged, this, [this](qint64 id) {
             bool touched = false;
@@ -138,6 +144,7 @@ void PlaybackController::connectBackend(IPlaybackBackend& backend)
                 m_error = -1;
             }
         }
+        updateVisualizerTimer();
         Q_EMIT stateChanged();
     });
     connect(&backend, &IPlaybackBackend::bufferingChanged, this, [this, active] {
@@ -184,6 +191,8 @@ void PlaybackController::connectBackend(IPlaybackBackend& backend)
             onFailed(error);
         }
     });
+    connect(&backend, &IPlaybackBackend::visualizerPermissionDenied, this,
+            &PlaybackController::onVisualizerPermissionDenied);
 }
 
 IPlaybackBackend& PlaybackController::backendFor(const PlaybackSource& source) noexcept
@@ -238,6 +247,7 @@ void PlaybackController::activate(IPlaybackBackend& backend)
     m_active->setNext(std::nullopt);
     m_active->stop();
     m_active = &backend;
+    updateVisualizerTimer();
 }
 
 void PlaybackController::restoreQueue(const SessionState& saved)
@@ -308,6 +318,8 @@ void PlaybackController::restoreQueue(const SessionState& saved)
 
 PlaybackController::~PlaybackController()
 {
+    m_visualizerTimer.stop();
+    m_native.setVisualizerEnabled(false);
     saveSession();  // with the position as it is now
     m_resolver->disable();
     if (m_prefetcher) {
@@ -931,6 +943,7 @@ void PlaybackController::pause()
 {
     m_pendingPlay = false;
     m_active->pause();
+    updateVisualizerTimer();
     saveSession();
     Q_EMIT stateChanged();
 }
@@ -949,6 +962,7 @@ void PlaybackController::stop()
     m_active->stop();
     m_started = false;
     m_pendingPlay = false;
+    updateVisualizerTimer();
     Q_EMIT stateChanged();
     Q_EMIT positionChanged();
 }
@@ -1339,6 +1353,138 @@ void PlaybackController::applyGain()
 void PlaybackController::applySettings()
 {
     m_native.setCrossfade(m_settings.intValue(keys::Crossfade) * 1000);
+    const NormalizationConfig norm{
+        .enabled = m_settings.boolValue(keys::VolumeNormalize),
+        .quietStrength = static_cast<float>(m_settings.intValue(keys::VolumeNormalizeQuiet)) / 100.0F,
+        .loudStrength = static_cast<float>(m_settings.intValue(keys::VolumeNormalizeLoud)) / 100.0F,
+    };
+    m_native.setNormalization(norm);
+}
+
+bool PlaybackController::canOpenVisualizerPermissionSettings() const noexcept
+{
+    return m_protected != nullptr && m_protected->supportsVisualizerPermissionSettings();
+}
+
+void PlaybackController::retryVisualizerPermission()
+{
+    if (m_protected != nullptr) {
+        m_protected->retryVisualizerPermission();
+    }
+    if (m_visualizerPermissionDenied) {
+        m_visualizerPermissionDenied = false;
+        Q_EMIT visualizerPermissionDeniedChanged();
+    }
+    if (const Result<void> saved = m_settings.setUserValue(keys::DiscoveryWaveMode, QStringLiteral("visualizer"));
+        !saved) {
+        qCWarning(lcMedia) << "could not restore discovery wave visualizer mode:"
+                           << QString::fromStdString(saved.error().describe());
+    }
+}
+
+void PlaybackController::openVisualizerPermissionSettings()
+{
+    if (m_protected != nullptr) {
+        m_protected->openVisualizerPermissionSettings();
+    }
+}
+
+void PlaybackController::onVisualizerPermissionDenied()
+{
+    if (!m_visualizerPermissionDenied) {
+        m_visualizerPermissionDenied = true;
+        Q_EMIT visualizerPermissionDeniedChanged();
+    }
+    if (m_settings.stringValue(keys::DiscoveryWaveMode) == u"visualizer") {
+        if (const Result<void> saved = m_settings.setUserValue(keys::DiscoveryWaveMode, QStringLiteral("ambient"));
+            !saved) {
+            qCWarning(lcMedia) << "could not revert discovery wave mode:"
+                               << QString::fromStdString(saved.error().describe());
+        }
+        Q_EMIT visualizerPermissionReverted();
+    }
+}
+
+void PlaybackController::setVisualizerActive(bool active)
+{
+    if (m_visualizerActive == active) {
+        return;
+    }
+    m_visualizerActive = active;
+    m_native.setVisualizerEnabled(active);
+    if (m_protected != nullptr) {
+        m_protected->setVisualizerEnabled(active);
+    }
+    if (!active) {
+        m_visualizerTimer.stop();
+        m_visualizerClock.invalidate();
+        m_spectrum.reset();
+        const bool hadValues = std::ranges::any_of(m_visualizerLevels, [](float v) { return v > 0.0F; });
+        if (hadValues) {
+            m_visualizerLevels.fill(0.0F);
+            Q_EMIT visualizerChanged();
+        }
+    } else {
+        m_visualizerClock.restart();
+        updateVisualizerTimer();
+    }
+    Q_EMIT visualizerActiveChanged();
+}
+
+void PlaybackController::updateVisualizerTimer()
+{
+    if (!m_visualizerActive) {
+        m_visualizerTimer.stop();
+        return;
+    }
+    // Keep a gentle ~60 Hz clock running while the discovery cards are visible in visualizer mode so paused/idle
+    // playback flows with a soft, calm idle wave instead of freezing. Stopped completely when off-screen or inactive.
+    if (!m_visualizerTimer.isActive()) {
+        m_visualizerClock.restart();
+        m_visualizerTimer.start();
+    }
+}
+
+void PlaybackController::tickVisualizer()
+{
+    if (!m_visualizerActive) {
+        m_visualizerTimer.stop();
+        return;
+    }
+    const double elapsedSec =
+        m_visualizerClock.isValid() ? static_cast<double>(m_visualizerClock.restart()) / 1000.0 : (1.0 / 60.0);
+    const double dt = std::clamp(elapsedSec, 0.001, 0.05);
+    const auto dtF = static_cast<float>(dt);
+
+    if (m_started && m_active->state() == BackendState::Playing && m_active->supportsAudioSamples()) {
+        std::array<float, SpectrumAnalyzer::kFftSize> samples{};
+        int sampleRate = 48000;
+        const std::size_t got = m_active->copyAudioSamples(samples, &sampleRate);
+        if (got >= 256) {
+            m_spectrum.analyze(std::span<const float>(samples.data(), got), sampleRate, dtF);
+        } else {
+            // Audio stream is priming or briefly silent: relax smoothly into the calm idle wave.
+            (void)m_spectrum.decay(dtF);
+        }
+    } else {
+        (void)m_spectrum.decay(dtF);
+    }
+
+    const auto& bands = m_spectrum.bands();
+    double energySum = 0.0;
+    for (std::size_t i = 0; i < bands.size(); ++i) {
+        m_visualizerLevels[static_cast<qsizetype>(i)] = bands[i];
+        energySum += static_cast<double>(bands[i]);
+    }
+    const double meanEnergy = bands.empty() ? 0.0 : (energySum / static_cast<double>(bands.size()));
+    // Soft idle drift (~48 s/cycle) when silent/paused, accelerating smoothly into lively flow when music plays.
+    constexpr double kIdleCyclesPerSec = 1.0 / 48.0;
+    constexpr double kActiveCyclesPerSec = 1.0 / 12.0;
+    const double speed =
+        kIdleCyclesPerSec + ((kActiveCyclesPerSec - kIdleCyclesPerSec) * std::clamp(meanEnergy * 1.8, 0.0, 1.0));
+    m_visualizerPhase = std::fmod(m_visualizerPhase + (dt * speed), 1.0);
+
+    Q_EMIT visualizerChanged();
 }
 
 void PlaybackController::saveSession()

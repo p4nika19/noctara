@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import Noctara
 import "../components"
 import "network"
@@ -46,8 +47,16 @@ Item {
             anchors.right: parent.right
             anchors.margins: Math.max(Theme.space.md, sidebar.cornerInset)
             iconName: "search"
+            clearable: true
+            clearText: qsTr("Clear the search")
+            dismissOnOutsideClick: true
             placeholderText: qsTr("Search settings")
             onTextEdited: SettingsUi.searchText = text
+            onCleared: {
+                SettingsUi.searchText = ""
+                text = ""
+            }
+            onActiveFocusChanged: if (!activeFocus) deselect()
             function syncText() {
                 if (text !== SettingsUi.searchText)
                     text = SettingsUi.searchText
@@ -57,12 +66,16 @@ Item {
                 target: SettingsUi
                 function onSearchTextChanged() { search.syncText() }
             }
-            Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape && text.length > 0
+            Connections {
+                target: search.Window.window
+                ignoreUnknownSignals: true
+                function onPageChanged() { search.focus = false }
+                function onDetailChanged() { search.focus = false }
+            }
+            Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape
             Keys.onEscapePressed: event => {
-                if (text.length > 0) {
-                    SettingsUi.searchText = ""
-                    event.accepted = true
-                }
+                focus = false
+                event.accepted = true
             }
         }
 

@@ -45,13 +45,13 @@ Result<void> invalid(const QString& item, const char* expected)
 // Navigation pages: known ids, each at most once.
 Result<void> validateNavItems(const QVariant& value)
 {
-    static const QStringList known{QStringLiteral("home"),     QStringLiteral("search"),  QStringLiteral("library"),
-                                   QStringLiteral("likes"),    QStringLiteral("history"), QStringLiteral("charts"),
-                                   QStringLiteral("downloads")};
+    static const QStringList known{QStringLiteral("home"),    QStringLiteral("search"),   QStringLiteral("library"),
+                                   QStringLiteral("likes"),   QStringLiteral("history"),  QStringLiteral("charts"),
+                                   QStringLiteral("profile"), QStringLiteral("downloads")};
     QStringList seen;
     for (const QString& item : value.toStringList()) {
         if (!known.contains(item)) {
-            return invalid(item, "home, search, library, likes, history, charts or downloads");
+            return invalid(item, "home, search, library, likes, history, charts, profile or downloads");
         }
         if (seen.contains(item)) {
             return invalid(item, "listed once");
@@ -249,7 +249,7 @@ std::vector<Section> builtinSections()
         {"playback.transitions", Playback, QT_TRANSLATE_NOOP("Settings", "Transitions"),
          QT_TRANSLATE_NOOP("Settings", "How one track leads into the next.")},
         {"playback.volume", Playback, QT_TRANSLATE_NOOP("Settings", "Volume"),
-         QT_TRANSLATE_NOOP("Settings", "Volume when Noctara starts.")},
+         QT_TRANSLATE_NOOP("Settings", "Volume at startup and soft loudness normalization.")},
         {"playback.queue", Playback, QT_TRANSLATE_NOOP("Settings", "Queue"),
          QT_TRANSLATE_NOOP("Settings", "What happens when the queue runs out.")},
         {"playback.desktop", Playback, QT_TRANSLATE_NOOP("Settings", "Desktop integration"),
@@ -562,6 +562,17 @@ std::vector<Definition> builtinDefinitions()
                     .label = QT_TRANSLATE_NOOP("Settings", "Animate discovery cards"),
                     .description = QT_TRANSLATE_NOOP(
                         "Settings", "Continuous flowing wave ribbons across Daily Drops and Weekly Wave.")});
+    defs.push_back({.key = keys::DiscoveryWaveMode,
+                    .type = Type::Enum,
+                    .defaultValue = str("ambient"),
+                    .options = {{"ambient", QT_TRANSLATE_NOOP("Settings", "Flowing wave")},
+                                {"visualizer", QT_TRANSLATE_NOOP("Settings", "Audio visualizer")}},
+                    .category = Appearance,
+                    .label = QT_TRANSLATE_NOOP("Settings", "Discovery cards wave"),
+                    .description = QT_TRANSLATE_NOOP(
+                        "Settings", "Flowing wave: calm decorative ribbons. Audio visualizer: reacts live to "
+                                    "the currently playing track."),
+                    .visibleWhen = Condition{keys::DiscoveryAnimate, {"true"}}});
 
     // --- Appearance: shape -----------------------------------------------------------------------
     defs.push_back(
@@ -720,6 +731,41 @@ std::vector<Definition> builtinDefinitions()
                     .description = QT_TRANSLATE_NOOP("Settings", "The volume every session starts with."),
                     .unit = QT_TRANSLATE_NOOP("Settings", "%"),
                     .visibleWhen = Condition{keys::RememberVolume, {"false"}}});
+    defs.push_back({.key = keys::VolumeNormalize,
+                    .type = Type::Bool,
+                    .defaultValue = true,
+                    .category = Playback,
+                    .label = QT_TRANSLATE_NOOP("Settings", "Volume normalization"),
+                    .description = QT_TRANSLATE_NOOP(
+                        "Settings", "Gently evens out unusually quiet or loud tracks while preserving their relative "
+                                    "character. Applies to native playback (protected tracks play in their own "
+                                    "player).")});
+    defs.push_back({.key = keys::VolumeNormalizeQuiet,
+                    .type = Type::Int,
+                    .defaultValue = integer(55),
+                    .min = 0,
+                    .max = 100,
+                    .step = 5,
+                    .category = Playback,
+                    .label = QT_TRANSLATE_NOOP("Settings", "Quiet track boost"),
+                    .description = QT_TRANSLATE_NOOP(
+                        "Settings", "How strongly quiet tracks are lifted toward normal loudness. 0% leaves quiet "
+                                    "tracks untouched; 100% brings them all the way up."),
+                    .unit = QT_TRANSLATE_NOOP("Settings", "%"),
+                    .visibleWhen = Condition{keys::VolumeNormalize, {"true"}}});
+    defs.push_back({.key = keys::VolumeNormalizeLoud,
+                    .type = Type::Int,
+                    .defaultValue = integer(55),
+                    .min = 0,
+                    .max = 100,
+                    .step = 5,
+                    .category = Playback,
+                    .label = QT_TRANSLATE_NOOP("Settings", "Loud track reduction"),
+                    .description = QT_TRANSLATE_NOOP(
+                        "Settings", "How strongly loud tracks are toned down toward normal loudness. 0% leaves loud "
+                                    "tracks untouched; 100% matches them to the standard level."),
+                    .unit = QT_TRANSLATE_NOOP("Settings", "%"),
+                    .visibleWhen = Condition{keys::VolumeNormalize, {"true"}}});
     defs.push_back({.key = keys::Autoplay,
                     .type = Type::Bool,
                     .defaultValue = true,
@@ -910,9 +956,10 @@ std::vector<Definition> builtinDefinitions()
     defs.push_back(
         {.key = keys::NavItems,
          .type = Type::StringList,
-         .defaultValue = QVariant::fromValue(QStringList{
-             QStringLiteral("home"), QStringLiteral("search"), QStringLiteral("library"), QStringLiteral("likes"),
-             QStringLiteral("history"), QStringLiteral("charts"), QStringLiteral("downloads")}),
+         .defaultValue = QVariant::fromValue(QStringList{QStringLiteral("home"), QStringLiteral("search"),
+                                                         QStringLiteral("library"), QStringLiteral("likes"),
+                                                         QStringLiteral("history"), QStringLiteral("charts"),
+                                                         QStringLiteral("profile"), QStringLiteral("downloads")}),
          .category = Layout,
          .label = QT_TRANSLATE_NOOP("Settings", "Pages in the navigation"),
          .description = QT_TRANSLATE_NOOP("Settings", "Their order and which are shown. Settings is always there."),
@@ -1048,6 +1095,7 @@ std::vector<Definition> builtinDefinitions()
                                 {"likes", QT_TRANSLATE_NOOP("Settings", "Likes")},
                                 {"history", QT_TRANSLATE_NOOP("Settings", "History")},
                                 {"charts", QT_TRANSLATE_NOOP("Settings", "Charts")},
+                                {"profile", QT_TRANSLATE_NOOP("Settings", "Profile")},
                                 {"downloads", QT_TRANSLATE_NOOP("Settings", "Downloaded")},
                                 {"last", QT_TRANSLATE_NOOP("Settings", "Where I left off")}},
                     .category = Layout,

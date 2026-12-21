@@ -94,6 +94,7 @@ Animations and transitions.
 | `reduce` | bool | `false` | — | **Reduce motion.** Replace movement with simple fades and stop the drifting backdrop. (env `NOCTARA_APPEARANCE_MOTION_REDUCE`) |
 | `speed` | number | `1.0` | 0 … 3 | **Animation speed.** Duration multiplier. 0 turns animations off. (env `NOCTARA_APPEARANCE_MOTION_SPEED`) |
 | `discovery` | bool | `true` | — | **Animate discovery cards.** Continuous flowing wave ribbons across Daily Drops and Weekly Wave. (env `NOCTARA_APPEARANCE_MOTION_DISCOVERY`) |
+| `discovery_wave` | enum | `"ambient"` | `ambient`, `visualizer` | **Discovery cards wave.** Flowing wave: calm decorative ribbons. Audio visualizer: reacts live to the currently playing track. (env `NOCTARA_APPEARANCE_MOTION_DISCOVERY_WAVE`) |
 | `color_transition` | enum | `"smooth"` | `fast`, `smooth`, `slow` | **Colour transitions.** How quickly colours blend into the new palette when the track or theme changes. (env `NOCTARA_APPEARANCE_MOTION_COLOR_TRANSITION`) |
 
 ### `[appearance.shape]` Shape
@@ -145,7 +146,7 @@ Where the navigation sits and what it shows.
 |---|---|---|---|---|
 | `position` | enum | `"left"` | `left`, `right`, `bottom` | **Position.** Which edge of the window the navigation sits on. (env `NOCTARA_LAYOUT_NAVIGATION_POSITION`) |
 | `mode` | enum | `"compact"` | `compact`, `expanded`, `auto_hide` | **Style.** Auto-hide shows the navigation when the pointer reaches its edge. (env `NOCTARA_LAYOUT_NAVIGATION_MODE`) |
-| `items` | string list | `["home", "search", "library", "likes", "history", "charts", "downloads"]` | — | **Pages in the navigation.** Their order and which are shown. Settings is always there. (env `NOCTARA_LAYOUT_NAVIGATION_ITEMS`) |
+| `items` | string list | `["home", "search", "library", "likes", "history", "charts", "profile", "downloads"]` | — | **Pages in the navigation.** Their order and which are shown. Settings is always there. (env `NOCTARA_LAYOUT_NAVIGATION_ITEMS`) |
 
 ### `[layout.player]` Player bar
 
@@ -201,7 +202,7 @@ The window frame, size and what happens at start and close.
 |---|---|---|---|---|
 | `decorations` | enum | `"native"` | `native`, `custom` | **Window frame.** Noctara draws its own title bar and buttons in the glass style. Window managers without decorations keep showing none. (*restart*, env `NOCTARA_LAYOUT_WINDOW_DECORATIONS`) |
 | `remember_geometry` | bool | `true` | — | **Remember window size.** Open with the size (and, where the system allows, the position) of last time. (env `NOCTARA_LAYOUT_WINDOW_REMEMBER_GEOMETRY`) |
-| `start_page` | enum | `"home"` | `home`, `search`, `library`, `likes`, `history`, `charts`, `downloads`, `last` | **Start page.** The page shown when Noctara opens. (env `NOCTARA_LAYOUT_WINDOW_START_PAGE`) |
+| `start_page` | enum | `"home"` | `home`, `search`, `library`, `likes`, `history`, `charts`, `profile`, `downloads`, `last` | **Start page.** The page shown when Noctara opens. (env `NOCTARA_LAYOUT_WINDOW_START_PAGE`) |
 | `start_minimized` | bool | `false` | — | **Start minimized.** Start in the tray when there is one, otherwise minimized. (env `NOCTARA_LAYOUT_WINDOW_START_MINIMIZED`) |
 | `close_to_tray` | bool | `true` | — | **Hide to the tray when closed.** Closing the window hides it in the tray and playback goes on; Quit in the tray menu ends Noctara. Off: closing the window quits. Needs the tray icon. (env `NOCTARA_LAYOUT_WINDOW_CLOSE_TO_TRAY`) |
 
@@ -225,12 +226,15 @@ How one track leads into the next.
 
 ### `[playback.volume]` Volume
 
-Volume when Noctara starts.
+Volume at startup and soft loudness normalization.
 
 | Key | Type | Default | Allowed | Description |
 |---|---|---|---|---|
 | `remember` | bool | `true` | — | **Remember volume.** Start with the volume you last used. (env `NOCTARA_PLAYBACK_VOLUME_REMEMBER`) |
 | `startup` | integer | `70` | 0 … 100 | **Volume at start.** The volume every session starts with. (env `NOCTARA_PLAYBACK_VOLUME_STARTUP`) |
+| `normalize` | bool | `true` | — | **Volume normalization.** Gently evens out unusually quiet or loud tracks while preserving their relative character. Applies to native playback (protected tracks play in their own player). (env `NOCTARA_PLAYBACK_VOLUME_NORMALIZE`) |
+| `normalize_quiet` | integer | `55` | 0 … 100 | **Quiet track boost.** How strongly quiet tracks are lifted toward normal loudness. 0% leaves quiet tracks untouched; 100% brings them all the way up. (env `NOCTARA_PLAYBACK_VOLUME_NORMALIZE_QUIET`) |
+| `normalize_loud` | integer | `55` | 0 … 100 | **Loud track reduction.** How strongly loud tracks are toned down toward normal loudness. 0% leaves loud tracks untouched; 100% matches them to the standard level. (env `NOCTARA_PLAYBACK_VOLUME_NORMALIZE_LOUD`) |
 
 ### `[playback.queue]` Queue
 

@@ -86,6 +86,7 @@ class UserDetail : public QObject {
     Q_PROPERTY(int errorCode READ errorCode NOTIFY changed)
     Q_PROPERTY(qint64 userId READ userId CONSTANT)
     Q_PROPERTY(QString username READ username NOTIFY changed)
+    Q_PROPERTY(QString handle READ handle NOTIFY changed)
     Q_PROPERTY(QString fullName READ fullName NOTIFY changed)
     Q_PROPERTY(QString avatar READ avatar NOTIFY changed)
     Q_PROPERTY(QString banner READ banner NOTIFY changed)
@@ -97,6 +98,7 @@ class UserDetail : public QObject {
     Q_PROPERTY(QVariant trackCount READ trackCount NOTIFY changed)
     Q_PROPERTY(QVariant playlistCount READ playlistCount NOTIFY changed)
     Q_PROPERTY(QVariant likesCount READ likesCount NOTIFY changed)
+    Q_PROPERTY(QVariant repostsCount READ repostsCount NOTIFY changed)
     Q_PROPERTY(bool verified READ verified NOTIFY changed)
     Q_PROPERTY(bool pro READ pro NOTIFY changed)
     Q_PROPERTY(QString permalink READ permalink NOTIFY changed)
@@ -127,6 +129,7 @@ public:
     [[nodiscard]] int errorCode() const noexcept { return m_error; }
     [[nodiscard]] qint64 userId() const noexcept { return m_id; }
     [[nodiscard]] QString username() const { return m_user.username; }
+    [[nodiscard]] QString handle() const { return m_user.permalink; }
     [[nodiscard]] QString fullName() const { return m_user.fullName; }
     [[nodiscard]] QString avatar() const;
     [[nodiscard]] QString banner() const { return m_user.bannerUrl; }
@@ -138,6 +141,7 @@ public:
     [[nodiscard]] QVariant trackCount() const;
     [[nodiscard]] QVariant playlistCount() const;
     [[nodiscard]] QVariant likesCount() const;
+    [[nodiscard]] QVariant repostsCount() const;
     [[nodiscard]] bool verified() const { return m_user.verified; }
     [[nodiscard]] bool pro() const { return m_user.pro; }
     [[nodiscard]] QString permalink() const { return m_user.permalinkUrl; }

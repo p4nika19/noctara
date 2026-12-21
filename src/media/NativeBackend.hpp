@@ -39,6 +39,10 @@ public:
     void seek(std::int64_t ms) override;
     void setGain(double gain) override;
     void setCrossfade(std::int64_t ms) override;
+    void setNormalization(NormalizationConfig config) override;
+    void setVisualizerEnabled(bool enabled) override;
+    [[nodiscard]] bool supportsAudioSamples() const override { return true; }
+    [[nodiscard]] std::size_t copyAudioSamples(std::span<float> out, int* sampleRate = nullptr) override;
 
     [[nodiscard]] BackendState state() const override { return m_state; }
     [[nodiscard]] std::int64_t position() const override;
@@ -96,6 +100,8 @@ private:
     std::int64_t m_lastPosition = 0;  // for positionChanged
     std::int64_t m_crossfadeMs = 0;
     double m_gain = 1.0;
+    NormalizationConfig m_normalization;
+    bool m_visualizerEnabled = false;
     QTimer m_ticker;
 };
 

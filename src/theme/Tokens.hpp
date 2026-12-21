@@ -257,6 +257,7 @@ class GlassTokens {
     Q_PROPERTY(QString backdrop MEMBER backdrop CONSTANT)             // aurora | cover | dark
     Q_PROPERTY(bool backdropAnimated MEMBER backdropAnimated CONSTANT)
     Q_PROPERTY(bool discoveryAnimated MEMBER discoveryAnimated CONSTANT)
+    Q_PROPERTY(QString discoveryWaveMode MEMBER discoveryWaveMode CONSTANT)
     Q_PROPERTY(qreal glow MEMBER glow CONSTANT)  // glow intensity 0..1
     Q_PROPERTY(bool glowCover MEMBER glowCover CONSTANT)
     Q_PROPERTY(bool glowControls MEMBER glowControls CONSTANT)
@@ -300,6 +301,7 @@ public:
     QString backdrop = QStringLiteral("aurora");
     bool backdropAnimated = true;
     bool discoveryAnimated = true;
+    QString discoveryWaveMode = QStringLiteral("ambient");
     qreal glow = 0.3;
     bool glowCover = true;
     bool glowControls = true;

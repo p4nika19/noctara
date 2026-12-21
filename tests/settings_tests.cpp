@@ -363,12 +363,12 @@ TEST_SUITE("settings.toml")
         REQUIRE(chosen.syntaxOk);
         CHECK(chosen.issues.empty());
         CHECK(parsedValue(chosen, keys::NavItems)->toStringList() ==
-              QStringList{QStringLiteral("likes"), QStringLiteral("charts"), QStringLiteral("downloads"),
-                          QStringLiteral("home")});
+              QStringList{QStringLiteral("likes"), QStringLiteral("charts"), QStringLiteral("profile"),
+                          QStringLiteral("downloads"), QStringLiteral("home")});
         const auto noCharts = parse("config_version = 7\n[layout.navigation]\nitems = [\"home\"]\n");
         CHECK(parsedValue(noCharts, keys::NavItems)->toStringList() ==
-              QStringList{QStringLiteral("home"), QStringLiteral("downloads")});
-        const auto current = parse("config_version = 10\n[layout.navigation]\nitems = [\"home\"]\n");
+              QStringList{QStringLiteral("home"), QStringLiteral("profile"), QStringLiteral("downloads")});
+        const auto current = parse("config_version = 11\n[layout.navigation]\nitems = [\"home\"]\n");
         CHECK(parsedValue(current, keys::NavItems)->toStringList() == QStringList{QStringLiteral("home")});
     }
 
@@ -379,11 +379,12 @@ TEST_SUITE("settings.toml")
         REQUIRE(chosen.syntaxOk);
         CHECK(chosen.issues.empty());
         CHECK(parsedValue(chosen, keys::NavItems)->toStringList() ==
-              QStringList{QStringLiteral("likes"), QStringLiteral("charts"), QStringLiteral("downloads"),
-                          QStringLiteral("home")});
+              QStringList{QStringLiteral("likes"), QStringLiteral("charts"), QStringLiteral("profile"),
+                          QStringLiteral("downloads"), QStringLiteral("home")});
         const auto noCharts = parse("config_version = 8\n[layout.navigation]\nitems = [\"home\"]\n");
-        CHECK(parsedValue(noCharts, keys::NavItems)->toStringList() == QStringList{QStringLiteral("home")});
-        const auto current = parse("config_version = 10\n[layout.navigation]\nitems = [\"home\"]\n");
+        CHECK(parsedValue(noCharts, keys::NavItems)->toStringList() ==
+              QStringList{QStringLiteral("home"), QStringLiteral("profile")});
+        const auto current = parse("config_version = 11\n[layout.navigation]\nitems = [\"home\"]\n");
         CHECK(parsedValue(current, keys::NavItems)->toStringList() == QStringList{QStringLiteral("home")});
     }
 
@@ -394,7 +395,36 @@ TEST_SUITE("settings.toml")
         REQUIRE(parsed.syntaxOk);
         CHECK(parsed.issues.empty());
         CHECK(parsedValue(parsed, keys::NavItems)->toStringList() ==
-              QStringList{QStringLiteral("home"), QStringLiteral("charts"), QStringLiteral("downloads")});
+              QStringList{QStringLiteral("home"), QStringLiteral("charts"), QStringLiteral("profile"),
+                          QStringLiteral("downloads")});
+    }
+
+    TEST_CASE("v10 navigation lists gain the Profile page between Charts and Downloaded")
+    {
+        const auto withBoth = parse("config_version = 10\n[layout.navigation]\nitems = [\"home\", \"charts\", "
+                                    "\"downloads\"]\n");
+        REQUIRE(withBoth.syntaxOk);
+        CHECK(withBoth.issues.empty());
+        CHECK(parsedValue(withBoth, keys::NavItems)->toStringList() ==
+              QStringList{QStringLiteral("home"), QStringLiteral("charts"), QStringLiteral("profile"),
+                          QStringLiteral("downloads")});
+
+        const auto downloadsOnly = parse("config_version = 10\n[layout.navigation]\nitems = [\"home\", "
+                                         "\"downloads\"]\n");
+        CHECK(parsedValue(downloadsOnly, keys::NavItems)->toStringList() ==
+              QStringList{QStringLiteral("home"), QStringLiteral("profile"), QStringLiteral("downloads")});
+
+        const auto neither = parse("config_version = 10\n[layout.navigation]\nitems = [\"home\"]\n");
+        CHECK(parsedValue(neither, keys::NavItems)->toStringList() ==
+              QStringList{QStringLiteral("home"), QStringLiteral("profile")});
+
+        const auto alreadyPresent = parse("config_version = 10\n[layout.navigation]\nitems = [\"profile\", "
+                                          "\"home\"]\n");
+        CHECK(parsedValue(alreadyPresent, keys::NavItems)->toStringList() ==
+              QStringList{QStringLiteral("profile"), QStringLiteral("home")});
+
+        const auto current = parse("config_version = 11\n[layout.navigation]\nitems = [\"home\"]\n");
+        CHECK(parsedValue(current, keys::NavItems)->toStringList() == QStringList{QStringLiteral("home")});
     }
 
     TEST_CASE("glass tint and grain: v4 relative values become absolute again, v3 values pass unchanged")

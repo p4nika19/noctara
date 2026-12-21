@@ -13,6 +13,8 @@ FocusScope {
 
     visible: panel.opacity > 0
     focus: open
+    onOpenChanged: if (open) list.scheduleCenterOnCurrent()
+    Component.onCompleted: if (open) list.scheduleCenterOnCurrent()
     Keys.onEscapePressed: root.closeRequested()
 
     GlassPanel {
@@ -96,7 +98,7 @@ FocusScope {
             anchors.right: parent.right
             anchors.rightMargin: Math.max(Theme.space.sm, panel.cornerInset)
             active: root.open || panel.opacity > 0
-            onActiveChanged: if (root.open) centerOnCurrent()
+            onActiveChanged: if (root.open) scheduleCenterOnCurrent()
         }
 
         Text {

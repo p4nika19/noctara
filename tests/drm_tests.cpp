@@ -8,6 +8,7 @@
 #include "drm/DrmService.hpp"
 #include "drm/HelperInstaller.hpp"
 #include "drm/HelperNetwork.hpp"
+#include "drm/ProcessAudioTap.hpp"
 #include "drm/Protocol.hpp"
 #include "drm/SocksRelay.hpp"
 #include "net/NetworkService.hpp"
@@ -992,6 +993,61 @@ TEST_SUITE("drm.backend")
         backend.load(protectedSource([] { return Result<api::ProtectedStream>(stream()); }), 0, false);
         REQUIRE(test::waitUntil([&] { return failed.size() == 3; }));
         CHECK(failed.last().first().value<Error>().code == ErrorCode::ProtectedPlayerMissing);
+    }
+
+    TEST_CASE("ProcessAudioRing captures mono, interleaved, silence and resets cleanly across wrap-around")
+    {
+        ProcessAudioRing ring;
+        ring.reset(44100);
+        int rate = 0;
+        std::array<float, 16> out{};
+        CHECK(ring.copyLatest(out, &rate) == 0);
+        CHECK(rate == 44100);
+        CHECK_FALSE(ring.hasSignal());
+        CHECK(ring.callbacks() == 0);
+
+        // Silent buffers advance callbacks without setting hasSignal.
+        ring.pushZeros(32);
+        CHECK(ring.callbacks() == 1);
+        CHECK_FALSE(ring.hasSignal());
+        CHECK(ring.copyLatest(out) == out.size());
+        CHECK(out[0] == doctest::Approx(0.0));
+
+        // Interleaved stereo downmixes to mono and marks signal present; NaN is sanitized to 0.
+        const std::array<float, 8> stereo{0.5F, 0.3F, -0.4F, 0.4F, std::numeric_limits<float>::quiet_NaN(),
+                                          0.2F, 0.8F, 0.4F};
+        ring.pushInterleaved(stereo.data(), 4, 2);
+        CHECK(ring.hasSignal());
+        CHECK(ring.callbacks() == 2);
+        std::array<float, 4> downmixed{};
+        REQUIRE(ring.copyLatest(downmixed) == 4);
+        CHECK(downmixed[0] == doctest::Approx(0.4));
+        CHECK(downmixed[1] == doctest::Approx(0.0));
+        CHECK(downmixed[2] == doctest::Approx(0.1));
+        CHECK(downmixed[3] == doctest::Approx(0.6));
+
+        // Wrap-around past kCapacity keeps the newest samples intact.
+        std::array<float, 512> chunk{};
+        for (int pass = 0; pass < 40; ++pass) {
+            chunk.fill(static_cast<float>(pass) * 0.01F);
+            ring.pushMono(chunk);
+        }
+        std::array<float, 8> latest{};
+        REQUIRE(ring.copyLatest(latest) == latest.size());
+        CHECK(latest[0] == doctest::Approx(0.39));
+
+        ring.reset(48000);
+        CHECK(ring.copyLatest(latest, &rate) == 0);
+        CHECK(rate == 48000);
+        CHECK_FALSE(ring.hasSignal());
+        CHECK(ring.callbacks() == 0);
+
+        // Headless lifecycle check: stopping or setting PID 0 on ProcessAudioTap is safe.
+        ProcessAudioTap tap;
+        CHECK_FALSE(tap.active());
+        tap.setTarget(0);
+        tap.stop();
+        CHECK(tap.copySamples(latest) == 0);
     }
 }
 

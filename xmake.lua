@@ -28,6 +28,7 @@ add_requires("pkgconfig::libcurl", {alias = "libcurl", system = true})
 if is_plat("linux") then
     add_requires("pkgconfig::libproxy-1.0", {alias = "libproxy", system = true})
     add_requires("pkgconfig::libsecret-1", {alias = "libsecret", system = true})
+    add_requires("pkgconfig::libpulse", {alias = "libpulse", system = true})
 end
 add_requires("pkgconfig::openssl", {alias = "openssl", system = true})
 add_requires("pkgconfig::sqlite3", {alias = "sqlite3", system = true})
@@ -189,13 +190,13 @@ end
 -- Apple system frameworks used by Noctara's macOS platform backends.
 local MACOS_FRAMEWORKS = is_plat("macosx") and {
     "Foundation", "CoreFoundation", "AppKit", "IOKit", "Metal",
-    "Network", "CFNetwork", "Security", "MediaPlayer", "Carbon", "UserNotifications",
+    "Network", "CFNetwork", "Security", "MediaPlayer", "CoreAudio", "Carbon", "UserNotifications",
 } or {}
 
 -- Windows system libraries linked by Noctara's Windows platform backends (MSYS2 CLANG64).
 local WIN_SYSLINKS = is_plat("windows", "mingw") and {
     "ws2_32", "winhttp", "iphlpapi", "advapi32", "crypt32", "user32",
-    "shell32", "ole32", "oleaut32", "uuid", "runtimeobject", "dwmapi", "opengl32", "gdi32",
+    "shell32", "ole32", "oleaut32", "uuid", "runtimeobject", "dwmapi", "opengl32", "gdi32", "mmdevapi",
 } or {}
 
 local function qt_with_linux(base, linux_only)
@@ -299,8 +300,12 @@ noctara_module("media", {qt = qt_with_linux({"QtCore", "QtGui", "QtMultimedia"},
     deps = {"noctara_core", "noctara_settings", "noctara_cache", "noctara_api", "noctara_models"},
     packages = {"avformat", "avcodec", "avutil", "swresample"}})
 -- Protected playback: the castlabs Electron helper's host process, IPC and playback backend.
-noctara_module("drm", {qt = {"QtCore", "QtNetwork"}, deps = {"noctara_core", "noctara_settings", "noctara_i18n", "noctara_net",
-    "noctara_cache", "noctara_api", "noctara_media"}, packages = {"libarchive"}})
+noctara_module("drm", {qt = {"QtCore", "QtNetwork"},
+    macos_frameworks = {"CoreAudio", "Foundation", "AppKit"},
+    win_syslinks = {"mmdevapi", "ole32", "uuid"},
+    deps = {"noctara_core", "noctara_settings", "noctara_i18n", "noctara_net",
+            "noctara_cache", "noctara_api", "noctara_media"},
+    packages = is_plat("linux") and {"libarchive", "libpulse"} or {"libarchive"}})
 -- Google Cast / Chromecast: mDNS discovery, CastV2 TLS client, LAN HTTP media bridge and playback backend.
 noctara_module("cast", {qt = {"QtCore", "QtNetwork"},
     deps = {"noctara_core", "noctara_settings", "noctara_i18n", "noctara_cache", "noctara_api", "noctara_media"},

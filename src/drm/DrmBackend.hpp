@@ -1,5 +1,6 @@
 #pragma once
 
+#include "drm/ProcessAudioTap.hpp"
 #include "media/PlaybackBackend.hpp"
 
 #include <QJsonObject>
@@ -30,6 +31,12 @@ public:
     void seek(std::int64_t ms) override;
     void setGain(double gain) override;
     void setCrossfade(std::int64_t ms) override;
+    void setVisualizerEnabled(bool enabled) override;
+    [[nodiscard]] bool supportsAudioSamples() const override { return true; }
+    [[nodiscard]] std::size_t copyAudioSamples(std::span<float> out, int* sampleRate = nullptr) override;
+    void retryVisualizerPermission() override;
+    [[nodiscard]] bool supportsVisualizerPermissionSettings() const override;
+    void openVisualizerPermissionSettings() override;
 
     [[nodiscard]] media::BackendState state() const override { return m_state; }
     [[nodiscard]] std::int64_t position() const override { return m_position; }
@@ -44,9 +51,12 @@ private:
     void setState(media::BackendState state);
     void setBuffering(bool buffering);
     void fail(const Error& error);
+    void syncAudioTap();
     [[nodiscard]] bool current(const QJsonObject& message) const;
 
     DrmHost& m_host;
+    ProcessAudioTap m_audioTap;
+    bool m_visualizerEnabled = false;
     std::optional<media::PlaybackSource> m_source;
     std::uint64_t m_serial = 0;  // one per open(): stale stream answers and helper events are dropped
     bool m_loaded = false;       // the running helper has the track

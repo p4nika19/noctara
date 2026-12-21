@@ -20,10 +20,13 @@ Item {
     property bool localOnly: false
     property bool hasLocalSource: false
     property bool canAttachSource: false
+    property bool liked: false
+    property bool canLike: false
     property real coverSize: width
 
     signal activated()
     signal playRequested()
+    signal likeRequested()
     signal menuRequested(point point)
 
     implicitHeight: coverSize + Theme.space.sm + titleText.implicitHeight + subtitleText.implicitHeight
@@ -42,11 +45,30 @@ Item {
         Behavior on scale { NumberAnimation { duration: Theme.motion.normal; easing.type: Theme.motion.easingStandard } }
 
         IconButton {
+            id: cardLikeButton
+            objectName: "cardLikeButton"
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            anchors.margins: Theme.space.sm
+            width: Theme.space.controlHeightSmall
+            height: width
+            iconSize: Theme.space.iconSizeSmall
+            visible: root.kind === "track" && root.canLike
+            opacity: root.liked || area.containsMouse || hovered || activeFocus ? 1 : 0
+            enabled: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: Theme.motion.fast } }
+            iconName: root.liked ? "heart-filled" : "heart"
+            checked: root.liked
+            glowScale: 0.75
+            text: root.liked ? qsTr("Remove from likes") : qsTr("Like")
+            onClicked: root.likeRequested()
+        }
+        IconButton {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.margins: Theme.space.sm
             visible: root.kind !== "user" && !root.protectedMedia
-            opacity: area.containsMouse || hovered || activeFocus ? 1 : 0
+            opacity: area.containsMouse || hovered || activeFocus || cardLikeButton.hovered ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.motion.fast } }
             material: "primary"
             iconName: "play"

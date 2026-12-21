@@ -12,6 +12,7 @@ T.AbstractButton {
     property real iconSize: Theme.space.iconSize
     property string material: Theme.glass.buttons
     property bool highlighted: false
+    property real glowScale: 1.0
     // False: no hover/press surface or halo (the owner draws its own selection, e.g. the navigation pill).
     property bool surface: true
     // False: suppress the hover tooltip while keeping `text` as the accessible name (e.g. when a popover opens on hover).
@@ -35,6 +36,7 @@ T.AbstractButton {
         hovered: control.surface && control.hovered && control.enabled
         pressed: control.surface && control.down
         active: control.checked || control.highlighted
+        glowScale: control.glowScale
         FocusRing { target: control; targetRadius: parent.radius; visible: control.visualFocus }
     }
     contentItem: Item {

@@ -11,12 +11,14 @@
 #include "media/PlaybackQueue.hpp"
 #include "media/QueueModel.hpp"
 #include "media/SessionState.hpp"
+#include "media/SpectrumAnalyzer.hpp"
 
 #include <QElapsedTimer>
 #include <QList>
 #include <QObject>
 #include <QPointer>
 #include <QSet>
+#include <QTimer>
 
 #include <functional>
 #include <memory>
@@ -72,6 +74,12 @@ class PlaybackController : public QObject {
     // Stored parts of the current track: [from0, to0, from1, to1, …] as fractions.
     Q_PROPERTY(QList<qreal> cachedRanges READ cachedRanges NOTIFY cachedRangesChanged)
     Q_PROPERTY(noctara::media::QueueModel* queue READ queueModel CONSTANT)
+    // Real-time audio spectrum bands (32 floats in 0…1) and gentle phase, active only while a visualizer is visible.
+    Q_PROPERTY(bool visualizerActive READ visualizerActive WRITE setVisualizerActive NOTIFY visualizerActiveChanged)
+    Q_PROPERTY(QList<float> visualizerLevels READ visualizerLevels NOTIFY visualizerChanged)
+    Q_PROPERTY(qreal visualizerPhase READ visualizerPhase NOTIFY visualizerChanged)
+    Q_PROPERTY(bool visualizerPermissionDenied READ visualizerPermissionDenied NOTIFY visualizerPermissionDeniedChanged)
+    Q_PROPERTY(bool canOpenVisualizerPermissionSettings READ canOpenVisualizerPermissionSettings CONSTANT)
 
 public:
     struct Dependencies {
@@ -126,6 +134,8 @@ public:
     Q_INVOKABLE void toggleMute();
     Q_INVOKABLE void toggleShuffle();
     Q_INVOKABLE void cycleRepeat();
+    Q_INVOKABLE void retryVisualizerPermission();
+    Q_INVOKABLE void openVisualizerPermissionSettings();
 
     [[nodiscard]] bool hasTrack() const noexcept { return m_queue.currentItem() != nullptr; }
     [[nodiscard]] const api::Track* currentTrack() const noexcept;
@@ -155,6 +165,12 @@ public:
     [[nodiscard]] bool canGoPrevious() const noexcept { return m_queue.hasPrevious(); }
     [[nodiscard]] const QList<float>& waveform() const noexcept { return m_waveform; }
     [[nodiscard]] const QList<qreal>& cachedRanges() const noexcept { return m_cachedRanges; }
+    [[nodiscard]] bool visualizerActive() const noexcept { return m_visualizerActive; }
+    void setVisualizerActive(bool active);
+    [[nodiscard]] const QList<float>& visualizerLevels() const noexcept { return m_visualizerLevels; }
+    [[nodiscard]] qreal visualizerPhase() const noexcept { return m_visualizerPhase; }
+    [[nodiscard]] bool visualizerPermissionDenied() const noexcept { return m_visualizerPermissionDenied; }
+    [[nodiscard]] bool canOpenVisualizerPermissionSettings() const noexcept;
     [[nodiscard]] QueueModel* queueModel() noexcept { return &m_queueModel; }
     [[nodiscard]] const PlaybackQueue& queue() const noexcept { return m_queue; }
     void invalidateBlockedTracks();
@@ -186,6 +202,11 @@ Q_SIGNALS:
     void queueChanged();
     void waveformChanged();
     void cachedRangesChanged();
+    void visualizerActiveChanged();
+    void visualizerChanged();
+    void visualizerPermissionDeniedChanged();
+    // Emitted when OS audio capture permission is denied and the visualizer automatically reverts to the ambient wave.
+    void visualizerPermissionReverted();
     // Something the user should know about (ErrorCode as int): shown as a toast.
     void problem(int code);
 
@@ -208,6 +229,9 @@ private:
     void autoplay();
     void loadWaveform();
     void updateCachedRanges(bool force);
+    void updateVisualizerTimer();
+    void tickVisualizer();
+    void onVisualizerPermissionDenied();
     void applyGain();
     void applySettings();
     void connectBackend(IPlaybackBackend& backend);
@@ -266,6 +290,13 @@ private:
     QSet<std::uint64_t> m_followUids;  // queue items that came from the list
     QSet<api::Id> m_hydratingUnplayable;
     bool m_reconcileQueued = false;
+    bool m_visualizerActive = false;
+    bool m_visualizerPermissionDenied = false;
+    SpectrumAnalyzer m_spectrum;
+    QList<float> m_visualizerLevels;
+    qreal m_visualizerPhase = 0.0;
+    QElapsedTimer m_visualizerClock;
+    QTimer m_visualizerTimer;
 };
 
 }  // namespace noctara::media

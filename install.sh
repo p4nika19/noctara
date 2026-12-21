@@ -101,19 +101,19 @@ packages() {
     case "$1" in
     pacman) echo clang mold xmake pkgconf git unzip qt6-base qt6-declarative qt6-svg qt6-shadertools qt6-tools \
                  qt6-translations qt6-multimedia qt6-multimedia-ffmpeg qt6-wayland tomlplusplus curl libarchive \
-                 libproxy libsecret openssl sqlite simdjson taglib xxhash ffmpeg ;;
+                 libproxy libsecret libpulse openssl sqlite simdjson taglib xxhash ffmpeg ;;
     dnf) echo clang mold xmake pkgconf-pkg-config git unzip qt6-qtbase-devel qt6-qtbase-private-devel \
               qt6-qtdeclarative-devel qt6-qtsvg-devel qt6-qtshadertools-devel qt6-qtshadertools qt6-qttools-devel \
               qt6-linguist qt6-qtmultimedia-devel qt6-qtwayland qt6-qttranslations tomlplusplus-devel \
-              libcurl-devel libarchive-devel libproxy-devel libsecret-devel openssl-devel sqlite-devel simdjson-devel \
-              taglib-devel xxhash-devel libavformat-free-devel libavcodec-free-devel libavutil-free-devel \
-              libswresample-free-devel ;;
+              libcurl-devel libarchive-devel libproxy-devel libsecret-devel pulseaudio-libs-devel openssl-devel \
+              sqlite-devel simdjson-devel taglib-devel xxhash-devel libavformat-free-devel libavcodec-free-devel \
+              libavutil-free-devel libswresample-free-devel ;;
     zypper) echo clang mold xmake pkgconf-pkg-config git unzip qt6-base-devel qt6-gui-private-devel \
                  qt6-declarative-devel qt6-declarative-imports qt6-svg-devel qt6-shadertools-devel qt6-shadertools \
                  qt6-tools-devel qt6-tools-linguist qt6-linguist-devel qt6-multimedia-devel qt6-multimedia-imports \
                  qt6-wayland qt6-translations tomlplusplus-devel libcurl-devel libarchive-devel libproxy-devel \
-                 libsecret-devel "libopenssl-3-devel|libopenssl-devel" sqlite3-devel simdjson-devel libtag-devel \
-                 xxhash-devel "ffmpeg-9-libavformat-devel|ffmpeg-8-libavformat-devel|ffmpeg-7-libavformat-devel" \
+                 libsecret-devel libpulse-devel "libopenssl-3-devel|libopenssl-devel" sqlite3-devel simdjson-devel \
+                 libtag-devel xxhash-devel "ffmpeg-9-libavformat-devel|ffmpeg-8-libavformat-devel|ffmpeg-7-libavformat-devel" \
                  "ffmpeg-9-libavcodec-devel|ffmpeg-8-libavcodec-devel|ffmpeg-7-libavcodec-devel" \
                  "ffmpeg-9-libavutil-devel|ffmpeg-8-libavutil-devel|ffmpeg-7-libavutil-devel" \
                  "ffmpeg-9-libswresample-devel|ffmpeg-8-libswresample-devel|ffmpeg-7-libswresample-devel" ;;
@@ -123,23 +123,24 @@ packages() {
                   qml6-module-qtquick qml6-module-qtqml qml6-module-qtqml-workerscript qml6-module-qtquick-window \
                   qml6-module-qtquick-templates qml6-module-qtquick-shapes qml6-module-qtquick-dialogs \
                   qml6-module-qtquick-layouts qml6-module-qtquick-controls libtomlplusplus-dev libcurl4-openssl-dev \
-                  libarchive-dev libproxy-dev libsecret-1-dev libssl-dev libsqlite3-dev libsimdjson-dev libtag-dev \
-                  libxxhash-dev libavformat-dev libavcodec-dev libavutil-dev libswresample-dev ;;
+                  libarchive-dev libproxy-dev libsecret-1-dev libpulse-dev libssl-dev libsqlite3-dev libsimdjson-dev \
+                  libtag-dev libxxhash-dev libavformat-dev libavcodec-dev libavutil-dev libswresample-dev ;;
     xbps-install) echo "clang23|clang" mold pkgconf git unzip qt6-base-devel qt6-base-private-devel \
                        qt6-declarative-devel qt6-svg-devel qt6-shadertools-devel qt6-shadertools qt6-tools-devel \
                        qt6-tools qt6-multimedia-devel qt6-wayland qt6-translations tomlplusplus-devel libcurl-devel \
-                       libarchive-devel libproxy-devel libsecret-devel openssl-devel sqlite-devel simdjson-devel \
-                       taglib-devel xxHash-devel "ffmpeg6-devel|ffmpeg-devel" ;;
+                       libarchive-devel libproxy-devel libsecret-devel pulseaudio-devel openssl-devel sqlite-devel \
+                       simdjson-devel taglib-devel xxHash-devel "ffmpeg6-devel|ffmpeg-devel" ;;
     apk) echo "clang23|clang" mold xmake pkgconf git unzip build-base linux-headers qt6-qtbase-dev \
               qt6-qtbase-private-dev qt6-qtbase-wayland qt6-qtdeclarative-dev qt6-qtsvg-dev qt6-qtshadertools-dev \
               qt6-qtshadertools qt6-qttools-dev qt6-qttools qt6-qtmultimedia-dev qt6-qtmultimedia-ffmpeg \
               qt6-qtwayland qt6-qttranslations tomlplusplus-dev curl-dev libarchive-dev libproxy-dev libsecret-dev \
-              openssl-dev sqlite-dev simdjson-dev taglib-dev xxhash-dev ffmpeg-dev ;;
+              pulseaudio-dev openssl-dev sqlite-dev simdjson-dev taglib-dev xxhash-dev ffmpeg-dev ;;
     emerge) echo llvm-core/clang sys-devel/mold dev-build/xmake dev-util/pkgconf dev-vcs/git app-arch/unzip \
                  dev-qt/qtbase dev-qt/qtdeclarative dev-qt/qtsvg dev-qt/qtshadertools "dev-qt/qttools[linguist]" \
                  "dev-qt/qtmultimedia[ffmpeg,qml]" dev-qt/qttranslations dev-qt/qtwayland dev-cpp/tomlplusplus \
-                 "net-misc/curl[http2,ssl]" app-arch/libarchive net-libs/libproxy app-crypt/libsecret dev-libs/openssl \
-                 dev-db/sqlite dev-libs/simdjson media-libs/taglib dev-libs/xxhash media-video/ffmpeg ;;
+                 "net-misc/curl[http2,ssl]" app-arch/libarchive net-libs/libproxy app-crypt/libsecret \
+                 media-libs/libpulse dev-libs/openssl dev-db/sqlite dev-libs/simdjson media-libs/taglib \
+                 dev-libs/xxhash media-video/ffmpeg ;;
     esac
 }
 
@@ -289,9 +290,9 @@ check_toolchain() {
 
     if command -v pkg-config >/dev/null; then
         local module
-        for module in 'libcurl >= 7.85' libarchive libproxy-1.0 libsecret-1 openssl sqlite3 simdjson 'taglib >= 1.12' \
-                      'libxxhash >= 0.8' 'libavformat >= 59.27' 'libavcodec >= 59.37' 'libavutil >= 57.28' \
-                      'libswresample >= 4.7'; do
+        for module in 'libcurl >= 7.85' libarchive libproxy-1.0 libsecret-1 libpulse openssl sqlite3 simdjson \
+                      'taglib >= 1.12' 'libxxhash >= 0.8' 'libavformat >= 59.27' 'libavcodec >= 59.37' \
+                      'libavutil >= 57.28' 'libswresample >= 4.7'; do
             pkg-config --exists "$module" || problems+=("$module (pkg-config)")
         done
     fi

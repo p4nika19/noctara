@@ -266,6 +266,11 @@ TEST_SUITE("theme.object")
         CHECK(theme.glass().surface == QStringLiteral("liquid"));
         CHECK(theme.glass().backdropAnimated);
         CHECK(theme.glass().discoveryAnimated);
+        CHECK(theme.glass().discoveryWaveMode == QStringLiteral("ambient"));
+        REQUIRE(store.setUserValue(keys::DiscoveryWaveMode, QStringLiteral("visualizer")).has_value());
+        CHECK(theme.glass().discoveryWaveMode == QStringLiteral("visualizer"));
+        REQUIRE(store.setUserValue(keys::DiscoveryWaveMode, QStringLiteral("ambient")).has_value());
+        CHECK(theme.glass().discoveryWaveMode == QStringLiteral("ambient"));
         REQUIRE(store.setUserValue(keys::DiscoveryAnimate, false).has_value());
         CHECK_FALSE(theme.glass().discoveryAnimated);
         REQUIRE(store.setUserValue(keys::DiscoveryAnimate, true).has_value());

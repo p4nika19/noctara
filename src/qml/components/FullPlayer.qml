@@ -38,6 +38,9 @@ FocusScope {
         return Math.max(160 * Theme.scale, room * (Layout.fullPlayerArt === "large" ? 1 : 0.75))
     }
     readonly property real progress: root.visible && Player.duration > 0 ? Math.min(1, Player.position / Player.duration) : 0
+    readonly property real currentTrackId: Player.hasTrack ? Number(Player.trackId) : 0
+    readonly property bool canLike: Player.hasTrack && (currentTrackId < 0 || (Account.signedIn && currentTrackId > 0))
+    readonly property bool liked: canLike && Catalog.likedRevision >= 0 && Catalog.isLiked(currentTrackId)
     // 0 closed … 1 open; drives the scrim, the content fade and the cover flight.
     property real shown: open ? 1 : 0
     Behavior on shown { NumberAnimation { duration: Theme.motion.slow; easing.type: Theme.motion.easingEmphasized } }
@@ -348,6 +351,21 @@ FocusScope {
                     Accessible.name: qsTr("Volume")
                     onMoved: Player.volume = value
                 }
+                IconButton {
+                    id: fullLikeButton
+                    objectName: "fullPlayerLikeButton"
+                    anchors.left: volumeSlider.right
+                    anchors.leftMargin: Theme.space.sm
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: root.canLike
+                    material: "flat"
+                    iconSize: Theme.space.iconSizeSmall
+                    iconName: root.liked ? "heart-filled" : "heart"
+                    checked: root.liked
+                    glowScale: 0.75
+                    text: root.liked ? qsTr("Remove from likes") : qsTr("Like")
+                    onClicked: Catalog.toggleLike(root.currentTrackId)
+                }
             }
         }
     }
@@ -385,7 +403,8 @@ FocusScope {
             anchors.right: parent.right
             anchors.margins: Math.max(Theme.space.sm, queuePanel.cornerInset)
             active: root.open && root.showQueue
-            onActiveChanged: if (active) centerOnCurrent()
+            onActiveChanged: if (active) scheduleCenterOnCurrent()
+            Component.onCompleted: if (active) scheduleCenterOnCurrent()
         }
     }
 

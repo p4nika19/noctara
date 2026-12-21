@@ -32,15 +32,28 @@ Item {
             id: field
             width: Math.min(parent.width, 560 * Theme.scale)
             iconName: "search"
+            clearable: true
+            clearText: qsTr("Clear the search")
+            dismissOnOutsideClick: true
             placeholderText: qsTr("Tracks, playlists, albums and people")
             onTextEdited: Catalog.search(text, kinds.currentId)
+            onCleared: {
+                text = ""
+                Catalog.search("", kinds.currentId)
+            }
             Keys.onReturnPressed: Catalog.searchNow()
             Keys.onEnterPressed: Catalog.searchNow()
+            Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape
+            Keys.onEscapePressed: event => {
+                focus = false
+                event.accepted = true
+            }
             Component.onCompleted: text = Catalog.query
             onActiveFocusChanged: if (!activeFocus) deselect()
 
             Connections {
                 target: field.Window.window
+                ignoreUnknownSignals: true
                 function onPageChanged() { field.focus = false }
                 function onDetailChanged() { field.focus = false }
             }

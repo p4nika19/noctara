@@ -30,6 +30,7 @@ Window {
         likes: { id: "likes", icon: "heart", label: qsTr("Likes") },
         history: { id: "history", icon: "clock", label: qsTr("History") },
         charts: { id: "charts", icon: "trending-up", label: qsTr("Charts") },
+        profile: { id: "profile", icon: "user", label: qsTr("Profile") },
         downloads: { id: "downloads", icon: "download", label: qsTr("Downloaded") }
     })
     readonly property var destinations: Layout.navItems.map(id => pageInfo[id]).filter(p => p !== undefined)
@@ -68,6 +69,11 @@ Window {
     flags: Layout.customDecorations ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
 
     onPageChanged: details = []
+    Component.onCompleted: if (Account.signedIn) Catalog.ensure("likes")
+    Connections {
+        target: Account
+        function onChanged() { if (Account.signedIn) Catalog.ensure("likes") }
+    }
 
     // --- Navigation ------------------------------------------------------------------------------
 
@@ -87,6 +93,7 @@ Window {
     function openAttachLocalSource(trackId, title, artist, artwork) {
         localTrackDialog.openAttach(trackId, title, artist, artwork)
     }
+    function openVisualizerPermissionDialog() { visualizerPermissionDialog.open() }
     function openEditLocalTrack(trackId) { localTrackDialog.openEdit(trackId) }
     function openReplaceLocalAudio(trackId) { localTrackDialog.openReplace(trackId) }
     function showDiscoveryMenu(kind, model, context, item, point) {
@@ -590,6 +597,7 @@ Window {
         Page { pageId: "likes"; sourceComponent: LikesPage {} }
         Page { pageId: "history"; sourceComponent: HistoryPage {} }
         Page { pageId: "charts"; sourceComponent: ChartsPage {} }
+        Page { pageId: "profile"; sourceComponent: ProfilePage {} }
         Page { pageId: "downloads"; sourceComponent: DownloadsPage {} }
         Page {
             pageId: "settings"
@@ -756,6 +764,37 @@ Window {
         message: qsTr("Could not connect to the server through the proxy. Would you like to download the protected player directly (without proxy)?")
         confirmText: qsTr("Download directly")
         onAccepted: Drm.install(true, true)
+    }
+    Connections {
+        target: Player
+        ignoreUnknownSignals: true
+        function onVisualizerPermissionReverted() {
+            App.showToast("warning",
+                          qsTr("Audio visualizer switched back to the ambient wave because system audio capture permission was denied."),
+                          "", "")
+        }
+    }
+    Dialog {
+        id: visualizerPermissionDialog
+        objectName: "visualizerPermissionDialog"
+        title: qsTr("Audio capture permission required")
+        message: qsTr("To animate the visualizer during protected SoundCloud tracks, Noctara reads live audio levels from its own background playback process in memory — nothing is ever recorded or saved. Access was denied by your system, so the ambient wave was restored.")
+        confirmText: qsTr("Try again")
+        onAccepted: Player.retryVisualizerPermission()
+
+        Text {
+            width: parent.width
+            text: qsTr("How to enable it:\n1. Open System Settings → Privacy & Security → Screen & System Audio Recording.\n2. Allow Noctara under System Audio Recording Only (or Screen & System Audio Recording).\n3. Click \"Try again\" below (restart Noctara if prompted). Note: macOS may ask to re-confirm this permission periodically or after updates.")
+            font: Theme.font.body
+            color: Theme.colors.textPrimary
+            wrapMode: Text.Wrap
+        }
+        Button {
+            visible: Player.canOpenVisualizerPermissionSettings === true
+            iconName: "external-link"
+            text: qsTr("Open System Settings")
+            onClicked: Player.openVisualizerPermissionSettings()
+        }
     }
 
     ToastHost { anchors.fill: parent; z: 6 }

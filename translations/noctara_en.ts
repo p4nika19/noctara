@@ -284,7 +284,7 @@
 <context>
     <name>Card</name>
     <message>
-        <location filename="../src/qml/components/Card.qml" line="+32"/>
+        <location filename="../src/qml/components/Card.qml" line="+35"/>
         <source>Loading</source>
         <translation type="unfinished"></translation>
     </message>
@@ -294,7 +294,17 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+28"/>
+        <source>Remove from likes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Like</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
         <source>Play</source>
         <translation type="unfinished"></translation>
     </message>
@@ -456,7 +466,7 @@
 <context>
     <name>CatalogRow</name>
     <message>
-        <location filename="../src/qml/components/CatalogRow.qml" line="+42"/>
+        <location filename="../src/qml/components/CatalogRow.qml" line="+45"/>
         <source>Loading</source>
         <translation type="unfinished"></translation>
     </message>
@@ -533,6 +543,16 @@
         <source>Play next</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location line="+21"/>
+        <source>Remove from likes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Like</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>ChartsPage</name>
@@ -580,7 +600,7 @@
 <context>
     <name>CollectionView</name>
     <message>
-        <location filename="../src/qml/components/CollectionView.qml" line="+302"/>
+        <location filename="../src/qml/components/CollectionView.qml" line="+308"/>
         <source>Try again</source>
         <translation type="unfinished"></translation>
     </message>
@@ -795,7 +815,7 @@
         <location line="+14"/>
         <location line="+1"/>
         <location line="+304"/>
-        <location line="+277"/>
+        <location line="+282"/>
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n track</numerusform>
@@ -803,7 +823,7 @@
         </translation>
     </message>
     <message>
-        <location line="-572"/>
+        <location line="-577"/>
         <source>Search in downloads</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1043,7 +1063,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+64"/>
         <source>All</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1058,7 +1078,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+23"/>
         <source>%1 · %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1562,12 +1582,12 @@
 <context>
     <name>FilterField</name>
     <message>
-        <location filename="../src/qml/components/FilterField.qml" line="+60"/>
+        <location filename="../src/qml/components/FilterField.qml" line="+68"/>
         <source>Click to search</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+75"/>
+        <location line="-28"/>
         <source>Clear the search</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1684,7 +1704,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+23"/>
         <location line="+82"/>
         <source>Now playing</source>
         <translation type="unfinished"></translation>
@@ -1782,6 +1802,16 @@
     <message>
         <location line="+13"/>
         <source>Volume</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Remove from likes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Like</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1958,7 +1988,7 @@
 <context>
     <name>HomePage</name>
     <message>
-        <location filename="../src/qml/pages/HomePage.qml" line="+106"/>
+        <location filename="../src/qml/pages/HomePage.qml" line="+112"/>
         <source>Good night</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2153,7 +2183,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+46"/>
+        <location line="+65"/>
         <location line="+2"/>
         <source>Daily Drops</source>
         <translation type="unfinished"></translation>
@@ -2164,7 +2194,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <location line="+2"/>
         <source>Weekly Wave</source>
         <translation type="unfinished"></translation>
@@ -2215,7 +2245,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+406"/>
+        <location line="+424"/>
         <source>Play</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2225,7 +2255,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-517"/>
+        <location line="-555"/>
         <source>Now playing</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2572,12 +2602,12 @@
 <context>
     <name>Main</name>
     <message>
-        <location filename="../src/qml/Main.qml" line="+67"/>
+        <location filename="../src/qml/Main.qml" line="+68"/>
         <source>Noctara</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-40"/>
+        <location line="-41"/>
         <source>Home</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2608,6 +2638,11 @@
     </message>
     <message>
         <location line="+1"/>
+        <source>Profile</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Downloaded</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2617,7 +2652,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+65"/>
         <source>Shuffle and play next</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2717,7 +2752,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+476"/>
+        <location line="+477"/>
         <source>Download protected player directly?</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2732,7 +2767,40 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-661"/>
+        <location line="+8"/>
+        <source>Audio visualizer switched back to the ambient wave because system audio capture permission was denied.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Audio capture permission required</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>To animate the visualizer during protected SoundCloud tracks, Noctara reads live audio levels from its own background playback process in memory — nothing is ever recorded or saved. Access was denied by your system, so the ambient wave was restored.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Try again</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>How to enable it:
+1. Open System Settings → Privacy &amp; Security → Screen &amp; System Audio Recording.
+2. Allow Noctara under System Audio Recording Only (or Screen &amp; System Audio Recording).
+3. Click &quot;Try again&quot; below (restart Noctara if prompted). Note: macOS may ask to re-confirm this permission periodically or after updates.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Open System Settings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-692"/>
         <location line="+158"/>
         <location line="+42"/>
         <location line="+19"/>
@@ -2879,7 +2947,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+67"/>
+        <location line="+68"/>
         <source>Back</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2934,6 +3002,11 @@
     <message>
         <location line="+1"/>
         <source>Charts</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Profile</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3072,7 +3145,7 @@
 <context>
     <name>NowPlayingBar</name>
     <message>
-        <location filename="../src/qml/components/NowPlayingBar.qml" line="+92"/>
+        <location filename="../src/qml/components/NowPlayingBar.qml" line="+95"/>
         <source>Now playing</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3083,6 +3156,16 @@
     </message>
     <message>
         <location line="+36"/>
+        <source>Remove from likes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Like</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+18"/>
         <source>Shuffle: on</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3416,6 +3499,49 @@
     </message>
 </context>
 <context>
+    <name>ProfilePage</name>
+    <message>
+        <location filename="../src/qml/pages/ProfilePage.qml" line="+47"/>
+        <source>Loading your profile…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Fetching account details from SoundCloud…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+52"/>
+        <source>No SoundCloud account connected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Your session is saved, but the desktop keyring is locked. Unlock it to load your profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Sign in to view your avatar, profile stats, subscription plan, uploaded tracks, playlists and activity.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Unlock the keyring</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Sign in</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>SoundCloud</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>ProtectedTools</name>
     <message>
         <location filename="../src/qml/settings/ProtectedTools.qml" line="+12"/>
@@ -3494,7 +3620,7 @@
 <context>
     <name>QueueDrawer</name>
     <message>
-        <location filename="../src/qml/components/QueueDrawer.qml" line="+30"/>
+        <location filename="../src/qml/components/QueueDrawer.qml" line="+32"/>
         <location line="+25"/>
         <source>Queue</source>
         <translation type="unfinished"></translation>
@@ -3526,7 +3652,7 @@
 <context>
     <name>QueueList</name>
     <message>
-        <location filename="../src/qml/components/QueueList.qml" line="+145"/>
+        <location filename="../src/qml/components/QueueList.qml" line="+172"/>
         <source>Loading</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3536,19 +3662,29 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+123"/>
-        <location line="+107"/>
+        <location line="+125"/>
+        <location line="+125"/>
         <source>Loading…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-99"/>
-        <location line="+107"/>
+        <location line="-117"/>
+        <location line="+125"/>
         <source>%1 · Protected</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-64"/>
+        <location line="-103"/>
+        <source>Remove from likes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Like</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+39"/>
         <source>Remove from queue</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3557,17 +3693,22 @@
     <name>SearchPage</name>
     <message>
         <location filename="../src/qml/pages/SearchPage.qml" line="+25"/>
-        <location line="+53"/>
+        <location line="+66"/>
         <source>Search</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-43"/>
+        <location line="-55"/>
+        <source>Clear the search</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Tracks, playlists, albums and people</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+28"/>
         <source>All</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3610,7 +3751,7 @@
 <context>
     <name>Settings</name>
     <message>
-        <location filename="../src/app/main.cpp" line="+266"/>
+        <location filename="../src/app/main.cpp" line="+268"/>
         <source>The installed libcurl was built without HTTP/3.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3719,12 +3860,12 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+680"/>
+        <location line="+726"/>
         <source>Icons</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-679"/>
+        <location line="-725"/>
         <source>Icon appearance.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3805,13 +3946,13 @@
     </message>
     <message>
         <location line="+6"/>
-        <location line="+687"/>
-        <location line="+348"/>
+        <location line="+734"/>
+        <location line="+349"/>
         <source>System</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1034"/>
+        <location line="-1082"/>
         <source>Midnight (dark)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3897,17 +4038,12 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+702"/>
+        <location line="+749"/>
         <source>Volume</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-701"/>
-        <source>Volume when Noctara starts.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="-747"/>
         <source>Queue</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4048,12 +4184,12 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+217"/>
+        <location line="+228"/>
         <source>Soft</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-215"/>
+        <location line="-226"/>
         <source>Palette extraction</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4174,8 +4310,8 @@
     </message>
     <message>
         <location line="+4"/>
-        <location line="+189"/>
-        <location line="+433"/>
+        <location line="+200"/>
+        <location line="+470"/>
         <location line="+13"/>
         <location line="+13"/>
         <location line="+58"/>
@@ -4185,19 +4321,19 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-943"/>
+        <location line="-991"/>
         <source>Low</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+482"/>
+        <location line="+529"/>
         <location line="+25"/>
         <source>Medium</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-506"/>
+        <location line="-553"/>
         <source>High</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4243,7 +4379,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-258"/>
+        <source>Volume at startup and soft loudness normalization.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+259"/>
         <source>Tinted glass</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4324,12 +4465,32 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+40"/>
+        <location line="+51"/>
         <source>×</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-26"/>
+        <location line="-40"/>
+        <source>Flowing wave</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Audio visualizer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Discovery cards wave</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Flowing wave: calm decorative ribbons. Audio visualizer: reacts live to the currently playing track.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
         <source>Fast</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4371,13 +4532,13 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+660"/>
+        <location line="+697"/>
         <location line="+23"/>
         <source>Custom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-681"/>
+        <location line="-718"/>
         <source>Corner radius</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4450,11 +4611,13 @@
         <location line="+1"/>
         <location line="+10"/>
         <location line="+83"/>
+        <location line="+22"/>
+        <location line="+13"/>
         <source>%</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-85"/>
+        <location line="-120"/>
         <source>Text size</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4500,12 +4663,12 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+267"/>
+        <location line="+303"/>
         <source>Regular</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-266"/>
+        <location line="-302"/>
         <source>Bold</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4521,12 +4684,12 @@
     </message>
     <message>
         <location line="+6"/>
-        <location line="+256"/>
+        <location line="+292"/>
         <source>Compact</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-255"/>
+        <location line="-291"/>
         <source>Comfortable</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4597,6 +4760,36 @@
     </message>
     <message>
         <location line="+7"/>
+        <source>Volume normalization</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Gently evens out unusually quiet or loud tracks while preserving their relative character. Applies to native playback (protected tracks play in their own player).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Quiet track boost</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>How strongly quiet tracks are lifted toward normal loudness. 0% leaves quiet tracks untouched; 100% brings them all the way up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Loud track reduction</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>How strongly loud tracks are toned down toward normal loudness. 0% leaves loud tracks untouched; 100% matches them to the standard level.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Autoplay related tracks</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4772,18 +4965,18 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+27"/>
+        <location line="+28"/>
         <source>Bottom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-25"/>
-        <location line="+28"/>
+        <location line="-26"/>
+        <location line="+29"/>
         <source>Position</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-27"/>
+        <location line="-28"/>
         <source>Which edge of the window the navigation sits on.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4808,7 +5001,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Pages in the navigation</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5023,12 +5216,17 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+43"/>
+        <location line="+44"/>
         <source>Search</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-38"/>
+        <location line="-39"/>
+        <source>Profile</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Downloaded</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5440,8 +5638,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-687"/>
-        <location line="+638"/>
+        <location line="-724"/>
+        <location line="+675"/>
         <location line="+11"/>
         <location line="+12"/>
         <location line="+96"/>
@@ -5450,7 +5648,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1245"/>
+        <location line="-1293"/>
         <source>Navigation</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5491,12 +5689,12 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+851"/>
+        <location line="+899"/>
         <source>Full-screen player</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-850"/>
+        <location line="-898"/>
         <source>The large player with the cover art.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5601,7 +5799,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+264"/>
+        <location line="+310"/>
         <source>Set up the protected player automatically</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5636,7 +5834,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+232"/>
+        <location line="+234"/>
         <source>Hide to the tray when closed</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6061,7 +6259,7 @@
 <context>
     <name>SettingsRow</name>
     <message>
-        <location filename="../src/qml/settings/SettingsRow.qml" line="+126"/>
+        <location filename="../src/qml/settings/SettingsRow.qml" line="+133"/>
         <source>Reset section</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6089,12 +6287,17 @@
 <context>
     <name>SettingsView</name>
     <message>
-        <location filename="../src/qml/settings/SettingsView.qml" line="+49"/>
+        <location filename="../src/qml/settings/SettingsView.qml" line="+51"/>
+        <source>Clear the search</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Search settings</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+45"/>
         <source>Settings categories</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6319,6 +6522,14 @@
     </message>
 </context>
 <context>
+    <name>TextField</name>
+    <message>
+        <location filename="../src/qml/components/TextField.qml" line="+11"/>
+        <source>Clear</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>ThemePicker</name>
     <message>
         <location filename="../src/qml/settings/ThemePicker.qml" line="+18"/>
@@ -6504,7 +6715,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Remove from likes</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6597,7 +6808,7 @@
 <context>
     <name>UserPage</name>
     <message>
-        <location filename="../src/qml/pages/UserPage.qml" line="+60"/>
+        <location filename="../src/qml/pages/UserPage.qml" line="+63"/>
         <source>No playlists.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6677,7 +6888,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+218"/>
+        <location line="+219"/>
         <source>Verified</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6687,12 +6898,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+34"/>
-        <source>On SoundCloud since %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+22"/>
+        <location line="+99"/>
         <source>Try again</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6722,37 +6928,47 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+42"/>
-        <location line="+219"/>
+        <location line="+5"/>
+        <source>Refresh</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Account settings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+48"/>
+        <location line="+229"/>
         <source>Followers</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-212"/>
-        <location line="+211"/>
+        <location line="-222"/>
+        <location line="+221"/>
         <source>Following</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-204"/>
-        <location line="+199"/>
+        <location line="-214"/>
+        <location line="+209"/>
         <source>Tracks</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-192"/>
-        <location line="+194"/>
+        <location line="-202"/>
+        <location line="+204"/>
         <source>Playlists</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-187"/>
-        <location line="+189"/>
+        <location line="-197"/>
+        <location line="+199"/>
         <source>Likes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-156"/>
+        <location line="-159"/>
         <source>About</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6772,7 +6988,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+53"/>
         <source>All</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6787,12 +7003,18 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-189"/>
+        <location line="+191"/>
         <source>Reposts</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="-362"/>
+        <source>Joined %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+395"/>
         <source>%1: %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6816,7 +7038,7 @@
 <context>
     <name>noctara::ui::AccountController</name>
     <message>
-        <location filename="../src/ui/AccountController.cpp" line="+207"/>
+        <location filename="../src/ui/AccountController.cpp" line="+208"/>
         <source>Paste your SoundCloud OAuth token to sign in.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6826,7 +7048,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-138"/>
+        <location line="-139"/>
         <source>Could not inspect the installed browser profiles.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6859,7 +7081,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+24"/>
         <source>No SoundCloud session was found in this browser profile. Sign in to SoundCloud in that browser first, or paste your OAuth token.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6879,12 +7101,17 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-22"/>
+        <location line="+194"/>
+        <source>Free</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-217"/>
         <source>The selected browser profile is no longer available. Scan again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+71"/>
+        <location line="+72"/>
         <source>That does not look like an OAuth token. Copy only the oauth_token value, without spaces.</source>
         <translation type="unfinished"></translation>
     </message>

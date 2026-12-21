@@ -14,6 +14,8 @@ ListView {
     // The first rows and a new queue (the model is reset) bring the current item into view; removing, moving or
     // adding items keeps the scroll position.
     property int shownCount: 0
+    // Deferred centering when the drawer/panel opens before the view is laid out or populated.
+    property bool pendingCenter: false
 
     // --- Dragging a row --------------------------------------------------------------------------
     readonly property real rowHeight: Theme.space.rowHeight
@@ -68,7 +70,14 @@ ListView {
         if (drop && from >= 0 && to >= 0 && to !== from)
             Player.moveQueueItem(from, to)
     }
-    onActiveChanged: if (!active) endDrag(false)
+    onActiveChanged: {
+        if (!active) {
+            endDrag(false)
+            pendingCenter = false
+        } else if (pendingCenter) {
+            Qt.callLater(flushCenter)
+        }
+    }
     Timer {  // scrolls while the dragged row is held near an edge
         interval: 16
         repeat: true
@@ -88,11 +97,25 @@ ListView {
     }
 
     function centerOnCurrent() {
-        positionViewAtIndex(Math.max(0, Player.queue.currentIndex), ListView.Center)
+        if (!active || !Player.queue || count <= 0)
+            return
+        const idx = Math.max(0, Math.min(count - 1, Player.queue.currentIndex))
+        positionViewAtIndex(idx, ListView.Center)
+    }
+    function scheduleCenterOnCurrent() {
+        pendingCenter = true
+        Qt.callLater(flushCenter)
+    }
+    function flushCenter() {
+        if (!pendingCenter || !active || !visible || !Player.queue || count <= 0 || height <= 0)
+            return
+        pendingCenter = false
+        forceLayout()
+        centerOnCurrent()
     }
     function showCurrent() {
-        if (active && count > 0)
-            positionViewAtIndex(Math.max(0, Player.queue.currentIndex), ListView.Contain)
+        if (active && Player.queue && count > 0)
+            positionViewAtIndex(Math.max(0, Math.min(count - 1, Player.queue.currentIndex)), ListView.Contain)
     }
 
     clip: true
@@ -106,10 +129,14 @@ ListView {
     cacheBuffer: Math.ceil(rowHeight * 6 + dragSpan)
     model: active ? Player.queue : null
     ScrollBar.vertical: ScrollBar {}
+    onVisibleChanged: if (visible && pendingCenter) Qt.callLater(flushCenter)
+    onHeightChanged: if (height > 0 && pendingCenter) Qt.callLater(flushCenter)
     onCountChanged: {
         if (dragFrom >= 0)
             endDrag(false)
-        if (shownCount === 0)
+        if (pendingCenter && count > 0)
+            Qt.callLater(flushCenter)
+        else if (shownCount === 0)
             showCurrent()
         shownCount = count
     }
@@ -145,6 +172,8 @@ ListView {
         Accessible.name: pending ? qsTr("Loading") : qsTr("%1, %2").arg(title, subtitle)
 
         readonly property bool dragged: list.dragFrom === index
+        readonly property bool canLike: !row.pending && (row.trackId < 0 || (Account.signedIn && row.trackId > 0))
+        readonly property bool liked: canLike && Catalog.likedRevision >= 0 && Catalog.isLiked(row.trackId)
         // Making room for the dragged row: animated while it moves, back in place at once when it is dropped
         // (the queue moves in the same moment, so nothing visibly jumps).
         readonly property real targetShift: list.shiftFor(index)
@@ -176,7 +205,7 @@ ListView {
         readonly property real rowRadius: Math.min(height / 2, Theme.radius.sm + Theme.space.sm)
         StateLayer {
             radius: row.rowRadius
-            hovered: area.containsMouse
+            hovered: area.containsMouse || queueLikeButton.hovered || remove.hovered
             pressed: area.pressed && !row.dragged
         }
         Rectangle {
@@ -259,7 +288,7 @@ ListView {
         Column {
             anchors.left: art.right
             anchors.leftMargin: Theme.space.md
-            anchors.right: trailing.left
+            anchors.right: queueLikeButton.visible ? queueLikeButton.left : trailing.left
             anchors.rightMargin: Theme.space.sm
             anchors.verticalCenter: parent.verticalCenter
             spacing: Theme.space.xxs
@@ -279,6 +308,24 @@ ListView {
                 elide: Text.ElideRight
                 textFormat: Text.PlainText
             }
+        }
+        IconButton {
+            id: queueLikeButton
+            objectName: "queueLikeButton"
+            anchors.right: trailing.left
+            anchors.rightMargin: Theme.space.xxs
+            anchors.verticalCenter: parent.verticalCenter
+            width: Theme.space.controlHeightSmall
+            height: width
+            visible: row.canLike && (row.liked || area.containsMouse || hovered || activeFocus || remove.hovered)
+                     && list.dragFrom < 0
+            material: "flat"
+            iconName: row.liked ? "heart-filled" : "heart"
+            iconSize: Theme.space.iconSizeSmall
+            checked: row.liked
+            glowScale: 0.75
+            text: row.liked ? qsTr("Remove from likes") : qsTr("Like")
+            onClicked: Catalog.toggleLike(row.trackId)
         }
         Item {
             id: trailing

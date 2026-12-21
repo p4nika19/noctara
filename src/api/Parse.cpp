@@ -328,6 +328,9 @@ Result<User> userFrom(element object)
     user.permalinkUrl = link(object, "permalink_url");
     user.city = text(object, "city");
     user.countryCode = text(object, "country_code");
+    if (user.countryCode.isEmpty()) {
+        user.countryCode = text(object, "country");
+    }
     user.description = text(object, "description");
     user.createdAt = timestamp(object, "created_at");
     user.followersCount = number(object, "followers_count");
@@ -335,6 +338,28 @@ Result<User> userFrom(element object)
     user.trackCount = number(object, "track_count");
     user.playlistCount = number(object, "playlist_count");
     user.likesCount = number(object, "likes_count");
+    user.repostsCount = number(object, "reposts_count");
+    user.plan = text(object, "plan");
+    user.subscriptionTier = QStringLiteral("free");
+    if (const auto cs = field(object, "consumer_subscription")) {
+        if (const auto product = field(*cs, "product")) {
+            const QString pid = text(*product, "id").toLower();
+            if (pid.contains(u"high") || pid.contains(u"go-plus") || pid.contains(u"go_plus") ||
+                pid.contains(u"goplus")) {
+                user.subscriptionTier = QStringLiteral("go_plus");
+            } else if ((pid.contains(u"mid") || pid.contains(u"go")) && pid != u"free") {
+                user.subscriptionTier = QStringLiteral("go");
+            }
+        }
+    }
+    if (user.subscriptionTier == u"free" && !user.plan.isEmpty()) {
+        const QString lowerPlan = user.plan.toLower();
+        if (lowerPlan.contains(u"go+") || lowerPlan.contains(u"go plus") || lowerPlan.contains(u"goplus")) {
+            user.subscriptionTier = QStringLiteral("go_plus");
+        } else if (lowerPlan.contains(u"go")) {
+            user.subscriptionTier = QStringLiteral("go");
+        }
+    }
     return user;
 }
 

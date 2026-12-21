@@ -62,6 +62,8 @@ bool NativeBackend::ensureOutput(std::optional<std::int64_t> resumeAt)
         m_mixer->setGain(static_cast<float>(m_gain));
         m_mixer->setCrossfadeFrames(m_crossfadeMs * format->sampleRate / 1000);
         m_mixer->setPaused(m_paused);
+        m_mixer->setNormalization(m_normalization);
+        m_mixer->setVisualizerEnabled(m_visualizerEnabled);
     }
     if (Result<void> started =
             m_output.start(*m_format, [mixer = m_mixer.get()](std::span<float> out) { mixer->render(out); });
@@ -444,6 +446,34 @@ void NativeBackend::setCrossfade(std::int64_t ms)
     if (m_mixer && m_format) {
         m_mixer->setCrossfadeFrames(m_crossfadeMs * m_format->sampleRate / 1000);
     }
+}
+
+void NativeBackend::setNormalization(NormalizationConfig config)
+{
+    m_normalization = config;
+    if (m_mixer) {
+        m_mixer->setNormalization(config);
+    }
+}
+
+void NativeBackend::setVisualizerEnabled(bool enabled)
+{
+    m_visualizerEnabled = enabled;
+    if (m_mixer) {
+        m_mixer->setVisualizerEnabled(enabled);
+    }
+}
+
+std::size_t NativeBackend::copyAudioSamples(std::span<float> out, int* sampleRate)
+{
+    if (!m_mixer || !m_format || m_state != BackendState::Playing) {
+        return 0;
+    }
+    if (sampleRate != nullptr) {
+        *sampleRate = m_format->sampleRate;
+    }
+    const std::int64_t latency = m_output.running() ? m_output.latencyFrames() : 0;
+    return m_mixer->copyVisualizerSamples(out, latency);
 }
 
 std::int64_t NativeBackend::position() const

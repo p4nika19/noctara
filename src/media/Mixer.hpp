@@ -1,8 +1,10 @@
 #pragma once
 
 #include "media/Decoder.hpp"
+#include "media/LoudnessNormalizer.hpp"
 #include "media/PcmRing.hpp"
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -18,6 +20,9 @@ namespace noctara::media {
 // stall) fades in briefly. Control calls come from the backend's thread; render() from the audio thread.
 class Mixer {
 public:
+    static constexpr std::size_t kVisualizerBufferSize = 16384;  // power of 2 (~341 ms at 48 kHz)
+    static_assert((kVisualizerBufferSize & (kVisualizerBufferSize - 1)) == 0);
+
     explicit Mixer(AudioFormat format);
 
     // Audio thread: fills `out` (interleaved frames of the format).
@@ -33,6 +38,11 @@ public:
     void setCrossfadeFrames(std::int64_t frames);
     void setGain(float gain);  // linear
     void setPaused(bool paused);
+    void setNormalization(NormalizationConfig config);
+    void setVisualizerEnabled(bool enabled) noexcept;
+    // Copies chronological pre-volume mono samples aligned to output playback (`latencyFrames` behind the latest
+    // rendered audio, or the newest samples when `latencyFrames <= 0`). Lock-free relative to the audio thread.
+    [[nodiscard]] std::size_t copyVisualizerSamples(std::span<float> out, std::int64_t latencyFrames = 0);
 
     // How often a next voice took over so far.
     [[nodiscard]] std::uint64_t advances() const noexcept { return m_advances.load(); }
@@ -47,7 +57,7 @@ public:
     static constexpr int kRampMs = 15;  // pause/resume, volume and fade-in after a gap
 
 private:
-    void renderBlock(float* out, std::int64_t frames);
+    void renderBlock(float* out, std::int64_t frames, bool captureVis, std::uint64_t& visWriteTotal);
     // Reads from the current voice (crossfading into the next one near its end); returns frames delivered.
     std::int64_t pull(float* out, std::int64_t frames);
     void promote();
@@ -65,10 +75,20 @@ private:
     float m_pauseGain = 1.0F;
     float m_fadeIn = 1.0F;   // after a gap
     std::vector<float> m_b;  // scratch for the incoming next voice during crossfades
+    LoudnessNormalizer m_currentNorm;
+    LoudnessNormalizer m_nextNorm;
     std::atomic<std::uint64_t> m_advances{0};
     std::atomic<bool> m_ended{false};
     std::atomic<bool> m_silent{false};
     std::atomic<bool> m_starved{false};
+
+    // Optional wait-free real-time audio tap for the discovery card visualizer; zero work when disabled.
+    std::atomic<bool> m_visualizerEnabled{false};
+    std::array<std::atomic<float>, kVisualizerBufferSize> m_visRing{};
+    std::atomic<std::uint64_t> m_visWriteTotal{0};
+    std::atomic<std::int64_t> m_visWriteTimeNs{0};
+    std::atomic<std::uint64_t> m_visBaseline{0};
+    std::uint64_t m_visLastReadEnd = 0;  // reader thread only
 };
 
 }  // namespace noctara::media

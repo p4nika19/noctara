@@ -34,6 +34,12 @@ no way to save protected content, and none may be added.
   if the next one is protected.
 - **`drm::DrmService`** wires host and backend to the `playback.protected.*` settings and, live, to the network
   settings, and provides the status line in *Settings → Playback → Protected tracks*.
+- **`drm::ProcessAudioTap`** (optional, active only while the Home discovery-card wave is set to *Audio visualizer*
+  and a protected track is playing) attaches a transient per-process OS audio loopback exclusively to the DRM helper's
+  process tree (`pa_stream_set_monitor_stream` via `libpulse`/PipeWire on Linux, WASAPI process loopback on Windows,
+  CoreAudio Process Tap on macOS 14.2+) to feed live FFT levels in RAM. Samples are never saved, and other apps' audio
+  is never captured. On macOS, if the user declines the system audio capture permission, Noctara automatically reverts
+  the discovery wave to the animated ambient wave and explains how to re-enable it on the next attempt.
 
 ## What the helper is allowed to do
 

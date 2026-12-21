@@ -4,8 +4,8 @@ import Noctara
 
 // A search within one list (likes, the library, a playlist), driving a CollectionFilter. Until it is used it is only
 // a faint "Click to search" with the key that opens it (Settings → Keyboard, "/" by default); a click or that key
-// opens the full field. Typing narrows the list. Escape empties the field, a second Escape closes it, and Escape goes
-// back a page only while it is closed. A field that keeps a search stays open.
+// opens the full field. Typing narrows the list. Escape or clicking anywhere outside removes focus without clearing
+// the search; the clear button empties it. A field that keeps a search stays open.
 TextField {
     id: control
 
@@ -36,10 +36,18 @@ TextField {
     Behavior on opacity { NumberAnimation { duration: Theme.motion.fast } }
 
     iconName: "search"
+    clearable: true
+    clearText: qsTr("Clear the search")
+    dismissOnOutsideClick: true
     placeholderText: open ? prompt : hintMetrics.text
-    rightPadding: open ? (clear.visible ? clear.width + Theme.space.xs * 2 : Theme.space.md)
+    rightPadding: open ? (length > 0 ? Theme.space.controlHeightSmall + Theme.space.xs * 2 : Theme.space.md)
                        : (keycap.visible ? keycap.width + Theme.space.sm * 2 : Theme.space.md)
     onTextEdited: if (filter) filter.text = text
+    onCleared: {
+        if (filter)
+            filter.text = ""
+        text = ""
+    }
 
     // Follow external filter changes without assigning the same text back after each keystroke (which resets the cursor).
     function syncText() {
@@ -80,20 +88,14 @@ TextField {
     // Release focus when the page is no longer shown (switching tabs, opening a detail).
     Connections {
         target: control.Window.window
+        ignoreUnknownSignals: true
         function onPageChanged() { control.focus = false }
         function onDetailChanged() { control.focus = false }
     }
 
     Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape
     Keys.onEscapePressed: event => {
-        if (text.length > 0) {
-            if (filter)
-                filter.text = ""
-            else
-                text = ""
-        } else {
-            close()
-        }
+        close()
         event.accepted = true
     }
 
@@ -118,26 +120,6 @@ TextField {
             text: control.keys.length > 0 ? Shortcuts.display(control.keys) : ""
             font: Theme.font.monoSmall
             color: Theme.colors.textTertiary
-        }
-    }
-
-    IconButton {
-        id: clear
-        anchors.right: parent.right
-        anchors.rightMargin: Theme.space.xs
-        anchors.verticalCenter: parent.verticalCenter
-        width: Theme.space.controlHeightSmall
-        height: width
-        visible: control.text.length > 0
-        material: "flat"
-        iconName: "x"
-        iconSize: Theme.space.iconSizeSmall
-        text: qsTr("Clear the search")
-        onClicked: {
-            if (control.filter)
-                control.filter.text = ""
-            control.text = ""
-            control.forceActiveFocus()
         }
     }
 }

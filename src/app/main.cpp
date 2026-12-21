@@ -53,8 +53,10 @@
 #include "ui/ArtworkProvider.hpp"
 #include "ui/CatalogController.hpp"
 #include "ui/CoverImageProvider.hpp"
+#include "ui/DiscoveryWaveItem.hpp"
 #include "ui/DownloadsController.hpp"
 #include "ui/EffectsController.hpp"
+#include "ui/FocusDismiss.hpp"
 #include "ui/IconProvider.hpp"
 #include "ui/KeyboardController.hpp"
 #include "ui/LayoutController.hpp"
@@ -294,9 +296,9 @@ void runSmokeTest(const QQmlApplicationEngine& engine, const ui::SettingsControl
 {
     QObject* root = engine.rootObjects().constFirst();
     auto* window = qobject_cast<QQuickWindow*>(root);
-    QStringList steps{QStringLiteral("home"),     QStringLiteral("search"),  QStringLiteral("library"),
-                      QStringLiteral("likes"),    QStringLiteral("history"), QStringLiteral("charts"),
-                      QStringLiteral("downloads")};
+    QStringList steps{QStringLiteral("home"),    QStringLiteral("search"),   QStringLiteral("library"),
+                      QStringLiteral("likes"),   QStringLiteral("history"),  QStringLiteral("charts"),
+                      QStringLiteral("profile"), QStringLiteral("downloads")};
     for (const QVariant& category : settingsUi.categories()) {
         steps.append(QStringLiteral("settings/") + category.toMap().value(QStringLiteral("id")).toString());
     }
@@ -772,6 +774,8 @@ int main(int argc, char** argv)
                                                      QStringLiteral("Provided by Catalog"));
     qmlRegisterUncreatableType<media::QueueModel>("Noctara", 1, 0, "QueueModel", QStringLiteral("Provided by Player"));
     qmlRegisterType<ui::WaveformItem>("Noctara", 1, 0, "WaveformItem");
+    qmlRegisterType<ui::DiscoveryWaveItem>("Noctara", 1, 0, "DiscoveryWaveItem");
+    qmlRegisterType<ui::FocusDismiss>("Noctara", 1, 0, "FocusDismiss");
     qmlRegisterType<models::CollectionFilter>("Noctara", 1, 0, "CollectionFilter");
     qmlRegisterUncreatableType<models::CollectionModel>("Noctara", 1, 0, "CollectionModel",
                                                         QStringLiteral("Provided by Catalog"));

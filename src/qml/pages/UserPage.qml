@@ -10,6 +10,9 @@ Item {
     id: root
 
     required property UserDetail detail
+    property bool isSelf: false
+    property string subscriptionLabel: ""
+    property string subscriptionTier: ""
     property string tab: "all"
     property bool bioExpanded: false
 
@@ -255,7 +258,8 @@ Item {
 
                             Flow {
                                 width: parent.width
-                                visible: root.detail !== null && (root.detail.verified || root.detail.pro)
+                                visible: root.detail !== null && (root.detail.verified || root.detail.pro
+                                         || (root.isSelf && root.subscriptionLabel.length > 0))
                                 spacing: Theme.space.xs
 
                                 Rectangle {
@@ -303,6 +307,35 @@ Item {
                                         color: hero.onHeroSecondary
                                     }
                                 }
+
+                                Rectangle {
+                                    id: planPill
+                                    readonly property bool paidTier: root.subscriptionTier === "go_plus"
+                                                                     || root.subscriptionTier === "go"
+                                    visible: root.isSelf && root.subscriptionLabel.length > 0
+                                    width: planLabel.implicitWidth + Theme.space.sm * 2
+                                    height: planLabel.implicitHeight + Theme.space.xxs * 2
+                                    radius: height / 2
+                                    color: paidTier
+                                           ? (hero.hasBanner
+                                              ? Qt.rgba(Theme.colors.accent.r, Theme.colors.accent.g, Theme.colors.accent.b, 0.34)
+                                              : Theme.colors.accentContainer)
+                                           : (hero.hasBanner ? Qt.rgba(1, 1, 1, 0.14) : "transparent")
+                                    border.width: Theme.space.hairline
+                                    border.color: paidTier
+                                                  ? Qt.rgba(Theme.colors.accent.r, Theme.colors.accent.g, Theme.colors.accent.b, 0.65)
+                                                  : (hero.hasBanner ? Qt.rgba(1, 1, 1, 0.28) : Theme.colors.outline)
+                                    Text {
+                                        id: planLabel
+                                        anchors.centerIn: parent
+                                        text: root.subscriptionLabel
+                                        font: Theme.font.caption
+                                        color: planPill.paidTier
+                                               ? (hero.hasBanner ? "#ffffff" : Theme.colors.onAccentContainer)
+                                               : hero.onHeroSecondary
+                                        textFormat: Text.PlainText
+                                    }
+                                }
                             }
 
                             Text {
@@ -320,8 +353,11 @@ Item {
                             Text {
                                 width: parent.width
                                 visible: text.length > 0
-                                text: !root.detail ? "" : [root.detail.fullName, root.detail.location]
-                                      .filter(s => s.length > 0).join(" · ")
+                                text: !root.detail ? "" : [
+                                    root.detail.handle.length > 0 ? ("@" + root.detail.handle) : "",
+                                    root.detail.fullName,
+                                    root.detail.location
+                                ].filter(s => s.length > 0).join(" · ")
                                 font: Theme.font.body
                                 color: hero.onHeroSecondary
                                 elide: Text.ElideRight
@@ -331,9 +367,20 @@ Item {
                             Text {
                                 width: parent.width
                                 visible: text.length > 0
-                                text: root.detail && root.detail.joined && !isNaN(root.detail.joined)
-                                      ? qsTr("On SoundCloud since %1").arg(root.detail.joined.getFullYear())
-                                      : ""
+                                text: {
+                                    void Language.localeName
+                                    if (!root.detail)
+                                        return ""
+                                    const parts = []
+                                    if (root.detail.joined && !isNaN(root.detail.joined)) {
+                                        const joinedDate = root.detail.joined.toLocaleDateString(
+                                            Qt.locale(Language.localeName), "MMMM yyyy")
+                                        parts.push(qsTr("Joined %1").arg(joinedDate))
+                                    }
+                                    if (root.detail.handle.length > 0)
+                                        parts.push("soundcloud.com/" + root.detail.handle)
+                                    return parts.join(" · ")
+                                }
                                 font: Theme.font.caption
                                 color: hero.onHeroTertiary
                                 elide: Text.ElideRight
@@ -366,7 +413,7 @@ Item {
                     readonly property bool hasStats: root.detail !== null && (
                         root.detail.followers !== undefined || root.detail.followings !== undefined
                         || root.detail.trackCount !== undefined || root.detail.playlistCount !== undefined
-                        || root.detail.likesCount !== undefined)
+                        || root.detail.likesCount !== undefined || root.detail.repostsCount !== undefined)
                     readonly property bool inlineStats: hasStats
                         && (actionButtons.implicitWidth + statsPanel.implicitWidth + Theme.space.lg <= width)
                     height: inlineStats
@@ -407,6 +454,24 @@ Item {
                                 App.showToast("info", qsTr("Link copied."), "", "")
                             }
                         }
+                        IconButton {
+                            iconName: "refresh-cw"
+                            text: qsTr("Refresh")
+                            enabled: root.detail !== null && !root.detail.loading
+                            onClicked: if (root.detail) root.detail.reload()
+                        }
+                        IconButton {
+                            visible: root.isSelf
+                            iconName: "settings"
+                            text: qsTr("Account settings")
+                            onClicked: {
+                                if (Window.window && Window.window.settingsCategory !== undefined
+                                    && Window.window.page !== undefined) {
+                                    Window.window.settingsCategory = "accounts"
+                                    Window.window.page = "settings"
+                                }
+                            }
+                        }
                     }
 
                     GlassPanel {
@@ -414,7 +479,7 @@ Item {
                         visible: actionStatsBar.hasStats
                         readonly property real pad: Math.max(Theme.space.xs, Theme.radius.md * (1 - Math.SQRT1_2))
                         readonly property real naturalRowWidth: {
-                            const chips = [followersChip, followingChip, tracksChip, playlistsChip, likesChip]
+                            const chips = [followersChip, followingChip, tracksChip, playlistsChip, likesChip, repostsChip]
                             let total = 0
                             let shown = 0
                             for (let i = 0; i < chips.length; ++i) {
@@ -477,6 +542,13 @@ Item {
                                 label: qsTr("Likes")
                                 value: root.detail ? root.detail.likesCount : undefined
                                 targetTab: "likes"
+                                chipRadius: Math.max(0, Theme.radius.md - statsPanel.pad)
+                            }
+                            StatChip {
+                                id: repostsChip
+                                label: qsTr("Reposts")
+                                value: root.detail ? root.detail.repostsCount : undefined
+                                targetTab: "reposts"
                                 chipRadius: Math.max(0, Theme.radius.md - statsPanel.pad)
                             }
                         }
@@ -627,6 +699,8 @@ Item {
                             id: spotCard
                             width: spotlightList.cardSize
                             coverSize: spotlightList.cardSize
+                            canLike: kind === "track" && (localOnly || (Account.signedIn && itemId > 0))
+                            liked: canLike && Catalog.likedRevision >= 0 && Catalog.isLiked(itemId)
                             onActivated: {
                                 if (kind === "track")
                                     Player.playCollection(root.detail.spotlight, index, root.detail.username)
@@ -641,6 +715,7 @@ Item {
                                 else if (kind === "user")
                                     Window.window.openUser(itemId)
                             }
+                            onLikeRequested: Catalog.toggleLike(itemId)
                             onMenuRequested: point => Window.window.showCollectionMenu(
                                                  root.detail.spotlight, index, root.detail.username, spotCard, point)
                         }

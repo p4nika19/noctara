@@ -360,6 +360,11 @@ QVariant UserDetail::likesCount() const
     return count(m_user.likesCount);
 }
 
+QVariant UserDetail::repostsCount() const
+{
+    return count(m_user.repostsCount);
+}
+
 QVariantList UserDetail::webProfiles() const
 {
     QVariantList out;
