@@ -673,6 +673,7 @@ void installStubs(stub::Factory player)
         qmlRegisterType<ui::WaveformItem>("Noctara", 1, 0, "WaveformItem");
         qmlRegisterType<ui::DiscoveryWaveItem>("Noctara", 1, 0, "DiscoveryWaveItem");
         qmlRegisterType<ui::FocusDismiss>("Noctara", 1, 0, "FocusDismiss");
+        qmlRegisterUncreatableType<media::QueueModel>("Noctara", 1, 0, "QueueModel", QStringLiteral("test"));
         return true;
     }();
     (void)registeredTypes;

@@ -113,7 +113,7 @@ public:
         return remaining;
     }
 
-    STDMETHODIMP Completed(IActivateAudioInterfaceAsyncOperation* operation) override
+    STDMETHODIMP ActivateCompleted(IActivateAudioInterfaceAsyncOperation* operation) override
     {
         HRESULT activateHr = E_FAIL;
         IUnknown* raw = nullptr;
