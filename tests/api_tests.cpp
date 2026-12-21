@@ -1725,4 +1725,53 @@ TEST_SUITE("api.track-page")
         detail.loadPlaylists();
         REQUIRE(test::waitUntil([&] { return detail.playlists()->count() == 1; }));
     }
+
+    TEST_CASE("parseSoundCloudUrl recognises and normalises SoundCloud URLs and rejects everything else")
+    {
+        // Tracks, playlists, profiles, mobile/www hosts, trailing slashes, fragments and tracking parameters.
+        auto parsed = parseSoundCloudUrl(u"https://m.soundcloud.com/artist/night-drive/?si=abc&utm_source=clip#t=1:23");
+        REQUIRE(parsed.has_value());
+        CHECK_FALSE(parsed->shortLink);
+        CHECK(parsed->url == QUrl(QStringLiteral("https://soundcloud.com/artist/night-drive")));
+
+        parsed = parseSoundCloudUrl(u"http://www.soundcloud.com/artist/sets/mix/");
+        REQUIRE(parsed.has_value());
+        CHECK_FALSE(parsed->shortLink);
+        CHECK(parsed->url == QUrl(QStringLiteral("https://soundcloud.com/artist/sets/mix")));
+
+        // Private track secret_token query param and path token are preserved.
+        parsed = parseSoundCloudUrl(u"https://soundcloud.com/artist/secret-track?secret_token=s-xyz&si=drop");
+        REQUIRE(parsed.has_value());
+        CHECK(parsed->url == QUrl(QStringLiteral("https://soundcloud.com/artist/secret-track?secret_token=s-xyz")));
+
+        parsed = parseSoundCloudUrl(u"soundcloud.com/artist/secret/s-abc123");
+        REQUIRE(parsed.has_value());
+        CHECK_FALSE(parsed->shortLink);
+        CHECK(parsed->url == QUrl(QStringLiteral("https://soundcloud.com/artist/secret/s-abc123")));
+
+        // Mobile short links (on.soundcloud.com).
+        parsed = parseSoundCloudUrl(u"on.soundcloud.com/AbCdE123?si=track");
+        REQUIRE(parsed.has_value());
+        CHECK(parsed->shortLink);
+        CHECK(parsed->url == QUrl(QStringLiteral("https://on.soundcloud.com/AbCdE123")));
+
+        // Plain search text, bare root, whitespace, wrong domains, userinfo and non-standard ports are rejected.
+        CHECK_FALSE(parseSoundCloudUrl(u"daft punk").has_value());
+        CHECK_FALSE(parseSoundCloudUrl(u"https://soundcloud.com/").has_value());
+        CHECK_FALSE(parseSoundCloudUrl(u"soundcloud.com").has_value());
+        CHECK_FALSE(parseSoundCloudUrl(u"https://soundcloud.com/artist/track remix").has_value());
+        CHECK_FALSE(parseSoundCloudUrl(u"https://evilsoundcloud.com/artist/track").has_value());
+        CHECK_FALSE(parseSoundCloudUrl(u"https://soundcloud.com.evil.com/artist/track").has_value());
+        CHECK_FALSE(parseSoundCloudUrl(u"https://user:pass@soundcloud.com/artist/track").has_value());
+        CHECK_FALSE(parseSoundCloudUrl(u"https://soundcloud.com:8443/artist/track").has_value());
+        CHECK_FALSE(parseSoundCloudUrl(u"ftp://soundcloud.com/artist/track").has_value());
+
+        // parse::itemAsPage wraps a single /resolve item into a 1-entry collection page.
+        const Result<Page<Entry>> wrapped = parse::itemAsPage(trackJson(7));
+        REQUIRE_MESSAGE(wrapped, test::describe(wrapped));
+        REQUIRE(wrapped->items.size() == 1);
+        const auto* track = std::get_if<Track>(&wrapped->items.front().item);
+        REQUIRE(track != nullptr);
+        CHECK(track->id == 7);
+    }
 }

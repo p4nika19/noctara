@@ -659,8 +659,10 @@ constexpr auto kThemeStub = R"js(({
 }))js";
 
 constexpr auto kPlayerStub = R"js(({
-    artworkUrl: 'https://example.com/cover.jpg', title: 'Title', artist: 'Artist', artistId: 0, context: '',
+    artworkUrl: 'https://example.com/cover.jpg', coverUrl: 'https://example.com/cover.jpg', permalink: '',
+    title: 'Title', artist: 'Artist', artistId: 0, context: '',
     duration: 0, position: 0, playing: false, canGoNext: false, shuffle: false, repeat: 0, volume: 1, muted: false,
+    preview: false, hasLocalSource: false, canAttachSource: false,
     waveform: [], cachedRanges: [], errorCode: 0, queue: null, hasTrack: false, trackId: '',
     visualizerActive: false, visualizerLevels: [], visualizerPhase: 0,
     visualizerPermissionDenied: false, canOpenVisualizerPermissionSettings: false,

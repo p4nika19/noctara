@@ -40,6 +40,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QUrlQuery>
 
 #include <atomic>
 #include <cmath>
@@ -612,6 +613,104 @@ TEST_SUITE("ui.catalog")
         snapshots.flush();
         CHECK(QFile::exists(dir.filePath(QStringLiteral("42/likes.json"))));
         CHECK(snapshots.lastAccount() == 42);
+    }
+
+    TEST_CASE("pasting a SoundCloud URL in search resolves it as a result and opens its page on Enter")
+    {
+        settings::SettingsStore store(settings::Schema::builtin());
+        REQUIRE(store.setUserValue(settings::keys::ClientId, QString::fromLatin1(kClientId)));
+        FakeApi transport;
+        transport.setHandler([](const net::Request& request) -> Result<net::Response> {
+            if (request.url.host() == u"on.soundcloud.com") {
+                if (request.url.path() == u"/good123") {
+                    return FakeApi::reply(
+                        302, {}, {{QByteArrayLiteral("location"), QByteArrayLiteral("https://soundcloud.com/a/song")}});
+                }
+                if (request.url.path() == u"/evil") {
+                    return FakeApi::reply(
+                        302, {}, {{QByteArrayLiteral("location"), QByteArrayLiteral("https://evil.example/phish")}});
+                }
+                return FakeApi::reply(404, {});
+            }
+            if (request.url.path() == u"/resolve") {
+                const QString target = QUrlQuery(request.url).queryItemValue(QStringLiteral("url"), QUrl::FullyDecoded);
+                if (target == u"https://soundcloud.com/a/song") {
+                    return FakeApi::reply(
+                        200,
+                        R"({"kind":"track","id":77,"title":"Resolved Track","duration":180000,"full_duration":180000,
+                            "policy":"ALLOW","streamable":true,"user":{"id":5,"username":"Artist","permalink":"a"}})",
+                        jsonHeaders());
+                }
+                if (target == u"https://soundcloud.com/a/sets/mix") {
+                    return FakeApi::reply(
+                        200,
+                        R"({"kind":"playlist","id":88,"title":"Resolved Mix","tracks":[],"user":{"id":5,"username":"Artist","permalink":"a"}})",
+                        jsonHeaders());
+                }
+                if (target == u"https://soundcloud.com/artist-profile") {
+                    return FakeApi::reply(
+                        200, R"({"kind":"user","id":99,"username":"Resolved Person","permalink":"artist-profile"})",
+                        jsonHeaders());
+                }
+            }
+            return FakeApi::reply(404, "{}");
+        });
+
+        api::Session session;
+        api::ApiService service(store, transport, session, {});
+        auth::MemorySecretStore secrets;
+        QTemporaryDir dir;
+        api::SnapshotStore snapshots(dir.path());
+        ui::AccountController account(service.client(), session, secrets);
+        ui::CatalogController catalog(service, account, snapshots);
+        QSignalSpy opened(&catalog, &ui::CatalogController::resolvedItemOpened);
+
+        // 1. Pasting a track URL shows it as the search result without opening its page until Enter is pressed.
+        catalog.search(QStringLiteral("https://m.soundcloud.com/a/song?si=drop#t=0:30"), QStringLiteral("all"));
+        REQUIRE(test::waitUntil(
+            [&] { return !catalog.searchResults()->loading() && catalog.searchResults()->count() == 1; }, 3000));
+        CHECK(catalog.searchResults()->itemIdAt(0) == 77);
+        CHECK(opened.isEmpty());
+
+        // Switching the search kind tab while a URL is entered must NOT trigger Enter-to-open.
+        catalog.search(QStringLiteral("https://m.soundcloud.com/a/song?si=drop#t=0:30"), QStringLiteral("tracks"));
+        QCoreApplication::processEvents();
+        CHECK(opened.isEmpty());
+
+        // Pressing Enter opens the already-resolved track page immediately.
+        catalog.searchNow();
+        REQUIRE(opened.size() == 1);
+        CHECK(opened.last().at(0).toString() == u"track");
+        CHECK(opened.last().at(1).toLongLong() == 77);
+
+        // 2. Pasting a playlist URL and pressing Enter immediately resolves and opens PlaylistPage once loaded.
+        catalog.search(QStringLiteral("soundcloud.com/a/sets/mix/"), QStringLiteral("tracks"));
+        catalog.searchNow();
+        REQUIRE(test::waitUntil([&] { return opened.size() == 2; }, 3000));
+        CHECK(opened.last().at(0).toString() == u"playlist");
+        CHECK(opened.last().at(1).toLongLong() == 88);
+
+        // 3. Profile URL resolves and opens UserPage on Enter.
+        catalog.search(QStringLiteral("https://soundcloud.com/artist-profile"), QStringLiteral("all"));
+        catalog.searchNow();
+        REQUIRE(test::waitUntil([&] { return opened.size() == 3; }, 3000));
+        CHECK(opened.last().at(0).toString() == u"user");
+        CHECK(opened.last().at(1).toLongLong() == 99);
+
+        // 4. on.soundcloud.com short link expands via 302 redirect and resolves to the track.
+        catalog.search(QStringLiteral("https://on.soundcloud.com/good123"), QStringLiteral("all"));
+        catalog.searchNow();
+        REQUIRE(test::waitUntil([&] { return opened.size() == 4; }, 3000));
+        CHECK(opened.last().at(0).toString() == u"track");
+        CHECK(opened.last().at(1).toLongLong() == 77);
+
+        // 5. Non-SoundCloud redirect target from on.soundcloud.com is refused without contacting the foreign host.
+        catalog.search(QStringLiteral("https://on.soundcloud.com/evil"), QStringLiteral("all"));
+        catalog.searchNow();
+        REQUIRE(test::waitUntil(
+            [&] { return !catalog.searchResults()->loading() && catalog.searchResults()->errorCode() >= 0; }, 3000));
+        CHECK(catalog.searchResults()->errorCode() == static_cast<int>(ErrorCode::NotFound));
+        CHECK(opened.size() == 4);
     }
 }
 

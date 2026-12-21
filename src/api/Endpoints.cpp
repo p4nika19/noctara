@@ -97,12 +97,94 @@ bool isApiHost(const QUrl& url)
            (url.host() == u"api-v2.soundcloud.com" || url.host() == u"api.soundcloud.com");
 }
 
+std::optional<ParsedSoundCloudUrl> parseSoundCloudUrl(QStringView text)
+{
+    const QString trimmed = text.trimmed().toString();
+    if (trimmed.isEmpty()) {
+        return std::nullopt;
+    }
+    for (const QChar ch : trimmed) {
+        if (ch.isSpace()) {
+            return std::nullopt;
+        }
+    }
+
+    QString candidate = trimmed;
+    const bool hasScheme =
+        candidate.startsWith(u"https://", Qt::CaseInsensitive) || candidate.startsWith(u"http://", Qt::CaseInsensitive);
+    if (!hasScheme) {
+        if (candidate.contains(u"://")) {
+            return std::nullopt;
+        }
+        const QString lower = candidate.toLower();
+        if (!lower.startsWith(u"soundcloud.com/") && !lower.startsWith(u"www.soundcloud.com/") &&
+            !lower.startsWith(u"m.soundcloud.com/") && !lower.startsWith(u"on.soundcloud.com/")) {
+            return std::nullopt;
+        }
+        candidate.prepend(QStringLiteral("https://"));
+    }
+
+    const QUrl raw(candidate, QUrl::StrictMode);
+    if (!raw.isValid() || !raw.userInfo().isEmpty()) {
+        return std::nullopt;
+    }
+    const QString scheme = raw.scheme().toLower();
+    if (scheme != u"https" && scheme != u"http") {
+        return std::nullopt;
+    }
+    const int port = raw.port(-1);
+    if (port != -1 && port != 80 && port != 443) {
+        return std::nullopt;
+    }
+
+    const QString host = raw.host().toLower();
+    const bool shortLink = host == u"on.soundcloud.com";
+    const bool webHost = host == u"soundcloud.com" || host == u"www.soundcloud.com" || host == u"m.soundcloud.com";
+    if (!shortLink && !webHost) {
+        return std::nullopt;
+    }
+
+    QString path = raw.path();
+    while (path.size() > 1 && path.endsWith(u'/')) {
+        path.chop(1);
+    }
+    if (path.isEmpty() || path == u"/") {
+        return std::nullopt;
+    }
+
+    QUrl canonical;
+    canonical.setScheme(QStringLiteral("https"));
+    canonical.setHost(shortLink ? QStringLiteral("on.soundcloud.com") : QStringLiteral("soundcloud.com"));
+    canonical.setPath(path);
+    if (!shortLink && raw.hasQuery()) {
+        const QUrlQuery incoming(raw);
+        if (incoming.hasQueryItem(QStringLiteral("secret_token"))) {
+            const QString secret = incoming.queryItemValue(QStringLiteral("secret_token"));
+            if (!secret.isEmpty()) {
+                QUrlQuery kept;
+                kept.addQueryItem(QStringLiteral("secret_token"), secret);
+                canonical.setQuery(kept);
+            }
+        }
+    }
+    if (!canonical.isValid()) {
+        return std::nullopt;
+    }
+    return ParsedSoundCloudUrl{.url = std::move(canonical), .shortLink = shortLink};
+}
+
 namespace endpoints {
 
 Endpoint<Item> resolve(const QUrl& permalink)
 {
     return get<Item>(apiUrl(QStringLiteral("/resolve"), {{QStringLiteral("url"), permalink.toString()}}), parse::item,
                      kMetadata);
+}
+
+Endpoint<Page<Entry>> resolveAsPage(const QUrl& permalink)
+{
+    return get<Page<Entry>>(apiUrl(QStringLiteral("/resolve"), {{QStringLiteral("url"), permalink.toString()}}),
+                            parse::itemAsPage, kMetadata);
 }
 
 Endpoint<Track> track(Id id)

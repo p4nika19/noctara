@@ -2102,4 +2102,22 @@ TEST_SUITE("media.normalization")
         CHECK_FALSE(player.controller->visualizerPermissionDenied());
         CHECK(player.store.stringValue(settings::keys::DiscoveryWaveMode) == u"visualizer");
     }
+
+    TEST_CASE("PlaybackController exposes canAttachSource and hasLocalSource for the current track")
+    {
+        api::Track normal = apiTrack(10);
+        api::Track snip = apiTrack(11);
+        snip.policy = api::Policy::Snip;
+        Player player({}, {{10, normal}, {11, snip}});
+        CHECK_FALSE(player.controller->canAttachSource());
+        CHECK_FALSE(player.controller->hasLocalSource());
+
+        player.controller->playTracks({normal, snip}, 0, {});
+        CHECK_FALSE(player.controller->canAttachSource());
+        CHECK_FALSE(player.controller->hasLocalSource());
+
+        player.controller->next();
+        CHECK(player.controller->canAttachSource());
+        CHECK_FALSE(player.controller->hasLocalSource());
+    }
 }

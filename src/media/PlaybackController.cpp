@@ -1310,6 +1310,21 @@ bool PlaybackController::preview() const
     return track->previewOnly();
 }
 
+bool PlaybackController::hasLocalSource() const
+{
+    const api::Track* track = currentTrack();
+    if (track == nullptr || track->id <= 0) {
+        return false;
+    }
+    return track->localSource || (m_localSources != nullptr && m_localSources->hasSource(track->id));
+}
+
+bool PlaybackController::canAttachSource() const
+{
+    const api::Track* track = currentTrack();
+    return track != nullptr && track->canAttachSource();
+}
+
 qint64 PlaybackController::position() const
 {
     if (m_ended) {

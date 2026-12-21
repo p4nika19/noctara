@@ -577,6 +577,17 @@ Result<Item> item(const QByteArray& json)
     return fail(ErrorCode::InvalidResponse, "not a track, playlist or user");
 }
 
+Result<Page<Entry>> itemAsPage(const QByteArray& json)
+{
+    Result<Item> resolved = item(json);
+    if (!resolved) {
+        return std::unexpected(resolved.error());
+    }
+    Page<Entry> page;
+    page.items.push_back({.item = std::move(*resolved), .at = {}, .repostedBy = std::nullopt});
+    return page;
+}
+
 Result<std::vector<Track>> tracks(const QByteArray& json)
 {
     Result<element> root = document(json);

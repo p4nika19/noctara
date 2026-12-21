@@ -10,6 +10,7 @@ ApiService::ApiService(settings::SettingsStore& settings, net::INetworkTransport
                        const QString& stateDir, QObject* parent)
     : QObject(parent)
     , m_settings(settings)
+    , m_transport(transport)
     , m_anchor(new QObject)  // NOLINT(cppcoreguidelines-owning-memory): deleted on the API thread
 {
     m_thread.setObjectName(QStringLiteral("noctara-api"));

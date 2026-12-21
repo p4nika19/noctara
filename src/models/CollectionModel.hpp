@@ -85,6 +85,9 @@ public:
     void applyEntries(std::vector<api::Entry> fresh);
     // Fetches every stub now instead of when it is shown; hydrated() follows when none is left.
     void hydrateAll();
+    // Used when an asynchronous pre-step (such as expanding a short redirect URL) precedes setSource().
+    void beginExternalLoad(std::function<void()> retry);
+    void failExternalLoad(ErrorCode code);
     void clear();
     Q_INVOKABLE void reload();
     // Artwork of one row, for large discovery cards on Home (empty when there is no such row).
@@ -155,6 +158,7 @@ private:
     api::LocalSourceStore* m_localSources = nullptr;
     QMetaObject::Connection m_localSourceConnection;
     FirstPage m_first;
+    std::function<void()> m_externalRetry;
     int m_pageSize = 50;
     std::vector<api::Entry> m_entries;
     QSet<quint64> m_seen;  // kind + id: ids are unique within tracks, playlists and users, not across them

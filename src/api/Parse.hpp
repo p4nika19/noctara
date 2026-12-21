@@ -27,6 +27,8 @@ namespace noctara::api::parse {
 [[nodiscard]] Result<Playlist> playlist(const QByteArray& json);
 // /resolve: whatever the permalink points at.
 [[nodiscard]] Result<Item> item(const QByteArray& json);
+// /resolve wrapped as a one-item page so CollectionModel can display it directly as a search result.
+[[nodiscard]] Result<Page<Entry>> itemAsPage(const QByteArray& json);
 // /tracks?ids=: a bare array; ids SoundCloud does not know (deleted, private) are simply missing.
 [[nodiscard]] Result<std::vector<Track>> tracks(const QByteArray& json);
 // Any paginated collection ({"collection": […], "next_href": …}) or bare array: search results, a user's

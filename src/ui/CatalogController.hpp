@@ -104,11 +104,17 @@ Q_SIGNALS:
     void genresChanged();
     void likedChanged();
     void trackPlaylistsChanged(qint64 trackId);
+    // Fired when the user presses Enter on a SoundCloud URL in the search box and the item has resolved:
+    // kind is "track", "playlist" or "user".
+    void resolvedItemOpened(const QString& kind, qint64 id);
     // kind: "info", "success", "warning", "error" (App.showToast).
     void notice(const QString& kind, const QString& message);
 
 private:
     void start();
+    void expandShortLink(const QUrl& url, int depth, net::Method method = net::Method::Head);
+    void onSearchStateChanged();
+    void emitResolvedItem();
     void accountChanged();
     void load(const QString& list);
     [[nodiscard]] api::Id accountId();
@@ -162,7 +168,11 @@ private:
     QSet<api::Id> m_loadedTrackPlaylists;
     QString m_query;
     QString m_kind = QStringLiteral("all");
-    QString m_started;  // query + kind of the search shown
+    QString m_started;  // query + kind (or canonical URL) of the search shown
+    bool m_searchIsUrl = false;
+    bool m_openResolvedOnLoad = false;
+    net::RequestHandle m_shortLinkRequest;
+    quint64 m_shortLinkSerial = 0;
     QTimer m_debounce;
 };
 

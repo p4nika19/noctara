@@ -41,8 +41,14 @@ Item {
                 text = ""
                 Catalog.search("", kinds.currentId)
             }
-            Keys.onReturnPressed: Catalog.searchNow()
-            Keys.onEnterPressed: Catalog.searchNow()
+            Keys.onReturnPressed: {
+                Catalog.search(field.text, kinds.currentId)
+                Catalog.searchNow()
+            }
+            Keys.onEnterPressed: {
+                Catalog.search(field.text, kinds.currentId)
+                Catalog.searchNow()
+            }
             Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape
             Keys.onEscapePressed: event => {
                 focus = false
@@ -56,6 +62,20 @@ Item {
                 ignoreUnknownSignals: true
                 function onPageChanged() { field.focus = false }
                 function onDetailChanged() { field.focus = false }
+            }
+            Connections {
+                target: Catalog
+                ignoreUnknownSignals: true
+                function onResolvedItemOpened(kind, id) {
+                    if (!root.Window.window)
+                        return
+                    if (kind === "track")
+                        root.Window.window.openTrack(id)
+                    else if (kind === "playlist")
+                        root.Window.window.openPlaylist(id)
+                    else if (kind === "user")
+                        root.Window.window.openUser(id)
+                }
             }
         }
 

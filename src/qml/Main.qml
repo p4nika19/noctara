@@ -340,38 +340,70 @@ Window {
     }
     function showPlayerMenu(item, point, artwork = false) {
         const has = Player.hasTrack
+        const trackId = has ? Number(Player.trackId) : 0
+        const localOnly = has && trackId < 0
+        const hasLocal = has && !localOnly && Player.hasLocalSource === true
+        const canAttach = has && !localOnly && Player.canAttachSource === true
+        const separator = { separator: true }
         const artworkActions = artwork ? [
             { text: qsTr("Download artwork…"), icon: "download", enabled: Player.artworkUrl.length > 0,
               run: () => fullPlayerView.downloadArtwork() },
             { text: qsTr("Copy artwork"), icon: "copy", enabled: Player.artworkUrl.length > 0,
               run: () => App.copyArtwork(Player.artworkUrl) },
-            { separator: true }
+            separator
         ] : []
+        let sourceActions = []
+        if (localOnly) {
+            sourceActions = [
+                separator,
+                { text: qsTr("Edit track details…"), icon: "sliders-horizontal",
+                  run: () => openEditLocalTrack(trackId) },
+                { text: qsTr("Replace audio…"), icon: "download",
+                  run: () => openReplaceLocalAudio(trackId) },
+                { text: qsTr("Delete custom track"), icon: "x", danger: true,
+                  run: () => LocalTracks.remove(trackId) }
+            ]
+        } else if (hasLocal) {
+            sourceActions = [
+                separator,
+                { text: qsTr("Replace alternative source…"), icon: "download",
+                  run: () => openAttachLocalSource(trackId, Player.title, Player.artist, Player.coverUrl) },
+                { text: qsTr("Remove alternative source"), icon: "x", danger: true,
+                  run: () => LocalTracks.remove(trackId) }
+            ]
+        } else if (canAttach) {
+            sourceActions = [
+                separator,
+                { text: qsTr("Add alternative source…"), icon: "download",
+                  run: () => openAttachLocalSource(trackId, Player.title, Player.artist, Player.coverUrl) }
+            ]
+        }
+        const remoteTail = localOnly ? [] : [
+            separator,
+            { text: qsTr("Go to artist"), icon: "user", enabled: Player.artistId > 0,
+              run: () => openUser(Player.artistId) }
+        ].concat(linkActions(Player.permalink)).concat([
+            { text: qsTr("Copy link at the current time"), icon: "clock", enabled: Player.permalink.length > 0,
+              run: () => copyLink(linkAt(Player.permalink, Player.position)) }
+        ])
         contextMenu.show([
             { text: Player.playing ? qsTr("Pause") : qsTr("Play"), icon: Player.playing ? "pause" : "play",
               enabled: has, run: () => Player.playPause() },
             { text: qsTr("Next track"), icon: "skip-forward", enabled: Player.canGoNext, run: () => Player.next() },
             { text: qsTr("Previous track"), icon: "skip-back", enabled: has, run: () => Player.previous() },
-            { separator: true },
+            separator,
             { text: qsTr("Shuffle"), icon: "shuffle", checked: Player.shuffle, run: () => Player.toggleShuffle() },
             { text: Player.repeat === "one" ? qsTr("Repeat: this track")
                     : (Player.repeat === "all" ? qsTr("Repeat: all") : qsTr("Repeat: off")),
               icon: Player.repeat === "one" ? "repeat-1" : "repeat", checked: Player.repeat !== "off",
               run: () => Player.cycleRepeat() },
-            { separator: true },
+            separator,
             fullPlayer ? { text: qsTr("Close the full-screen player"), icon: "minimize-2", run: () => closeFullPlayer() }
                        : { text: qsTr("Full-screen player"), icon: "maximize-2", enabled: has, run: () => openFullPlayer() },
             { text: queuePanel ? qsTr("Hide the queue") : qsTr("Show the queue"), icon: "list-music",
               enabled: !(fullPlayer && fullPlayerView.showQueue), run: () => toggleQueue() },
-            { separator: true }
-        ].concat(artworkActions).concat(trackActions(has ? Number(Player.trackId) : 0)).concat([
-            { separator: true },
-            { text: qsTr("Go to artist"), icon: "user", enabled: Player.artistId > 0,
-              run: () => openUser(Player.artistId) }
-        ]).concat(linkActions(Player.permalink)).concat([
-            { text: qsTr("Copy link at the current time"), icon: "clock", enabled: Player.permalink.length > 0,
-              run: () => copyLink(linkAt(Player.permalink, Player.position)) }
-        ]), item, point)
+            separator
+        ].concat(artworkActions, trackActions(trackId), sourceActions, remoteTail), item, point)
     }
     function showWaveformMenu(fraction, item, point) {
         const at = fraction * Player.duration

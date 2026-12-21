@@ -4,10 +4,13 @@
 #include "api/LocalSources.hpp"
 
 #include "i18n/ErrorMessages.hpp"
+#include "net/Transport.hpp"
 #include "ui/AccountController.hpp"
 
 #include <QCoreApplication>
 #include <QQmlEngine>
+
+#include <chrono>
 
 namespace noctara::ui {
 
@@ -87,6 +90,7 @@ CatalogController::CatalogController(api::ApiService& api, AccountController& ac
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(kTypingPause);
     connect(&m_debounce, &QTimer::timeout, this, &CatalogController::start);
+    connect(&m_search, &models::CollectionModel::stateChanged, this, &CatalogController::onSearchStateChanged);
     connect(&m_account, &AccountController::changed, this, &CatalogController::accountChanged);
     connect(&m_likes, &models::CollectionModel::listChanged, this, &CatalogController::likesChanged);
     if (m_localSources != nullptr) {
@@ -721,19 +725,28 @@ void CatalogController::search(const QString& text, const QString& kind)
     if (query == m_query && kind == m_kind) {
         return;
     }
+    const bool queryChangedNow = query != m_query;
     const bool kindChanged = kind != m_kind;
     m_query = query;
     m_kind = kind;
+    if (queryChangedNow) {
+        m_openResolvedOnLoad = false;
+        m_shortLinkRequest.cancel();
+        ++m_shortLinkSerial;
+    }
     Q_EMIT queryChanged();
     if (m_query.isEmpty()) {
         m_debounce.stop();
         m_started.clear();
+        m_searchIsUrl = false;
+        m_openResolvedOnLoad = false;
         m_search.clear();
         return;
     }
-    // Switching the kind is a deliberate click: no need to wait.
+    // Switching the kind is a deliberate click: start at once without treating it as an Enter-to-open action.
     if (kindChanged) {
-        searchNow();
+        m_debounce.stop();
+        start();
     } else {
         m_debounce.start();
     }
@@ -742,20 +755,139 @@ void CatalogController::search(const QString& text, const QString& kind)
 void CatalogController::searchNow()
 {
     m_debounce.stop();
+    if (const std::optional<api::ParsedSoundCloudUrl> parsed = api::parseSoundCloudUrl(m_query)) {
+        const QString key = QStringLiteral("url\n") + parsed->url.toString();
+        if (m_searchIsUrl && m_started == key && !m_search.loading()) {
+            if (m_search.errorCode() < 0 && m_search.count() == 1) {
+                emitResolvedItem();
+                return;
+            }
+            // Retry a previously failed URL lookup and open its full page once resolved.
+            m_started.clear();
+        }
+        m_openResolvedOnLoad = true;
+        start();
+        return;
+    }
+    m_openResolvedOnLoad = false;
     start();
 }
 
 void CatalogController::start()
 {
+    if (m_query.isEmpty()) {
+        return;
+    }
+    if (const std::optional<api::ParsedSoundCloudUrl> parsed = api::parseSoundCloudUrl(m_query)) {
+        const QString key = QStringLiteral("url\n") + parsed->url.toString();
+        if (key == m_started) {
+            return;
+        }
+        m_started = key;
+        m_searchIsUrl = true;
+        m_shortLinkRequest.cancel();
+        ++m_shortLinkSerial;
+        if (!parsed->shortLink) {
+            m_search.clear();
+            m_search.setSource([url = parsed->url](int) { return api::endpoints::resolveAsPage(url); }, 1);
+            return;
+        }
+        expandShortLink(parsed->url, 0);
+        return;
+    }
     const QString key = m_kind + u'\n' + m_query;
-    if (m_query.isEmpty() || key == m_started) {
+    if (key == m_started) {
         return;
     }
     m_started = key;
+    m_searchIsUrl = false;
+    m_openResolvedOnLoad = false;
+    m_shortLinkRequest.cancel();
+    ++m_shortLinkSerial;
     m_search.clear();
     m_search.setSource([query = m_query,
                         kind = toSearchKind(m_kind)](int limit) { return api::endpoints::search(query, kind, limit); },
                        m_api.pageSize());
+}
+
+void CatalogController::expandShortLink(const QUrl& url, int depth, net::Method method)
+{
+    constexpr int kMaxShortLinkHops = 3;
+    const quint64 serial = ++m_shortLinkSerial;
+    m_shortLinkRequest.cancel();
+    if (depth == 0) {
+        m_search.beginExternalLoad([this, url] { expandShortLink(url, 0); });
+    }
+    net::Request req;
+    req.method = method;
+    req.url = url;
+    req.maxRedirects = 0;  // inspect Location ourselves and enforce the SoundCloud host allowlist
+    req.cache = net::CacheMode::Default;
+    req.cacheTtl = std::chrono::hours(1);
+    m_shortLinkRequest = m_api.transport().send(
+        std::move(req), this, net::whenFinished([this, serial, url, depth, method](Result<net::Response> result) {
+            if (serial != m_shortLinkSerial) {
+                return;
+            }
+            if (!result) {
+                if (result.error().code != ErrorCode::Cancelled) {
+                    m_openResolvedOnLoad = false;
+                    m_search.failExternalLoad(result.error().code);
+                }
+                return;
+            }
+            if (result->status == 405 && method == net::Method::Head) {
+                expandShortLink(url, depth, net::Method::Get);
+                return;
+            }
+            if (result->status == 301 || result->status == 302 || result->status == 303 || result->status == 307 ||
+                result->status == 308) {
+                const QByteArray location = result->header("location");
+                if (!location.isEmpty()) {
+                    const QUrl target = url.resolved(QUrl::fromEncoded(location));
+                    if (const std::optional<api::ParsedSoundCloudUrl> parsed =
+                            api::parseSoundCloudUrl(target.toString())) {
+                        if (!parsed->shortLink) {
+                            m_search.setSource(
+                                [canonical = parsed->url](int) { return api::endpoints::resolveAsPage(canonical); }, 1);
+                            return;
+                        }
+                        if (depth < kMaxShortLinkHops) {
+                            expandShortLink(parsed->url, depth + 1);
+                            return;
+                        }
+                    }
+                }
+            }
+            m_openResolvedOnLoad = false;
+            m_search.failExternalLoad(ErrorCode::NotFound);
+        }));
+}
+
+void CatalogController::onSearchStateChanged()
+{
+    if (!m_openResolvedOnLoad || !m_searchIsUrl || m_search.loading()) {
+        return;
+    }
+    m_openResolvedOnLoad = false;
+    if (m_search.errorCode() < 0 && m_search.count() == 1) {
+        emitResolvedItem();
+    }
+}
+
+void CatalogController::emitResolvedItem()
+{
+    if (m_search.entries().empty()) {
+        return;
+    }
+    const api::Item& item = m_search.entries().front().item;
+    if (const auto* track = std::get_if<api::Track>(&item); track != nullptr && track->id > 0) {
+        Q_EMIT resolvedItemOpened(QStringLiteral("track"), track->id);
+    } else if (const auto* playlist = std::get_if<api::Playlist>(&item); playlist != nullptr && playlist->id > 0) {
+        Q_EMIT resolvedItemOpened(QStringLiteral("playlist"), playlist->id);
+    } else if (const auto* user = std::get_if<api::User>(&item); user != nullptr && user->id > 0) {
+        Q_EMIT resolvedItemOpened(QStringLiteral("user"), user->id);
+    }
 }
 
 }  // namespace noctara::ui

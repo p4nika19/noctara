@@ -56,6 +56,8 @@ class PlaybackController : public QObject {
     Q_PROPERTY(qint64 artistId READ artistId NOTIFY trackChanged)
     Q_PROPERTY(QString context READ context NOTIFY trackChanged)
     Q_PROPERTY(bool preview READ preview NOTIFY trackChanged)
+    Q_PROPERTY(bool hasLocalSource READ hasLocalSource NOTIFY trackChanged)
+    Q_PROPERTY(bool canAttachSource READ canAttachSource NOTIFY trackChanged)
     Q_PROPERTY(qint64 duration READ duration NOTIFY durationChanged)
     Q_PROPERTY(qint64 position READ position NOTIFY positionChanged)
     // Playing or about to (not paused, not stopped).
@@ -148,6 +150,8 @@ public:
     [[nodiscard]] qint64 artistId() const;
     [[nodiscard]] QString context() const;
     [[nodiscard]] bool preview() const;
+    [[nodiscard]] bool hasLocalSource() const;
+    [[nodiscard]] bool canAttachSource() const;
     [[nodiscard]] qint64 duration() const noexcept { return m_duration; }
     [[nodiscard]] qint64 position() const;
     [[nodiscard]] bool playing() const noexcept;

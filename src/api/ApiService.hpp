@@ -31,6 +31,7 @@ public:
     ApiService& operator=(ApiService&&) = delete;
 
     [[nodiscard]] IApiClient& client() noexcept;
+    [[nodiscard]] net::INetworkTransport& transport() noexcept { return m_transport; }
     // Items requested per page of a collection (library.page_size).
     [[nodiscard]] int pageSize() const;
 
@@ -38,6 +39,7 @@ private:
     void applyOverride();
 
     settings::SettingsStore& m_settings;
+    net::INetworkTransport& m_transport;
     QThread m_thread;
     QObject* m_anchor = nullptr;              // lives on m_thread
     ClientIdProvider* m_clientIds = nullptr;  // lives on m_thread; created and destroyed there

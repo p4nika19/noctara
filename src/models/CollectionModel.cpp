@@ -214,6 +214,7 @@ void CollectionModel::onLocalSourceChanged(qint64 trackId)
 void CollectionModel::setSource(FirstPage first, int pageSize)
 {
     m_first = std::move(first);
+    m_externalRetry = nullptr;
     m_pageSize = pageSize;
     m_store = nullptr;
     m_key.clear();
@@ -223,6 +224,7 @@ void CollectionModel::setSource(FirstPage first, int pageSize)
 void CollectionModel::setSyncedSource(FirstPage first, api::SnapshotStore* store, QString key)
 {
     m_first = std::move(first);
+    m_externalRetry = nullptr;
     m_pageSize = kSyncPageSize;
     m_store = store;
     m_key = std::move(key);
@@ -233,10 +235,31 @@ void CollectionModel::setSyncedSource(FirstPage first, api::SnapshotStore* store
 void CollectionModel::setEntries(std::vector<api::Entry> entries)
 {
     m_first = nullptr;
+    m_externalRetry = nullptr;
     m_store = nullptr;
     m_key.clear();
     clear();
     append(std::move(entries));
+}
+
+void CollectionModel::beginExternalLoad(std::function<void()> retry)
+{
+    m_first = nullptr;
+    m_store = nullptr;
+    m_key.clear();
+    clear();
+    m_externalRetry = std::move(retry);
+    m_error = -1;
+    m_stale = false;
+    setLoading(true);
+    Q_EMIT stateChanged();
+}
+
+void CollectionModel::failExternalLoad(ErrorCode code)
+{
+    m_error = static_cast<int>(code);
+    setLoading(false);
+    Q_EMIT stateChanged();
 }
 
 bool CollectionModel::complete() const noexcept
@@ -251,6 +274,7 @@ void CollectionModel::clear()
 {
     Q_EMIT sourceReset();
     m_request.cancel();
+    m_externalRetry = nullptr;
     ++m_generation;
     m_next.clear();
     m_requested.clear();
@@ -280,6 +304,9 @@ void CollectionModel::clear()
 void CollectionModel::reload()
 {
     if (!m_first) {
+        if (m_externalRetry) {
+            m_externalRetry();
+        }
         return;
     }
     // The old rows stay until the first page arrives, so a refresh does not flash an empty list.

@@ -10,6 +10,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -47,11 +48,22 @@ inline constexpr const char* kApiBase = "https://api-v2.soundcloud.com";
 // SoundCloud's API hosts over https: the only hosts that ever get the OAuth token or the client_id.
 [[nodiscard]] bool isApiHost(const QUrl& url);
 
+struct ParsedSoundCloudUrl {
+    QUrl url;
+    bool shortLink = false;  // true for on.soundcloud.com/<id> redirect links
+};
+
+// Recognises a SoundCloud track, playlist, album, user or on.soundcloud.com short link (with or without scheme).
+// Normalises mobile/www hosts to https://soundcloud.com, strips fragments and tracking parameters while keeping
+// secret_token, and returns std::nullopt for plain search text, bare domain roots, or non-SoundCloud hosts.
+[[nodiscard]] std::optional<ParsedSoundCloudUrl> parseSoundCloudUrl(QStringView text);
+
 namespace endpoints {
 
 enum class SearchKind : std::uint8_t { All, Tracks, Users, Playlists, Albums };
 
 [[nodiscard]] Endpoint<Item> resolve(const QUrl& permalink);
+[[nodiscard]] Endpoint<Page<Entry>> resolveAsPage(const QUrl& permalink);
 [[nodiscard]] Endpoint<Track> track(Id id);
 // At most kMaxTrackIds per request; IApiClient::lookupTracks batches larger sets.
 [[nodiscard]] Endpoint<std::vector<Track>> tracks(std::span<const Id> ids);
