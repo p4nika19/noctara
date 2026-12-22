@@ -891,9 +891,9 @@ std::vector<Definition> builtinDefinitions()
          .category = Playback,
          .label = QT_TRANSLATE_NOOP("Settings", "Stream delivery"),
          .description = QT_TRANSLATE_NOOP(
-             "Settings", "Through Noctara streams from the local audio cache and honours your proxy, DNS and local "
-                         "tracks. Direct hands SoundCloud's URL straight to the Cast device (local tracks still use "
-                         "the local bridge)."),
+             "Settings", "Through Noctara streams regular tracks from the local cache and relays protected (DRM) "
+                         "streams and artwork through your proxy and DNS. Direct hands SoundCloud's URLs straight "
+                         "to the Cast device (local tracks still use the local bridge)."),
          .visibleWhen = Condition{keys::CastEnabled, {"true"}}});
     defs.push_back(
         {.key = keys::CastDrmBehavior,

@@ -552,7 +552,7 @@ int main(int argc, char** argv)
                              appController.showToast(QStringLiteral("warning"), warning);
                          }
                      });
-    cast::CastService castService(store, cache.audio(), &localSources);
+    cast::CastService castService(store, cache.audio(), &localSources, &network.transport());
     QObject::connect(
         &castService, &cast::CastService::notice, &appController,
         [&appController](const QString& kind, const QString& message) { appController.showToast(kind, message); });

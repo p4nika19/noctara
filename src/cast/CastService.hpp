@@ -9,6 +9,7 @@
 #include "cast/DlnaDiscovery.hpp"
 
 #include "cache/AudioCache.hpp"
+#include "net/Transport.hpp"
 #include "settings/SettingsStore.hpp"
 
 #include <QObject>
@@ -35,7 +36,8 @@ class CastService : public QObject {
 
 public:
     CastService(settings::SettingsStore& settings, cache::AudioCache& cache,
-                api::LocalSourceStore* localSources = nullptr, QObject* parent = nullptr);
+                api::LocalSourceStore* localSources = nullptr, net::INetworkTransport* transport = nullptr,
+                QObject* parent = nullptr);
     ~CastService() override;
     CastService(const CastService&) = delete;
     CastService& operator=(const CastService&) = delete;

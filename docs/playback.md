@@ -59,6 +59,13 @@ item, the tray icon and notifications; QML shows the now-playing bar and the que
   and the helper (warmed up when the next item came near) starts it. Protected tracks are never prefetched, and the
   cache refuses them anyway (`NotCacheable`; a backend test checks that no entry appears). With *Play protected
   tracks* off, or without a protected backend, they are reported and skipped.
+- **Network casting (`cast::CastBackend`)** streams to Google Cast (`CC1AD845` for regular tracks, `A12D4273` for
+  Widevine DRM) and DLNA/UPnP renderers. In the default `bridge` delivery mode (*Through Noctara*), regular tracks
+  stream from `AudioCache` via `CastMediaServer`, remote artwork is proxied in RAM, and Google Cast Widevine tracks
+  use a transparent in-RAM HTTP relay (`CastMediaServer` → `net::INetworkTransport`, `CacheMode::Bypass`) so
+  Noctara's proxy and DNS settings apply to protected tracks on the Cast device too (see the Google Cast exception
+  in [drm-helper.md](drm-helper.md)). If the Cast device rejects the relay, `CastBackend` retries direct HTTPS once
+  and then hands the track back to local playback (`fallbackCastDrmToLocal`) without dropping the Cast connection.
 
 ## Queue
 

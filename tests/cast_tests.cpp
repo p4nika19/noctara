@@ -430,6 +430,180 @@ TEST_SUITE("cast.media_server")
         CHECK(revoked.startsWith("HTTP/1.1 404"));
     }
 
+    TEST_CASE("rewrites encrypted HLS playlists and relays DRM playlist, segments, license POST and remote cover")
+    {
+        // Pure playlist rewriter checks: EXT-X-MAP, Widevine data: key preserved, FairPlay skd: key preserved,
+        // relative/absolute segments, master sub-playlists, and error propagation.
+        const QByteArray sampleMaster =
+            QByteArrayLiteral("#EXTM3U\n"
+                              "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"eng\",URI=\"audio/eng.m3u8\"\n"
+                              "#EXT-X-STREAM-INF:BANDWIDTH=128000\n"
+                              "variant.m3u8\n");
+        std::vector<std::pair<QUrl, bool>> mapped;
+        const Result<QByteArray> rewrittenMaster = CastMediaServer::rewriteHlsPlaylist(
+            sampleMaster, QUrl(QStringLiteral("https://playback.media-streaming.soundcloud.cloud/root/master.m3u8")),
+            [&](const QUrl& u, bool isSub) -> Result<QUrl> {
+                mapped.emplace_back(u, isSub);
+                return QUrl(QStringLiteral("http://127.0.0.1:8080/drm/tok/p/%1.m3u8").arg(mapped.size() - 1));
+            });
+        REQUIRE(rewrittenMaster.has_value());
+        REQUIRE(mapped.size() == 2);
+        CHECK(mapped[0].first ==
+              QUrl(QStringLiteral("https://playback.media-streaming.soundcloud.cloud/root/audio/eng.m3u8")));
+        CHECK(mapped[0].second == true);
+        CHECK(mapped[1].first ==
+              QUrl(QStringLiteral("https://playback.media-streaming.soundcloud.cloud/root/variant.m3u8")));
+        CHECK(mapped[1].second == true);
+        CHECK(rewrittenMaster->contains("URI=\"http://127.0.0.1:8080/drm/tok/p/0.m3u8\""));
+        CHECK(rewrittenMaster->contains("\nhttp://127.0.0.1:8080/drm/tok/p/1.m3u8\n"));
+
+        test::FakeOrigin origin;
+        const QString playlistUrl =
+            QStringLiteral("https://playback.media-streaming.soundcloud.cloud/t1/playlist.m3u8");
+        const QString initUrl = QStringLiteral("https://playback.media-streaming.soundcloud.cloud/t1/init.mp4");
+        const QString segUrl = QStringLiteral("https://cf-hls-media.sndcdn.com/t1/seg1.mp4?sig=abc");
+        const QString licenseUrl = QStringLiteral(
+            "https://license.media-streaming.soundcloud.cloud/playback/widevine?license_token=secretTok");
+        const QString coverUrl = QStringLiteral("https://i1.sndcdn.com/artworks-123.jpg");
+
+        const QByteArray rawPlaylist = QByteArrayLiteral(
+            "#EXTM3U\n"
+            "#EXT-X-VERSION:6\n"
+            "#EXT-X-MAP:URI=\"init.mp4\",BYTERANGE=\"16@0\"\n"
+            "#EXT-X-KEY:METHOD=SAMPLE-AES-CTR,URI=\"data:text/plain;base64,AAAAPnBzc2g=\","
+            "KEYFORMAT=\"urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed\"\n"
+            "#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"skd://fairplay-key\",KEYFORMAT=\"com.apple.streamingkeydelivery\"\n"
+            "#EXTINF:4.0,\n"
+            "https://cf-hls-media.sndcdn.com/t1/seg1.mp4?sig=abc\n"
+            "#EXT-X-ENDLIST\n");
+        const QByteArray initBytes = QByteArrayLiteral("INIT-SEGMENT-DATA");
+        const QByteArray segBytes = QByteArrayLiteral("0123456789ABCDEF");
+        const QByteArray licenseReply = QByteArrayLiteral("\x08\x01\x12\x04LIC!");
+        const QByteArray coverBytes = QByteArrayLiteral("\xFF\xD8\xFF\xE0JPEGDATA");
+
+        const auto makeRes = [](const QByteArray& body, const QByteArray& type) {
+            test::FakeOrigin::Resource r;
+            r.body = body;
+            r.type = type;
+            return r;
+        };
+        origin.serve(playlistUrl, makeRes(rawPlaylist, "application/vnd.apple.mpegurl"));
+        origin.serve(initUrl, makeRes(initBytes, "audio/mp4"));
+        origin.serve(segUrl, makeRes(segBytes, "audio/mp4"));
+        origin.serve(licenseUrl, makeRes(licenseReply, "application/octet-stream"));
+        origin.serve(coverUrl, makeRes(coverBytes, "image/jpeg"));
+
+        CastMediaServer server(&origin);
+        const Result<std::uint16_t> port = server.start(0);
+        REQUIRE(port.has_value());
+
+        const Result<PublishedDrmMedia> pub =
+            server.publishDrmRelay(QUrl(playlistUrl), QUrl(licenseUrl), QHostAddress::LocalHost);
+        REQUIRE(pub.has_value());
+        CHECK(pub->playlistUrl.path().startsWith(u"/drm/"));
+        CHECK(pub->playlistUrl.path().endsWith(u"/playlist.m3u8"));
+        CHECK(pub->licenseUrl.path().endsWith(u"/license"));
+        CHECK_FALSE(pub->licenseUrl.toString().contains(u"secretTok"));
+
+        const QUrl proxiedCover = server.publishRemoteCover(QUrl(coverUrl), QHostAddress::LocalHost);
+        REQUIRE(proxiedCover.isValid());
+        CHECK(proxiedCover.path().startsWith(u"/cover/"));
+
+        // 1. CORS OPTIONS preflight for Widevine license POST.
+        const QByteArray optsResp = httpExchange(
+            *port, "OPTIONS " + pub->licenseUrl.path().toUtf8() +
+                       " HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: https://www.gstatic.com\r\n"
+                       "Access-Control-Request-Method: POST\r\nAccess-Control-Request-Headers: content-type\r\n"
+                       "Connection: close\r\n\r\n");
+        CHECK(optsResp.startsWith("HTTP/1.1 204 No Content"));
+        CHECK(optsResp.contains("Access-Control-Allow-Origin: *"));
+        CHECK(optsResp.contains("Access-Control-Allow-Methods: GET, POST, HEAD, OPTIONS"));
+        CHECK(optsResp.contains("Access-Control-Allow-Headers: content-type"));
+        CHECK(optsResp.contains("Access-Control-Allow-Private-Network: true"));
+
+        // 2. Playlist fetch rewrites EXT-X-MAP + segment URLs while preserving data: and skd: keys.
+        const QByteArray plResp = httpExchange(*port, "GET " + pub->playlistUrl.path().toUtf8() +
+                                                          " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+        CHECK(plResp.startsWith("HTTP/1.1 200 OK"));
+        CHECK(plResp.contains("Access-Control-Allow-Private-Network: true"));
+        const qsizetype plSep = plResp.indexOf("\r\n\r\n");
+        REQUIRE(plSep > 0);
+        const QByteArray plBody = plResp.mid(plSep + 4);
+        CHECK(plBody.contains("URI=\"data:text/plain;base64,AAAAPnBzc2g=\""));
+        CHECK(plBody.contains("URI=\"skd://fairplay-key\""));
+        CHECK(plBody.contains("BYTERANGE=\"16@0\""));
+        CHECK_FALSE(plBody.contains("cf-hls-media.sndcdn.com"));
+        const QString segPrefix = QStringLiteral("http://127.0.0.1:%1").arg(*port) +
+                                  pub->playlistUrl.path().left(pub->playlistUrl.path().lastIndexOf(u'/')) +
+                                  QStringLiteral("/s/");
+        CHECK(plBody.contains((segPrefix + QStringLiteral("0")).toUtf8()));
+        CHECK(plBody.contains((segPrefix + QStringLiteral("1")).toUtf8()));
+
+        // 3. Init segment (GET) + encrypted media segment (Range/206).
+        const QString basePath = pub->playlistUrl.path().left(pub->playlistUrl.path().lastIndexOf(u'/'));
+        const QByteArray initResp =
+            httpExchange(*port, "GET " + (basePath + QStringLiteral("/s/0")).toUtf8() +
+                                    " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+        CHECK(initResp.startsWith("HTTP/1.1 200 OK"));
+        CHECK(initResp.endsWith(initBytes));
+
+        const QByteArray segResp =
+            httpExchange(*port, "GET " + (basePath + QStringLiteral("/s/1")).toUtf8() +
+                                    " HTTP/1.1\r\nHost: 127.0.0.1\r\nRange: bytes=2-7\r\nConnection: close\r\n\r\n");
+        CHECK(segResp.startsWith("HTTP/1.1 206 Partial Content"));
+        CHECK(segResp.contains("Content-Range: bytes 2-7/16"));
+        CHECK(segResp.endsWith("234567"));
+
+        // 4. Widevine binary POST (service cert + license challenge) forwarded transparently via INetworkTransport.
+        const QByteArray challenge = QByteArrayLiteral("\x08\x04CHALLENGE-BYTES");
+        const QByteArray licResp = httpExchange(
+            *port, "POST " + pub->licenseUrl.path().toUtf8() +
+                       " HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/octet-stream\r\nContent-Length: " +
+                       QByteArray::number(challenge.size()) + "\r\nConnection: close\r\n\r\n" + challenge);
+        CHECK(licResp.startsWith("HTTP/1.1 200 OK"));
+        CHECK(licResp.contains("Content-Type: application/octet-stream"));
+        CHECK(licResp.endsWith(licenseReply));
+
+        const std::vector<net::Request> seenReqs = origin.requests();
+        const auto postIt =
+            std::ranges::find_if(seenReqs, [](const net::Request& r) { return r.method == net::Method::Post; });
+        REQUIRE(postIt != seenReqs.end());
+        CHECK(postIt->url == QUrl(licenseUrl));
+        CHECK(postIt->body == challenge);
+        CHECK(postIt->cache == net::CacheMode::Bypass);
+
+        // 5. Remote cover proxied cleanly.
+        const QByteArray coverResp = httpExchange(
+            *port, "GET " + proxiedCover.path().toUtf8() + " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+        CHECK(coverResp.startsWith("HTTP/1.1 200 OK"));
+        CHECK(coverResp.contains("Content-Type: image/jpeg"));
+        CHECK(coverResp.endsWith(coverBytes));
+
+        // 6. Disallowed upstream host in a tampered playlist is rejected (SSRF protection).
+        const QString evilPlUrl =
+            QStringLiteral("https://playback.media-streaming.soundcloud.cloud/evil/playlist.m3u8");
+        origin.serve(evilPlUrl, makeRes(QByteArrayLiteral(
+                                            "#EXTM3U\n#EXTINF:4.0,\nhttps://evil.example/steal.mp4\n#EXT-X-ENDLIST\n"),
+                                        "application/vnd.apple.mpegurl"));
+        const Result<PublishedDrmMedia> evilPub =
+            server.publishDrmRelay(QUrl(evilPlUrl), QUrl(licenseUrl), QHostAddress::LocalHost);
+        REQUIRE(evilPub.has_value());
+        const QByteArray evilResp =
+            httpExchange(*port, "GET " + evilPub->playlistUrl.path().toUtf8() +
+                                    " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+        CHECK(evilResp.startsWith("HTTP/1.1 502"));
+
+        // 7. After clearMedia(), DRM and cover tokens are revoked -> 404.
+        server.clearMedia();
+        const QByteArray revokedPl =
+            httpExchange(*port, "GET " + evilPub->playlistUrl.path().toUtf8() +
+                                    " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+        CHECK(revokedPl.startsWith("HTTP/1.1 404"));
+        const QByteArray revokedCov = httpExchange(
+            *port, "GET " + proxiedCover.path().toUtf8() + " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+        CHECK(revokedCov.startsWith("HTTP/1.1 404"));
+    }
+
     TEST_CASE("streams progressive tracks from AudioCache through the LAN bridge")
     {
         test::FakeOrigin origin;
@@ -706,6 +880,181 @@ TEST_SUITE("cast.client")
 
         client.disconnectFromDevice(false);
         CHECK_FALSE(client.connected());
+    }
+
+    TEST_CASE("CastBackend relays DRM over LAN in bridge mode, retries direct HTTPS once, then falls back locally")
+    {
+        test::TestCertificate cert;
+        std::mutex stateMutex;
+        QStringList seenContentUrls;
+        QStringList seenLicenseUrls;
+        QStringList seenCoverUrls;
+
+        const test::TcpServer server([&](test::SocketHandle fd) {
+            SSL* ssl = SSL_new(static_cast<SSL_CTX*>(cert.context()));
+            if (ssl == nullptr) {
+                return;
+            }
+            const auto freeSsl = [&] {
+                SSL_shutdown(ssl);
+                SSL_free(ssl);
+            };
+            SSL_set_fd(ssl, static_cast<int>(fd));
+            if (SSL_accept(ssl) != 1) {
+                SSL_free(ssl);
+                return;
+            }
+            const auto writeAll = [&](const QByteArray& bytes) {
+                qsizetype off = 0;
+                while (off < bytes.size()) {
+                    const int n = SSL_write(ssl, bytes.constData() + off, static_cast<int>(bytes.size() - off));
+                    if (n <= 0) {
+                        return false;
+                    }
+                    off += n;
+                }
+                return true;
+            };
+
+            QByteArray readBuf;
+            std::array<char, 4096> tmp{};
+            while (true) {
+                const int n = SSL_read(ssl, tmp.data(), static_cast<int>(tmp.size()));
+                if (n <= 0) {
+                    break;
+                }
+                readBuf.append(tmp.data(), n);
+                const Result<std::vector<CastMessage>> frames = extractFrames(readBuf);
+                if (!frames) {
+                    break;
+                }
+                for (const CastMessage& msg : *frames) {
+                    const std::optional<QJsonObject> json = parseJsonPayload(msg);
+                    if (!json) {
+                        continue;
+                    }
+                    const QString type = json->value(QStringLiteral("type")).toString();
+                    const int reqId = json->value(QStringLiteral("requestId")).toInt();
+                    if (msg.ns == QLatin1StringView(kNsHeartbeat) && type == u"PING") {
+                        (void)writeAll(frameCastMessage(makePong(msg.destinationId, msg.sourceId)));
+                    } else if (msg.ns == QLatin1StringView(kNsReceiver) && type == u"LAUNCH") {
+                        const QString appId = json->value(QStringLiteral("appId")).toString();
+                        const QJsonObject status{
+                            {QStringLiteral("type"), QStringLiteral("RECEIVER_STATUS")},
+                            {QStringLiteral("requestId"), reqId},
+                            {QStringLiteral("status"),
+                             QJsonObject{{QStringLiteral("applications"),
+                                          QJsonArray{QJsonObject{
+                                              {QStringLiteral("appId"), appId},
+                                              {QStringLiteral("sessionId"), QStringLiteral("sess-drm")},
+                                              {QStringLiteral("transportId"), QStringLiteral("tr-drm")}}}}}}};
+                        (void)writeAll(
+                            frameCastMessage(makeJsonMessage(QString::fromLatin1(kDefaultReceiverId), msg.sourceId,
+                                                             QString::fromLatin1(kNsReceiver), status)));
+                    } else if (msg.ns == QLatin1StringView(kNsMedia) && type == u"LOAD") {
+                        const QJsonObject media = json->value(QStringLiteral("media")).toObject();
+                        const QJsonObject exo = media.value(QStringLiteral("customData"))
+                                                    .toObject()
+                                                    .value(QStringLiteral("exoPlayerConfig"))
+                                                    .toObject();
+                        const QJsonArray imgs = media.value(QStringLiteral("metadata"))
+                                                    .toObject()
+                                                    .value(QStringLiteral("images"))
+                                                    .toArray();
+                        {
+                            const std::scoped_lock lock(stateMutex);
+                            seenContentUrls.append(media.value(QStringLiteral("contentUrl")).toString());
+                            seenLicenseUrls.append(exo.value(QStringLiteral("licenseUrl")).toString());
+                            if (!imgs.isEmpty()) {
+                                seenCoverUrls.append(imgs.first().toObject().value(QStringLiteral("url")).toString());
+                            }
+                        }
+                        const QJsonObject failed{{QStringLiteral("type"), QStringLiteral("LOAD_FAILED")},
+                                                 {QStringLiteral("requestId"), reqId},
+                                                 {QStringLiteral("reason"), QStringLiteral("DRM_ERROR")}};
+                        (void)writeAll(frameCastMessage(
+                            makeJsonMessage(msg.destinationId, msg.sourceId, QString::fromLatin1(kNsMedia), failed)));
+                    }
+                }
+            }
+            freeSsl();
+        });
+        REQUIRE(server.port() != 0);
+
+        settings::SettingsStore store(settings::Schema::builtin());
+        test::FakeOrigin origin;
+        cache::MemoryTier memory(1 << 20);
+        cache::AudioCache audioCache(origin, memory, cache::FileOps::posix());
+        CastClient client;
+        DlnaClient dlnaClient;
+        CastMediaServer mediaServer(&origin);
+        CastBackend backend(store, audioCache, client, dlnaClient, mediaServer);
+
+        CastDevice dev;
+        dev.id = QStringLiteral("mock-drm-tv");
+        dev.name = QStringLiteral("Mock DRM TV");
+        dev.address = QHostAddress::LocalHost;
+        dev.port = server.port();
+        client.connectToDevice(dev);
+        REQUIRE(test::waitUntil([&] { return client.connected(); }));
+
+        QSignalSpy fallbackSpy(&backend, &CastBackend::drmFallbackRequested);
+
+        media::PlaybackSource src;
+        src.info.key = {.trackId = QStringLiteral("42"), .preset = QStringLiteral("ctr-encrypted-hls/aac_160k")};
+        src.info.title = QStringLiteral("Protected Track");
+        src.info.artist = QStringLiteral("Artist");
+        src.info.artworkUrl = QUrl(QStringLiteral("https://i1.sndcdn.com/art.jpg"));
+        src.info.drm = true;
+        src.info.durationMs = 180000;
+        src.protectedStream = [](QObject*, std::function<void(Result<api::ProtectedStream>)> done) {
+            done(api::ProtectedStream{
+                .url = QUrl(QStringLiteral("https://playback.media-streaming.soundcloud.cloud/42/playlist.m3u8")),
+                .licenseToken = QStringLiteral("tokXYZ")});
+        };
+
+        // Default delivery is "bridge": attempt 1 uses local LAN DRM relay + proxied cover; on LOAD_FAILED,
+        // attempt 2 retries direct HTTPS URLs; on second LOAD_FAILED, emits drmFallbackRequested.
+        backend.load(src, 0, false);
+        REQUIRE(test::waitUntil([&] { return fallbackSpy.count() == 1; }));
+        {
+            const std::scoped_lock lock(stateMutex);
+            REQUIRE(seenContentUrls.size() == 2);
+            REQUIRE(seenLicenseUrls.size() == 2);
+            REQUIRE(seenCoverUrls.size() == 2);
+            CHECK(seenContentUrls[0].startsWith(u"http://127.0.0.1:"));
+            CHECK(seenContentUrls[0].endsWith(u"/playlist.m3u8"));
+            CHECK(seenLicenseUrls[0].startsWith(u"http://127.0.0.1:"));
+            CHECK(seenLicenseUrls[0].endsWith(u"/license"));
+            CHECK(seenCoverUrls[0].startsWith(u"http://127.0.0.1:"));
+
+            CHECK(seenContentUrls[1] == u"https://playback.media-streaming.soundcloud.cloud/42/playlist.m3u8");
+            CHECK(seenLicenseUrls[1].startsWith(
+                u"https://license.media-streaming.soundcloud.cloud/playback/widevine?license_token=tokXYZ"));
+            CHECK(seenCoverUrls[1] == u"https://i1.sndcdn.com/art.jpg");
+        }
+
+        // In "direct" mode: attempt 1 tries direct HTTPS; on LOAD_FAILED, attempt 2 retries local LAN DRM relay.
+        {
+            const std::scoped_lock lock(stateMutex);
+            seenContentUrls.clear();
+            seenLicenseUrls.clear();
+            seenCoverUrls.clear();
+        }
+        fallbackSpy.clear();
+        REQUIRE(store.setUserValue(settings::keys::CastDelivery, QStringLiteral("direct")));
+        backend.load(src, 0, false);
+        REQUIRE(test::waitUntil([&] { return fallbackSpy.count() == 1; }));
+        {
+            const std::scoped_lock lock(stateMutex);
+            REQUIRE(seenContentUrls.size() == 2);
+            CHECK(seenContentUrls[0] == u"https://playback.media-streaming.soundcloud.cloud/42/playlist.m3u8");
+            CHECK(seenContentUrls[1].startsWith(u"http://127.0.0.1:"));
+            CHECK(seenLicenseUrls[1].startsWith(u"http://127.0.0.1:"));
+        }
+
+        backend.stop();
+        client.disconnectFromDevice(false);
     }
 
     TEST_CASE("immediate remote close during TLS handshake emits disconnected without crashing")

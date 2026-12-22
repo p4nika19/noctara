@@ -23,8 +23,11 @@ namespace noctara::cast {
 //  - Direct mode (optional setting): hands signed SoundCloud URLs straight to the Cast device (falling back to the
 //    local bridge for local files or unsupported codecs).
 //  - Protected (Widevine DRM) tracks: resolves a fresh ctr-encrypted-hls stream and plays it natively on the Cast
-//    device via Google's DRM-capable receiver (A12D4273) and exoPlayerConfig; emits drmFallbackRequested() if the
-//    Cast device cannot play it so PlaybackController can fall back seamlessly to local playback.
+//    device via Google's DRM-capable receiver (A12D4273) and exoPlayerConfig. In bridge delivery mode (default),
+//    the encrypted HLS playlist, fMP4 segments and binary Widevine license POSTs are relayed transparently in RAM
+//    through CastMediaServer over Noctara's configured proxy/DNS (retrying direct HTTPS URLs once if the Cast device
+//    rejects LAN HTTP); emits drmFallbackRequested() if the Cast device still cannot play it so PlaybackController
+//    can fall back seamlessly to local playback.
 class CastBackend : public media::IPlaybackBackend {
     Q_OBJECT
 
@@ -56,9 +59,11 @@ private:
                            std::uint64_t serial);
     void loadRegularDirect(const media::PlaybackSource& source, std::int64_t startMs, bool paused,
                            std::uint64_t serial);
-    void loadProtectedDrm(const media::PlaybackSource& source, std::int64_t startMs, bool paused, std::uint64_t serial);
+    void loadProtectedDrm(const media::PlaybackSource& source, std::int64_t startMs, bool paused, std::uint64_t serial,
+                          bool useRelay);
     void sendToClient(const CastMediaLoad& load, const QString& appId);
-    [[nodiscard]] QString resolveCoverUrl(const media::PlaybackSource& source, const QHostAddress& peer) const;
+    [[nodiscard]] QString resolveCoverUrl(const media::PlaybackSource& source, const QHostAddress& peer,
+                                          bool proxyRemote) const;
     [[nodiscard]] QString receiverAppId(bool drm) const;
     [[nodiscard]] bool isAnyConnected() const noexcept;
     [[nodiscard]] bool isDlnaActive() const noexcept;
@@ -85,6 +90,8 @@ private:
     std::int64_t m_streamOffsetMs = 0;  // added to Cast currentTime for non-range-seekable transcoded streams
     std::int64_t m_pendingSeekMs = 0;
     bool m_loadingDrm = false;
+    bool m_drmTriedRelay = false;
+    bool m_drmTriedDirect = false;
 };
 
 }  // namespace noctara::cast

@@ -2,9 +2,19 @@
 
 Many SoundCloud tracks (most major-label releases, also for free accounts) are streamed only as encrypted HLS.
 Noctara plays them in a small background helper: castlabs Electron ("Electron for Content Security") with the
-Widevine CDM, playing through the standard EME path. Noctara controls it over a pipe and never touches the media:
-nothing of the stream, the keys or the licenses passes through Noctara, and nothing is stored. The project offers
-no way to save protected content, and none may be added.
+Widevine CDM, playing through the standard EME path. For local playback, Noctara controls it over a pipe and never
+touches the media: nothing of the stream, the keys or the licenses passes through Noctara, and nothing is stored.
+The project offers no way to save protected content, and none may be added.
+
+> **Google Cast exception:** Network casting (`src/cast/`, specifically `CastMediaServer` when
+> `playback.cast.delivery` is `bridge`) is an explicit, documented exception to the "bytes do not pass through
+> Noctara" rule. Because Cast receivers cannot be configured with an HTTP/SOCKS proxy over CastV2, `CastMediaServer`
+> transparently relays the encrypted HLS playlist (rewriting segment URLs to ephemeral per-track LAN endpoints),
+> the encrypted fMP4 segments, and the binary Widevine license POST exchange in RAM through Noctara's
+> `net::INetworkTransport` (with `CacheMode::Bypass`, honouring proxy and DNS settings). Noctara still never
+> decrypts, caches, or writes any protected media or license payload to disk — decryption happens exclusively inside
+> the Cast device's Widevine CDM (`A12D4273`). If a Cast device rejects LAN HTTP for DRM (e.g. strict Mixed Content),
+> `CastBackend` automatically retries direct HTTPS URLs once before falling back to local playback.
 
 ## Pieces
 

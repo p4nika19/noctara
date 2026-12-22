@@ -308,7 +308,7 @@ noctara_module("drm", {qt = {"QtCore", "QtNetwork"},
     packages = is_plat("linux") and {"libarchive", "libpulse"} or {"libarchive"}})
 -- Google Cast / Chromecast: mDNS discovery, CastV2 TLS client, LAN HTTP media bridge and playback backend.
 noctara_module("cast", {qt = {"QtCore", "QtNetwork"},
-    deps = {"noctara_core", "noctara_settings", "noctara_i18n", "noctara_cache", "noctara_api", "noctara_media"},
+    deps = {"noctara_core", "noctara_settings", "noctara_i18n", "noctara_net", "noctara_cache", "noctara_api", "noctara_media"},
     packages = {"avformat", "avcodec", "avutil", "swresample"}})
 noctara_module("auth", {qt = qt_with_linux({"QtCore", "QtConcurrent"}, {"QtDBus"}),
     macos_frameworks = {"Security", "CoreFoundation", "Foundation"},

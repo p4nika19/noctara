@@ -39,14 +39,14 @@ bool parseHostAndPort(const QString& input, QString& hostOut, std::uint16_t& por
 }  // namespace
 
 CastService::CastService(settings::SettingsStore& settings, cache::AudioCache& cache,
-                         api::LocalSourceStore* localSources, QObject* parent)
+                         api::LocalSourceStore* localSources, net::INetworkTransport* transport, QObject* parent)
     : QObject(parent)
     , m_settings(settings)
     , m_discovery(this)
     , m_dlnaDiscovery(this)
     , m_client(this)
     , m_dlnaClient(this)
-    , m_mediaServer(this)
+    , m_mediaServer(transport, this)
     , m_backend(settings, cache, m_client, m_dlnaClient, m_mediaServer, localSources, this)
 {
     connect(&m_discovery, &CastDiscovery::devicesChanged, this, [this] {

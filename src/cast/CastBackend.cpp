@@ -151,6 +151,8 @@ void CastBackend::load(const media::PlaybackSource& source, std::int64_t startMs
     m_streamOffsetMs = 0;
     m_pendingSeekMs = std::max<std::int64_t>(0, startMs);
     m_loadingDrm = source.info.drm;
+    m_drmTriedRelay = false;
+    m_drmTriedDirect = false;
 
     if (!isAnyConnected()) {
         setState(media::BackendState::Failed);
@@ -166,6 +168,7 @@ void CastBackend::load(const media::PlaybackSource& source, std::int64_t startMs
         loadLocalFile(source, m_pendingSeekMs, paused, serial);
         return;
     }
+    const QString delivery = m_settings.stringValue(settings::keys::CastDelivery);
     if (source.info.drm) {
         if (isDlnaActive()) {
             // DLNA / UPnP does not support Widevine DRM; hand off smoothly to the local player.
@@ -173,10 +176,10 @@ void CastBackend::load(const media::PlaybackSource& source, std::int64_t startMs
             Q_EMIT drmFallbackRequested(QStringLiteral("DLNA does not support Widevine DRM"));
             return;
         }
-        loadProtectedDrm(source, m_pendingSeekMs, paused, serial);
+        const bool useRelay = delivery != u"direct" && m_mediaServer.hasTransport();
+        loadProtectedDrm(source, m_pendingSeekMs, paused, serial, useRelay);
         return;
     }
-    const QString delivery = m_settings.stringValue(settings::keys::CastDelivery);
     if (delivery == u"direct" && supportsDirectCast(source.info, isDlnaActive()) && source.urls) {
         loadRegularDirect(source, m_pendingSeekMs, paused, serial);
         return;
@@ -216,6 +219,8 @@ void CastBackend::stop()
     m_activeReader.reset();
     m_wantPlay = false;
     m_loadingDrm = false;
+    m_drmTriedRelay = false;
+    m_drmTriedDirect = false;
     m_streamOffsetMs = 0;
     m_pendingSeekMs = 0;
     m_mediaServer.clearMedia();
@@ -298,7 +303,7 @@ void CastBackend::loadLocalFile(const media::PlaybackSource& source, std::int64_
     media.contentType = pub->contentType;
     media.title = source.info.title;
     media.artist = source.info.artist;
-    media.coverUrl = resolveCoverUrl(source, *peer);
+    media.coverUrl = resolveCoverUrl(source, *peer, true);
     media.durationMs = source.info.durationMs;
     media.startMs = pub->rangeSeekable ? startMs : 0;
     media.autoplay = !paused;
@@ -358,7 +363,7 @@ void CastBackend::loadRegularBridge(const media::PlaybackSource& source, std::in
                      media.contentType = pub->contentType;
                      media.title = source.info.title;
                      media.artist = source.info.artist;
-                     media.coverUrl = resolveCoverUrl(source, *peer);
+                     media.coverUrl = resolveCoverUrl(source, *peer, true);
                      media.durationMs = source.info.durationMs;
                      media.startMs = pub->rangeSeekable ? startMs : 0;
                      media.autoplay = !paused;
@@ -396,7 +401,7 @@ void CastBackend::loadRegularDirect(const media::PlaybackSource& source, std::in
             media.contentType = directMimeFor(source.info);
             media.title = source.info.title;
             media.artist = source.info.artist;
-            media.coverUrl = resolveCoverUrl(source, *peer);
+            media.coverUrl = resolveCoverUrl(source, *peer, false);
             media.durationMs = source.info.durationMs;
             media.startMs = startMs;
             media.autoplay = !paused;
@@ -409,14 +414,20 @@ void CastBackend::loadRegularDirect(const media::PlaybackSource& source, std::in
 }
 
 void CastBackend::loadProtectedDrm(const media::PlaybackSource& source, std::int64_t startMs, bool paused,
-                                   std::uint64_t serial)
+                                   std::uint64_t serial, bool useRelay)
 {
     if (!source.protectedStream) {
         Q_EMIT drmFallbackRequested(QStringLiteral("No protected stream resolver"));
         return;
     }
+    if (useRelay) {
+        m_drmTriedRelay = true;
+    } else {
+        m_drmTriedDirect = true;
+    }
     // Resolve a fresh short-lived ctr-encrypted-hls playlist + license_token; never cached or stored.
-    source.protectedStream(this, [this, source, startMs, paused, serial](Result<api::ProtectedStream> stream) {
+    source.protectedStream(this, [this, source, startMs, paused, serial,
+                                  useRelay](Result<api::ProtectedStream> stream) {
         if (serial != m_serial) {
             return;
         }
@@ -432,29 +443,62 @@ void CastBackend::loadProtectedDrm(const media::PlaybackSource& source, std::int
             Q_EMIT failed({ErrorCode::CastConnectionFailed, "Cast device disconnected"});
             return;
         }
+        const QHostAddress peer = m_client.device()->address;
         QUrl license = api::endpoints::widevineLicense();
         QUrlQuery query(license);
         query.addQueryItem(QStringLiteral("license_token"),
                            QString::fromUtf8(QUrl::toPercentEncoding(stream->licenseToken)));
         license.setQuery(query);
 
+        QString contentUrl = stream->url.toString();
+        QString licenseUrl = license.toString();
+        bool proxied = false;
+        if (useRelay && m_mediaServer.hasTransport()) {
+            const auto port =
+                static_cast<std::uint16_t>(std::clamp<qint64>(m_settings.intValue(settings::keys::CastPort), 0, 65535));
+            const Result<std::uint16_t> started = m_mediaServer.start(port);
+            if (!started) {
+                qCWarning(lcCast) << "Cast DRM relay server start failed:"
+                                  << QString::fromStdString(started.error().describe());
+            } else if (const Result<PublishedDrmMedia> pub = m_mediaServer.publishDrmRelay(stream->url, license, peer);
+                       pub) {
+                contentUrl = pub->playlistUrl.toString();
+                licenseUrl = pub->licenseUrl.toString();
+                proxied = true;
+            } else {
+                qCWarning(lcCast) << "Cast DRM relay publish failed:" << QString::fromStdString(pub.error().describe());
+            }
+            if (!proxied) {
+                if (!m_drmTriedDirect) {
+                    m_drmTriedDirect = true;
+                } else {
+                    setBuffering(false);
+                    Q_EMIT drmFallbackRequested(QStringLiteral("Cast DRM relay unavailable"));
+                    return;
+                }
+            }
+        } else {
+            m_mediaServer.clearMedia();
+        }
+
         m_rangeSeekable = true;
         m_streamOffsetMs = 0;
 
         CastMediaLoad media;
         media.contentId = source.info.key.trackId;
-        media.contentUrl = stream->url.toString();
+        media.contentUrl = contentUrl;
         media.contentType = QStringLiteral("application/x-mpegurl");
         media.title = source.info.title;
         media.artist = source.info.artist;
-        media.coverUrl = resolveCoverUrl(source, m_client.device()->address);
+        media.coverUrl = resolveCoverUrl(source, peer, proxied);
         media.durationMs = source.info.durationMs;
         media.startMs = startMs;
         media.autoplay = !paused;
         media.hlsFmp4 = true;
-        media.drm = CastDrmConfig{.licenseUrl = license.toString()};
+        media.drm = CastDrmConfig{.licenseUrl = licenseUrl};
 
-        qCInfo(lcCast) << "casting protected track natively via Widevine receiver" << receiverAppId(true);
+        qCInfo(lcCast) << "casting protected track" << (proxied ? "via local DRM proxy relay" : "directly")
+                       << "to Widevine receiver" << receiverAppId(true);
         sendToClient(media, receiverAppId(true));
     });
 }
@@ -468,13 +512,23 @@ void CastBackend::sendToClient(const CastMediaLoad& load, const QString& appId)
     m_client.loadMedia(load, appId);
 }
 
-QString CastBackend::resolveCoverUrl(const media::PlaybackSource& source, const QHostAddress& peer) const
+QString CastBackend::resolveCoverUrl(const media::PlaybackSource& source, const QHostAddress& peer,
+                                     bool proxyRemote) const
 {
     const QUrl cover = source.info.artworkUrl;
     if (!cover.isValid()) {
         return {};
     }
     if (cover.scheme() == u"https" || cover.scheme() == u"http") {
+        if (proxyRemote && m_mediaServer.hasTransport()) {
+            const auto port =
+                static_cast<std::uint16_t>(std::clamp<qint64>(m_settings.intValue(settings::keys::CastPort), 0, 65535));
+            if (m_mediaServer.running() || m_mediaServer.start(port)) {
+                if (const QUrl proxied = m_mediaServer.publishRemoteCover(cover, peer); proxied.isValid()) {
+                    return proxied.toString();
+                }
+            }
+        }
         return cover.toString();
     }
     if (cover.isLocalFile() && m_localSources != nullptr) {
@@ -550,6 +604,21 @@ void CastBackend::onClientLoadFailed(const QString& reason, bool drm)
     const media::PlaybackSource current = *m_source;
     setBuffering(false);
     if (drm || m_loadingDrm) {
+        if (m_drmTriedRelay && !m_drmTriedDirect && current.protectedStream && m_client.connected()) {
+            qCWarning(lcCast) << "Cast DRM proxy relay failed (" << reason << "), retrying direct HTTPS URLs";
+            setBuffering(true);
+            setState(media::BackendState::Loading);
+            loadProtectedDrm(current, m_pendingSeekMs, !m_wantPlay, m_serial, false);
+            return;
+        }
+        if (m_drmTriedDirect && !m_drmTriedRelay && m_mediaServer.hasTransport() && current.protectedStream &&
+            m_client.connected()) {
+            qCWarning(lcCast) << "Cast direct DRM failed (" << reason << "), retrying via local DRM proxy relay";
+            setBuffering(true);
+            setState(media::BackendState::Loading);
+            loadProtectedDrm(current, m_pendingSeekMs, !m_wantPlay, m_serial, true);
+            return;
+        }
         qCWarning(lcCast) << "Cast DRM playback failed (" << reason << "), falling back to local player";
         Q_EMIT drmFallbackRequested(reason);
         return;

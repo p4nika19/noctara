@@ -1842,7 +1842,7 @@
 <context>
     <name>Genres</name>
     <message>
-        <location filename="../src/ui/CatalogController.cpp" line="+44"/>
+        <location filename="../src/ui/CatalogController.cpp" line="+47"/>
         <source>All genres</source>
         <translation>Все жанры</translation>
     </message>
@@ -2745,36 +2745,42 @@
     </message>
     <message>
         <location line="+27"/>
+        <location line="+89"/>
         <source>Edit track details…</source>
         <translation>Редактировать метаданные…</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-88"/>
+        <location line="+90"/>
         <source>Replace audio…</source>
         <translation>Заменить аудио…</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-89"/>
+        <location line="+91"/>
         <source>Delete custom track</source>
         <translation>Удалить свой трек</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="-85"/>
+        <location line="+91"/>
         <source>Replace alternative source…</source>
         <translation>Заменить альтернативный источник…</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-89"/>
+        <location line="+91"/>
         <source>Remove alternative source</source>
         <translation>Удалить альтернативный источник</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="-85"/>
+        <location line="+91"/>
         <source>Add alternative source…</source>
         <translation>Добавить альтернативный источник…</translation>
     </message>
     <message>
-        <location line="+477"/>
+        <location line="+418"/>
         <source>Download protected player directly?</source>
         <translation>Скачать защищённый плеер напрямую?</translation>
     </message>
@@ -2855,16 +2861,16 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
 Либо вставьте OAuth-токен вручную — для этого «Полный доступ к диску» не нужен.</translation>
     </message>
     <message>
-        <location line="-713"/>
+        <location line="-745"/>
         <location line="+158"/>
         <location line="+42"/>
         <location line="+19"/>
-        <location line="+29"/>
+        <location line="+68"/>
         <source>Play</source>
         <translation>Воспроизвести</translation>
     </message>
     <message>
-        <location line="-245"/>
+        <location line="-284"/>
         <location line="+156"/>
         <location line="+42"/>
         <location line="+19"/>
@@ -2881,12 +2887,12 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
     <message>
         <location line="-13"/>
         <location line="+38"/>
-        <location line="+39"/>
+        <location line="+53"/>
         <source>Go to artist</source>
         <translation>Перейти к исполнителю</translation>
     </message>
     <message>
-        <location line="-72"/>
+        <location line="-86"/>
         <source>Remove the download</source>
         <translation>Удалить из скачанного</translation>
     </message>
@@ -2916,7 +2922,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation>Очистить следующие треки</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+14"/>
         <source>Download artwork…</source>
         <translation>Скачать обложку…</translation>
     </message>
@@ -2926,7 +2932,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation>Скопировать обложку</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+39"/>
         <source>Pause</source>
         <translation>Пауза</translation>
     </message>
@@ -2941,8 +2947,8 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation>Предыдущий трек</translation>
     </message>
     <message>
-        <location line="-250"/>
-        <location line="+252"/>
+        <location line="-289"/>
+        <location line="+291"/>
         <source>Shuffle</source>
         <translation>Перемешать</translation>
     </message>
@@ -2982,12 +2988,12 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation>Показать очередь</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="-17"/>
         <source>Copy link at the current time</source>
         <translation>Копировать ссылку на текущий момент</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+25"/>
         <source>Play from %1</source>
         <translation>Играть с %1</translation>
     </message>
@@ -3750,12 +3756,12 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
     <name>SearchPage</name>
     <message>
         <location filename="../src/qml/pages/SearchPage.qml" line="+25"/>
-        <location line="+66"/>
+        <location line="+86"/>
         <source>Search</source>
         <translation>Поиск</translation>
     </message>
     <message>
-        <location line="-55"/>
+        <location line="-75"/>
         <source>Clear the search</source>
         <translation>Очистить поиск</translation>
     </message>
@@ -3765,7 +3771,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation>Треки, плейлисты, альбомы и люди</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+48"/>
         <source>All</source>
         <translation>Всё</translation>
     </message>
@@ -4961,12 +4967,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation>Способ передачи потока</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>Through Noctara streams from the local audio cache and honours your proxy, DNS and local tracks. Direct hands SoundCloud&apos;s URL straight to the Cast device (local tracks still use the local bridge).</source>
-        <translation>«Через Noctara» передаёт аудио из локального кеша с учётом прокси, DNS и локальных треков. «Прямая ссылка» отдаёт URL SoundCloud напрямую устройству Cast (локальные треки всё равно идут через локальный мост).</translation>
-    </message>
-    <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Play on Cast device (Widevine)</source>
         <translation>Воспроизводить на устройстве Cast (Widevine)</translation>
     </message>
@@ -5896,7 +5897,12 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation>Поиск Smart TV (LG webOS, Samsung, Sony) и аудиоресиверов с поддержкой DLNA/UPnP MediaRenderer. Протокол DLNA не поддерживает Widevine DRM.</translation>
     </message>
     <message>
-        <location line="+234"/>
+        <location line="+12"/>
+        <source>Through Noctara streams regular tracks from the local cache and relays protected (DRM) streams and artwork through your proxy and DNS. Direct hands SoundCloud&apos;s URLs straight to the Cast device (local tracks still use the local bridge).</source>
+        <translation>«Через Noctara» передаёт обычные треки из локального кеша, а защищённые (DRM) потоки и обложки — ретранслирует через ваш прокси и DNS. «Прямая ссылка» отдаёт URL SoundCloud напрямую устройству Cast (локальные треки всё равно идут через локальный мост).</translation>
+    </message>
+    <message>
+        <location line="+222"/>
         <source>Hide to the tray when closed</source>
         <translation>Сворачивать в трей при закрытии</translation>
     </message>
@@ -7296,7 +7302,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
 <context>
     <name>noctara::ui::CatalogController</name>
     <message>
-        <location filename="../src/ui/CatalogController.cpp" line="+321"/>
+        <location filename="../src/ui/CatalogController.cpp" line="+322"/>
         <source>Sign in to like tracks.</source>
         <translation>Войдите, чтобы ставить лайки.</translation>
     </message>
