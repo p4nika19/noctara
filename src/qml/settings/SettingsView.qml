@@ -36,6 +36,7 @@ Item {
     GlassPanel {
         id: sidebar
         level: 1
+        liquid: true
         radius: Theme.radius.lg
         width: 260 * Theme.scale
         anchors.top: parent.top
@@ -141,13 +142,17 @@ Item {
                             anchors.fill: parent
                             radius: Math.min(Theme.radius.button, height / 2)
                             visible: entry.selected
+                            color: Theme.dark ? Qt.rgba(1, 1, 1, 0.105) : Qt.rgba(1, 1, 1, 0.90)
                             border.width: Theme.space.hairline
-                            border.color: Theme.dark ? Qt.rgba(1, 1, 1, 0.15)
-                                                     : Qt.rgba(Theme.colors.accent.r, Theme.colors.accent.g, Theme.colors.accent.b, 0.3)
-                            gradient: Gradient {
-                                GradientStop { position: 0.0; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(1, 1, 1, 0.95) }
-                                GradientStop { position: 1.0; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.04) : Qt.rgba(1, 1, 1, 0.6) }
-                            }
+                            border.color: Theme.dark ? Qt.rgba(1, 1, 1, 0.16)
+                                                     : Qt.rgba(0, 0, 0, 0.08)
+                        }
+                        RimLight {
+                            anchors.fill: parent
+                            radius: highlight.radius
+                            reach: height * 0.5
+                            visible: entry.selected && !Theme.glass.flat
+                            color: Theme.dark ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.96)
                         }
                         StateLayer {
                             radius: Math.min(Theme.radius.button, height / 2)

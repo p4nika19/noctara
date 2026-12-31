@@ -64,23 +64,23 @@ GlassTokens glassTokensFor(Scheme scheme)
 {
     GlassTokens glass;
     if (scheme == Scheme::Dark) {
-        glass.refraction = 16.0;
-        glass.thickness = 18.0;
-        glass.dispersion = 0.18;
-        glass.specular = 0.2;
-        glass.fresnel = 0.22;
-        glass.rimDarkening = 0.25;
-        glass.saturationLift = 0.18;
-        glass.brightnessLift = 0.04;
+        glass.refraction = 10.0;
+        glass.thickness = 11.0;
+        glass.dispersion = 0.045;
+        glass.specular = 0.38;
+        glass.fresnel = 0.09;
+        glass.rimDarkening = 0.06;
+        glass.saturationLift = 0.24;
+        glass.brightnessLift = 0.015;
     } else {
-        glass.refraction = 13.0;
-        glass.thickness = 16.0;
-        glass.dispersion = 0.08;
-        glass.specular = 0.3;
-        glass.fresnel = 0.14;
-        glass.rimDarkening = 0.10;
-        glass.saturationLift = 0.10;
-        glass.brightnessLift = 0.0;
+        glass.refraction = 8.0;
+        glass.thickness = 10.0;
+        glass.dispersion = 0.025;
+        glass.specular = 0.50;
+        glass.fresnel = 0.10;
+        glass.rimDarkening = 0.04;
+        glass.saturationLift = 0.16;
+        glass.brightnessLift = 0.015;
     }
     return glass;
 }

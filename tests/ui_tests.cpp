@@ -4043,4 +4043,92 @@ TEST_SUITE("ui.settings-panes")
             CHECK(hero->mapToScene(QPointF(0, 0)).y() == doctest::Approx(20.0).epsilon(1.0));
         }
     }
+
+    TEST_CASE("Liquid Glass stays opt-in for floating chrome and liquid buttons gate their shader on GPU blur")
+    {
+        const auto runCase = [](bool hardware, const auto& check) {
+            installStubs({});
+            stub::singleton(
+                "Theme",
+                QStringLiteral(
+                    "({dark: true, scale: 1, iconStroke: 1.5, coverShape: 'rounded',"
+                    " colors: {backdrop: '#0b0d17', edge: '#22ffffff', divider: '#18ffffff', outline: '#28ffffff',"
+                    "          sheen: '#12ffffff', rimHighlight: '#2effffff', shadow: '#a6000000', accent: '#6774f9',"
+                    "          accentLight: '#8a82ff', surfaceBase: '#1a202438', surfaceRaised: '#2b202438',"
+                    "          surfaceOverlay: '#db1b1f2e', solidBase: '#1a1d2b', solidRaised: '#222636',"
+                    "          solidOverlay: '#262a3c', stateHover: '#12ffffff', focusRing: '#6774f9'},"
+                    " targetColors: {accent: '#6774f9'},"
+                    " space: {hairline: 1, button: 20},"
+                    " radius: {lg: 28, button: 9999},"
+                    " motion: {fast: 0, normal: 0},"
+                    " glass: {style: 'kawase', surface: 'liquid', flat: false, blurred: true, translucent: true,"
+                    "         buttons: 'liquid', primary: 'filled', glow: 0.3, glowControls: true,"
+                    "         refraction: 10, thickness: 11, dispersion: 0.045, specular: 0.38, fresnel: 0.09,"
+                    "         rimDarkening: 0.06, saturationLift: 0.24, brightnessLift: 0.015, lightAngle: 135,"
+                    "         grain: 0}})"));
+            stub::singleton("Graphics", hardware ? QStringLiteral("({hardware: true, ndcYUp: false})")
+                                                 : QStringLiteral("({hardware: false, ndcYUp: false})"));
+
+            QQmlEngine engine;
+            QQmlComponent component(&engine);
+            component.setData(
+                R"(import QtQuick
+            import Noctara
+            Window {
+                width: 640; height: 480; visible: true
+                property Item backdropTexture: fakeBackdrop
+                property Item contentPanel: contentPanel
+                property Item chromePanel: chromePanel
+                property Item liquidBtn: liquidBtn
+                property Item frostedBtn: frostedBtn
+                Item { id: fakeBackdrop; width: 640; height: 480 }
+                GlassPanel { id: contentPanel; width: 200; height: 100 }
+                GlassPanel { id: chromePanel; liquid: true; width: 200; height: 100 }
+                ButtonSurface { id: liquidBtn; material: "liquid"; width: 120; height: 40 }
+                ButtonSurface { id: frostedBtn; material: "frosted"; width: 120; height: 40 }
+            })",
+                QUrl::fromLocalFile(QStringLiteral(NOCTARA_SOURCE_DIR "/src/qml/components/Harness.qml")));
+            std::unique_ptr<QQuickWindow> window(qobject_cast<QQuickWindow*>(component.create()));
+            REQUIRE_MESSAGE(window != nullptr, component.errorString());
+            QCoreApplication::processEvents();
+            check(window.get());
+            window.reset();
+            QCoreApplication::processEvents();
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        };
+
+        runCase(true, [](QQuickWindow* win) {
+            auto* contentPanel = win->property("contentPanel").value<QQuickItem*>();
+            auto* chromePanel = win->property("chromePanel").value<QQuickItem*>();
+            auto* liquidBtn = win->property("liquidBtn").value<QQuickItem*>();
+            auto* frostedBtn = win->property("frostedBtn").value<QQuickItem*>();
+            REQUIRE(contentPanel != nullptr);
+            REQUIRE(chromePanel != nullptr);
+            REQUIRE(liquidBtn != nullptr);
+            REQUIRE(frostedBtn != nullptr);
+
+            // Layer hierarchy: content GlassPanels default to frosted (liquid: false); floating chrome opts in.
+            CHECK_FALSE(contentPanel->property("liquid").toBool());
+            CHECK_FALSE(contentPanel->property("liquidActive").toBool());
+            CHECK(chromePanel->property("liquid").toBool());
+            CHECK(chromePanel->property("liquidActive").toBool());
+
+            // Liquid buttons load the optical shader when GPU blur is available; frosted buttons do not.
+            auto* liquidLoader = liquidBtn->findChild<QQuickItem*>(QStringLiteral("liquidButtonShader"));
+            auto* frostedLoader = frostedBtn->findChild<QQuickItem*>(QStringLiteral("liquidButtonShader"));
+            REQUIRE(liquidLoader != nullptr);
+            REQUIRE(frostedLoader != nullptr);
+            CHECK(liquidLoader->property("active").toBool());
+            CHECK_FALSE(frostedLoader->property("active").toBool());
+        });
+
+        // Software fallback (no GPU): liquid button shader stays inactive cleanly without errors.
+        runCase(false, [](QQuickWindow* win) {
+            auto* liquidBtn = win->property("liquidBtn").value<QQuickItem*>();
+            REQUIRE(liquidBtn != nullptr);
+            auto* swLoader = liquidBtn->findChild<QQuickItem*>(QStringLiteral("liquidButtonShader"));
+            REQUIRE(swLoader != nullptr);
+            CHECK_FALSE(swLoader->property("active").toBool());
+        });
+    }
 }

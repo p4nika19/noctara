@@ -27,6 +27,7 @@ FocusScope {
     GlassPanel {
         id: panel
         level: 2
+        liquid: true
         radius: Theme.radius.lg
         anchors.centerIn: parent
         width: Math.min(parent.width - Theme.space.xl * 2, 720 * Theme.scale)

@@ -169,25 +169,39 @@ GlassPanel {
 
         Shadow {
             anchors.fill: parent
+            z: -2
+            active: Graphics.hardware && !Theme.glass.flat
+            radius: pillFill.radius
+            blur: 10 * Theme.scale
+            spread: -2 * Theme.scale
+            offsetY: 2 * Theme.scale
+            color: Theme.dark ? Qt.rgba(0, 0, 0, 0.30) : Qt.rgba(0, 0, 0, 0.08)
+        }
+        Shadow {
+            anchors.fill: parent
             z: -1
             radius: pillFill.radius
-            blur: 30 * Theme.scale
+            blur: 28 * Theme.scale
             spread: -10 * Theme.scale
-            offsetY: 8 * Theme.scale
+            offsetY: 6 * Theme.scale
             color: Qt.rgba(Theme.colors.accent.r, Theme.colors.accent.g, Theme.colors.accent.b,
-                           Theme.glass.glowControls && !Theme.glass.flat ? Theme.glass.glow * 0.9 : 0)
+                           Theme.glass.glowControls && !Theme.glass.flat ? Theme.glass.glow * 0.75 : 0)
         }
         Rectangle {
             id: pillFill
             anchors.fill: parent
             radius: Math.min(Theme.radius.button, height / 2)
+            color: Theme.dark ? Qt.rgba(1, 1, 1, 0.105) : Qt.rgba(1, 1, 1, 0.90)
             border.width: Theme.space.hairline
-            border.color: Theme.dark ? Qt.rgba(1, 1, 1, 0.15)
-                                     : Qt.rgba(Theme.colors.accent.r, Theme.colors.accent.g, Theme.colors.accent.b, 0.3)
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(1, 1, 1, 0.95) }
-                GradientStop { position: 1.0; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.04) : Qt.rgba(1, 1, 1, 0.6) }
-            }
+            border.color: Theme.dark ? Qt.rgba(1, 1, 1, 0.16)
+                                     : Qt.rgba(0, 0, 0, 0.08)
+        }
+        RimLight {
+            anchors.fill: parent
+            radius: pillFill.radius
+            reach: height * 0.5
+            visible: !Theme.glass.flat
+            color: Theme.dark ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.96)
         }
     }
 

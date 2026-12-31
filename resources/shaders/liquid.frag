@@ -1,8 +1,7 @@
 #version 440
-// Liquid Glass: like frosted glass, but the panel behaves like a thick lens. Near the rim the background is
-// pulled inwards along the surface normal (refraction), the three colour channels bend by slightly different
-// amounts (dispersion), the rim facing the light catches a specular highlight, the whole rim brightens with
-// the viewing angle (Fresnel), and the side facing away from the light darkens.
+// Liquid Glass (modern Apple HIG optical model): clean refracting interior with a tight curved meniscus lip
+// near the perimeter (refraction + whisper-subtle chromatic dispersion) and a razor-crisp dual-pole diagonal
+// specular rim (primary light catch + softer opposite internal reflection), without chunky Frutiger Aero bevels.
 
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 1) in vec2 windowUv;
@@ -49,19 +48,20 @@ void main()
     float d = roundedBoxDistance(p, halfSize, r);
     float coverage = clamp(0.5 - d, 0.0, 1.0);
 
-    // 1 at the rim, falling to 0 at `thickness` pixels inside; squared for a lens-like profile.
-    float rim = clamp(1.0 + d / max(thickness, 1.0), 0.0, 1.0);
+    float edgeDist = max(-d, 0.0);
+    float bevelWidth = max(thickness, 1.0);
+    // 1 at the outer perimeter, tapering smoothly to 0 across the tight optical lip (`thickness` px).
+    float rim = clamp(1.0 - edgeDist / bevelWidth, 0.0, 1.0);
     vec2 n = vec2(0.0);
     vec3 c;
     if (rim > 0.0) {
-        // Outward surface normal from the distance field's gradient.
         const float e = 0.75;
         vec2 grad = vec2(roundedBoxDistance(p + vec2(e, 0.0), halfSize, r) - roundedBoxDistance(p - vec2(e, 0.0), halfSize, r),
                          roundedBoxDistance(p + vec2(0.0, e), halfSize, r) - roundedBoxDistance(p - vec2(0.0, e), halfSize, r));
         n = length(grad) > 1e-4 ? normalize(grad) : vec2(0.0);
 
-        float bend = rim * rim;
-        // Pull the sample inwards (towards the centre) proportionally to the bend; channels bend differently.
+        // Smooth meniscus curvature (cubic smoothstep avoids a hard inner bevel crease).
+        float bend = rim * rim * (3.0 - 2.0 * rim);
         vec2 shift = -n * (refraction * bend) / max(windowSize, vec2(1.0));
         c.r = textureLod(source, windowUv + shift * (1.0 + dispersion), 0.0).r;
         c.g = textureLod(source, windowUv + shift, 0.0).g;
@@ -75,21 +75,17 @@ void main()
 
     if (rim > 0.0) {
         float facing = dot(n, lightDir);
-        float posFacing = max(facing, 0.0);
-        float negFacing = max(-facing, 0.0);
-        float pf2 = posFacing * posFacing;
-        float pf4 = pf2 * pf2;
-        float pf8 = pf4 * pf4;
-        float rim2 = rim * rim;
-        float rim4 = rim2 * rim2;
-        float rim8 = rim4 * rim4;
-        float band = rim2 * rim;
-        // The highlight is a thin line along the rim, not a patch: on large corner radii the corner faces the
-        // light over a long arc, and a wide band there reads as glare.
-        c += vec3(1.0) * specular * pf8 * rim8;
-        c += vec3(1.0) * fresnel * band * 0.5;
-        c += rimTint.rgb * (negFacing * negFacing) * band;
-        c *= 1.0 - rimDarkening * negFacing * rim;
+        float primaryCatch = pow(max(facing, 0.0), 2.5);
+        // Opposite diagonal corner catches a softer internal reflection (signature Liquid Glass dual-pole rim).
+        float oppositeCatch = pow(max(-facing, 0.0), 3.5);
+        // Razor-thin optical edge highlight (~1.5 px) + delicate 3-4 px inner sheen; never a wide foggy band.
+        float edgeLine = exp(-edgeDist * 1.15);
+        float softLip = exp(-edgeDist * 0.45);
+
+        c += vec3(1.0) * specular * (primaryCatch * 1.15 + oppositeCatch * 0.58) * edgeLine;
+        c += vec3(1.0) * fresnel * edgeLine;
+        c += rimTint.rgb * (primaryCatch * 0.30 + oppositeCatch * 0.65) * softLip;
+        c *= 1.0 - rimDarkening * (1.0 - primaryCatch) * softLip * 0.35;
     }
 
     fragColor = vec4(clamp(c, 0.0, 1.0), 1.0) * (coverage * qt_Opacity);

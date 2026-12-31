@@ -549,6 +549,7 @@ Window {
         id: notice
         visible: App.graphicsNotice.length > 0
         level: 2
+        liquid: true
         radius: Theme.radius.md
         x: window.leftInset
         y: window.topInset

@@ -909,10 +909,13 @@ Item {
                 width: bar.totalTabsWidth
                 height: bar.height
 
-                ButtonSurface {
+                Rectangle {
                     id: tabTrack
                     anchors.fill: parent
                     radius: Math.min(Theme.radius.button, height / 2)
+                    color: Theme.dark ? Qt.rgba(0, 0, 0, 0.22) : Qt.rgba(0, 0, 0, 0.055)
+                    border.width: Theme.space.hairline
+                    border.color: Theme.dark ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(0, 0, 0, 0.08)
                 }
 
                 Item {
@@ -926,21 +929,41 @@ Item {
 
                     Shadow {
                         anchors.fill: parent
+                        z: -2
+                        active: Graphics.hardware && !Theme.glass.flat
+                        radius: tabPillFill.radius
+                        blur: 10 * Theme.scale
+                        spread: -2 * Theme.scale
+                        offsetY: 2 * Theme.scale
+                        color: Theme.dark ? Qt.rgba(0, 0, 0, 0.32) : Qt.rgba(0, 0, 0, 0.10)
+                    }
+                    Shadow {
+                        anchors.fill: parent
                         z: -1
                         radius: tabPillFill.radius
-                        blur: 20 * Theme.scale
+                        blur: 18 * Theme.scale
                         spread: -6 * Theme.scale
                         color: Qt.rgba(Theme.colors.accent.r, Theme.colors.accent.g, Theme.colors.accent.b,
-                                       Theme.glass.glowControls ? Theme.glass.glow * 0.8 : 0)
+                                       Theme.glass.glowControls ? Theme.glass.glow * 0.65 : 0)
                     }
                     Rectangle {
                         id: tabPillFill
                         anchors.fill: parent
                         radius: Math.max(0, tabTrack.radius - bar.inset)
-                        color: Qt.rgba(Theme.colors.accent.r, Theme.colors.accent.g, Theme.colors.accent.b,
-                                       Theme.dark ? 0.28 : 0.16)
+                        color: Theme.dark
+                            ? Qt.rgba(Theme.colors.accent.r, Theme.colors.accent.g, Theme.colors.accent.b, 0.26)
+                            : Qt.rgba(1, 1, 1, 0.90)
                         border.width: Theme.space.hairline
-                        border.color: Qt.rgba(Theme.colors.accent.r, Theme.colors.accent.g, Theme.colors.accent.b, 0.55)
+                        border.color: Theme.dark
+                            ? Qt.rgba(Theme.colors.accent.r, Theme.colors.accent.g, Theme.colors.accent.b, 0.48)
+                            : Qt.rgba(Theme.colors.accent.r, Theme.colors.accent.g, Theme.colors.accent.b, 0.32)
+                    }
+                    RimLight {
+                        anchors.fill: parent
+                        radius: tabPillFill.radius
+                        reach: height * 0.5
+                        visible: !Theme.glass.flat
+                        color: Theme.dark ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(1, 1, 1, 0.95)
                     }
                 }
 

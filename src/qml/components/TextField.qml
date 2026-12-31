@@ -41,22 +41,29 @@ T.TextField {
     property real chrome: 1
 
     background: Item {
+        // Recessed translucent input well (distinct from elevated glass buttons — no convex top gloss sheen).
         Rectangle {
             anchors.fill: parent
             opacity: control.chrome
             visible: opacity > 0
             radius: Math.min(Theme.radius.button, height / 2)
-            color: control.hovered || control.activeFocus ? Theme.colors.surfaceRaised : Theme.colors.surfaceBase
+            color: Theme.dark
+                ? Qt.rgba(0, 0, 0, control.activeFocus ? 0.30 : control.hovered ? 0.25 : 0.20)
+                : Qt.rgba(1, 1, 1, control.activeFocus ? 0.72 : control.hovered ? 0.62 : 0.52)
             border.width: Theme.space.hairline
-            border.color: control.activeFocus ? Theme.colors.focusRing : Theme.colors.edge
+            border.color: control.activeFocus ? Theme.colors.focusRing
+                        : (Theme.dark ? Qt.rgba(1, 1, 1, control.hovered ? 0.16 : 0.10)
+                                      : Qt.rgba(0, 0, 0, control.hovered ? 0.15 : 0.11))
+            // Subtle inner top shade and bottom catch strengthen the recessed input cue.
             Rectangle {
                 anchors.fill: parent
                 anchors.margins: Theme.space.hairline
                 radius: Math.max(0, parent.radius - Theme.space.hairline)
-                visible: Theme.glass.translucent
+                visible: Theme.glass.translucent && !Theme.glass.flat
                 gradient: Gradient {
-                    GradientStop { position: 0.0; color: Theme.colors.sheen }
-                    GradientStop { position: 0.45; color: "transparent" }
+                    GradientStop { position: 0.0; color: Theme.dark ? Qt.rgba(0, 0, 0, 0.14) : Qt.rgba(0, 0, 0, 0.04) }
+                    GradientStop { position: 0.25; color: "transparent" }
+                    GradientStop { position: 1.0; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.03) : Qt.rgba(1, 1, 1, 0.25) }
                 }
             }
         }

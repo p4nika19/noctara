@@ -18,9 +18,9 @@ Item {
     property int level: 0
     property real radius: Theme.radius.lg
     property bool shadowed: true
-    // Use the Liquid Glass shader when that style is active. Panels only: list rows and other repeated items
-    // are not GlassPanels, so the lens effect never multiplies across a list.
-    property bool liquid: true
+    // Opt-in for floating navigation/control chrome (NavRail, NowPlayingBar, drawers, popovers, toasts).
+    // Content panels stay calm frosted glass so floating chrome reads as a distinct optical layer (Apple HIG).
+    property bool liquid: false
     default property alias content: contentItem.data
     // Smallest margin that keeps a content corner inside the rounded corner: r * (1 - 1/sqrt(2)). Content near
     // the edges uses max(its usual margin, cornerInset), so large corner radii never clip or crowd it.
@@ -31,9 +31,20 @@ Item {
                                        ? Window.window.backdropTexture : null
     readonly property bool liquidActive: liquid && Theme.glass.surface === "liquid"
     readonly property bool flat: Theme.glass.flat
-    readonly property color fillColor: translucent
+    readonly property color rawFillColor: translucent
         ? (level === 2 ? Theme.colors.surfaceOverlay : level === 1 ? Theme.colors.surfaceRaised : Theme.colors.surfaceBase)
         : (level === 2 ? Theme.colors.solidOverlay : level === 1 ? Theme.colors.solidRaised : Theme.colors.solidBase)
+    // Floating Liquid Glass chrome uses a slightly clearer veil so optical edge lensing reads cleanly.
+    readonly property color fillColor: liquidActive && translucent && level < 2
+        ? Qt.rgba(rawFillColor.r, rawFillColor.g, rawFillColor.b, rawFillColor.a * (Theme.dark ? 0.78 : 0.84))
+        : rawFillColor
+    readonly property color strokeColor: {
+        if (root.flat)
+            return Theme.colors.divider
+        if (root.liquidActive)
+            return Theme.dark ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(0, 0, 0, 0.08)
+        return Theme.dark ? Qt.rgba(1, 1, 1, 0.11) : Qt.rgba(0, 0, 0, 0.085)
+    }
 
     Shadow {
         anchors.fill: parent
@@ -66,8 +77,8 @@ Item {
             // Light from the top-left: angle measured from +x, counter-clockwise, y pointing down on screen.
             property vector2d lightDir: Qt.vector2d(Math.cos(lightAngle), -Math.sin(lightAngle))
             property vector4d rimTint: Theme.dark
-                ? Qt.vector4d(Theme.colors.accent.r * 0.35, Theme.colors.accent.g * 0.35, Theme.colors.accent.b * 0.35, 0)
-                : Qt.vector4d(0.25, 0.25, 0.25, 0)
+                ? Qt.vector4d(Theme.colors.accent.r * 0.22, Theme.colors.accent.g * 0.22, Theme.colors.accent.b * 0.22, 0)
+                : Qt.vector4d(0.18, 0.18, 0.22, 0)
             property real grain: Theme.glass.grain * 0.025
             vertexShader: "qrc:/shaders/glass.vert.qsb"
             fragmentShader: root.liquidActive ? "qrc:/shaders/liquid.frag.qsb" : "qrc:/shaders/glass.frag.qsb"
@@ -78,7 +89,7 @@ Item {
         radius: root.radius
         color: root.fillColor
         border.width: Theme.space.hairline
-        border.color: root.flat ? Theme.colors.divider : Theme.colors.edge
+        border.color: root.strokeColor
     }
     Rectangle {
         anchors.fill: parent
@@ -86,14 +97,15 @@ Item {
         radius: Math.max(0, root.radius - Theme.space.hairline)
         visible: root.translucent && !root.liquidActive && !root.flat
         gradient: Gradient {
-            GradientStop { position: 0.0; color: Theme.colors.sheen }
-            GradientStop { position: 0.38; color: "transparent" }
+            GradientStop { position: 0.0; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.03) : Qt.rgba(1, 1, 1, 0.22) }
+            GradientStop { position: 0.24; color: "transparent" }
         }
     }
     // The top of the edge catches the light, following the rounded corners (Liquid Glass lights its own rim).
     RimLight {
         anchors.fill: parent
         radius: root.radius
+        color: Theme.dark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(1, 1, 1, 0.90)
         visible: root.translucent && !root.liquidActive && !root.flat
     }
     Item {
