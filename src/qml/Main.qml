@@ -58,6 +58,9 @@ Window {
     // edge (or the navigation there), so rows scroll away behind the bar's own shape rather than being cut off
     // above it. The bar is opaque glass and drawn above them.
     readonly property real contentOverhang: playerShown && !playerOnTop ? player.height + gap * 2 : 0
+    // How far a floating-Back detail page runs upward past `pages.y` to the top edge (or under the top player bar),
+    // so scrolled content and cover glows are never clipped mid-air beneath the Back button.
+    readonly property real detailTopOverhang: playerShown && playerOnTop ? player.height + gap * 2 : gap
 
     width: 1280
     height: 820
@@ -499,6 +502,7 @@ Window {
         anchors.right: parent.right
         anchors.top: parent.top
         height: visible ? implicitHeight : 0
+        z: 2
     }
 
     // Auto-hide: the navigation slides in when the pointer reaches its edge.
@@ -522,7 +526,7 @@ Window {
         y: horizontal ? parent.height - height - window.gap + hiddenShift : window.topInset
         width: horizontal ? parent.width - window.gap * 2 : implicitWidth
         height: horizontal ? implicitHeight : parent.height - window.topInset - window.gap
-        z: window.railAutoHide ? 3 : 0
+        z: window.railAutoHide ? 3 : 1
         Behavior on x { enabled: window.railAutoHide; NumberAnimation { duration: Theme.motion.normal; easing.type: Theme.motion.easingStandard } }
         Behavior on y { enabled: window.railAutoHide; NumberAnimation { duration: Theme.motion.normal; easing.type: Theme.motion.easingStandard } }
         destinations: window.destinations
@@ -550,6 +554,7 @@ Window {
         y: window.topInset
         width: parent.width - window.leftInset - window.rightInset
         height: visible ? Math.max(noticeText.implicitHeight, dismiss.implicitHeight) + Theme.space.md * 2 : 0
+        z: 1
         Accessible.role: Accessible.AlertMessage
         Accessible.name: App.graphicsNotice
 
@@ -639,19 +644,38 @@ Window {
             }
         }
 
-        // The playlist or person opened from the current page, with a way back.
+        // The playlist, track, discovery list or person opened from the current page, with a way back.
+        // Pages without a fixed PageHeader (track, playlist, user) float the Back button over the scrolling
+        // content so the cover glow and scrolled rows reach the top edge instead of clipping under an empty bar.
         Item {
+            id: detailLayer
             anchors.fill: parent
             visible: window.detail !== null
+            readonly property bool floatingBack: window.detail !== null && window.detail.kind !== "discovery"
+            readonly property real detailTopInset: back.height + Theme.space.md
+
+            GlassPanel {
+                visible: detailLayer.floatingBack
+                anchors.fill: back
+                z: 1
+                scale: back.scale
+                radius: Math.min(Theme.radius.button, back.height / 2)
+                level: 1
+                liquid: true
+            }
             IconButton {
                 id: back
+                objectName: "detailBackButton"
+                z: 2
+                material: detailLayer.floatingBack ? "flat" : Theme.glass.buttons
                 iconName: "chevron-left"
                 text: qsTr("Back")
                 onClicked: window.goBack()
             }
             Loader {
-                anchors.top: back.bottom
-                anchors.topMargin: Theme.space.md
+                id: detailLoader
+                anchors.top: detailLayer.floatingBack ? parent.top : back.bottom
+                anchors.topMargin: detailLayer.floatingBack ? 0 : Theme.space.md
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
@@ -665,15 +689,27 @@ Window {
             }
             Component {
                 id: playlistPage
-                PlaylistPage { detail: window.detail && window.detail.kind === "playlist" ? Catalog.playlist(window.detail.id) : null }
+                PlaylistPage {
+                    detail: window.detail && window.detail.kind === "playlist" ? Catalog.playlist(window.detail.id) : null
+                    topInset: detailLayer.detailTopInset
+                    topOverhang: window.detailTopOverhang
+                }
             }
             Component {
                 id: userPage
-                UserPage { detail: window.detail && window.detail.kind === "user" ? Catalog.user(window.detail.id) : null }
+                UserPage {
+                    detail: window.detail && window.detail.kind === "user" ? Catalog.user(window.detail.id) : null
+                    topInset: detailLayer.detailTopInset
+                    topOverhang: window.detailTopOverhang
+                }
             }
             Component {
                 id: trackPage
-                TrackPage { detail: window.detail && window.detail.kind === "track" ? Catalog.track(window.detail.id) : null }
+                TrackPage {
+                    detail: window.detail && window.detail.kind === "track" ? Catalog.track(window.detail.id) : null
+                    topInset: detailLayer.detailTopInset
+                    topOverhang: window.detailTopOverhang
+                }
             }
             Component {
                 id: discoveryPage

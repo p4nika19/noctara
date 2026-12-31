@@ -67,6 +67,85 @@ bool AccountController::keyringLocked() const
     return m_secrets.keyringLocked();
 }
 
+bool AccountController::webSignInActive() const noexcept
+{
+    return m_webSignIn != nullptr && m_webSignIn->active();
+}
+
+bool AccountController::webSignInPreparing() const noexcept
+{
+    return m_webSignIn != nullptr && m_webSignIn->preparing();
+}
+
+QString AccountController::webSignInStatus() const
+{
+    return m_webSignIn != nullptr ? m_webSignIn->statusText() : QString();
+}
+
+QString AccountController::cookieConsentPlatform() const
+{
+#ifdef Q_OS_WIN
+    return QStringLiteral("windows");
+#elif defined(Q_OS_MACOS)
+    return QStringLiteral("macos");
+#else
+    return QStringLiteral("linux");
+#endif
+}
+
+void AccountController::setBrowserSignIn(auth::IBrowserSignIn* signIn)
+{
+    if (m_webSignIn == signIn) {
+        return;
+    }
+    if (m_webSignIn != nullptr) {
+        m_webSignIn->disconnect(this);
+    }
+    m_webSignIn = signIn;
+    if (m_webSignIn != nullptr) {
+        connect(m_webSignIn, &auth::IBrowserSignIn::stateChanged, this, &AccountController::webSignInChanged);
+        connect(m_webSignIn, &auth::IBrowserSignIn::tokenReceived, this,
+                [this](const QByteArray& token) { verifyCandidate(token); });
+        connect(m_webSignIn, &auth::IBrowserSignIn::failed, this, [this](const Error& error) {
+            qCWarning(lcAuth) << "interactive sign-in window failed:" << QString::fromStdString(error.describe());
+            Q_EMIT notice(QStringLiteral("error"), i18n::errorMessage(error.code));
+        });
+        connect(m_webSignIn, &auth::IBrowserSignIn::cancelled, this, &AccountController::webSignInChanged);
+    }
+    Q_EMIT webSignInChanged();
+}
+
+void AccountController::setWaitForProxyCredentials(bool wait)
+{
+    m_waitForProxyCredentials = wait;
+}
+
+void AccountController::setProxyCredentialsReady()
+{
+    m_waitForProxyCredentials = false;
+    if (m_pendingSessionCheck) {
+        m_pendingSessionCheck = false;
+        if (m_state == SignedIn && !m_session.token().isEmpty()) {
+            checkSession();
+        }
+    }
+}
+
+void AccountController::startWebSignIn()
+{
+    if (m_webSignIn == nullptr || m_busy || m_browserBusy || m_webSignIn->active()) {
+        return;
+    }
+    m_webSignIn->start();
+}
+
+void AccountController::cancelWebSignIn()
+{
+    if (m_webSignIn != nullptr && m_webSignIn->active()) {
+        m_webSignIn->cancel();
+    }
+}
+
 void AccountController::unlockKeyring()
 {
     if (!m_secrets.keyringLocked()) {
@@ -141,8 +220,12 @@ void AccountController::importBrowserToken(const QString& profileId)
         Q_EMIT notice(QStringLiteral("error"), tr("The selected browser profile is no longer available. Scan again."));
         return;
     }
+    const QString profileLabel =
+        profile->profileName.isEmpty()
+            ? profile->browserName
+            : tr("%1 — %2", "browser, then the profile name").arg(profile->browserName, profile->profileName);
     setBrowserBusy(true);
-    m_browsers->importToken(*profile, this, [this](Result<QByteArray> result) {
+    m_browsers->importToken(*profile, this, [this, profileLabel](Result<QByteArray> result) {
         setBrowserBusy(false);
         if (!result) {
             qCWarning(lcAuth) << "browser cookie import failed:" << QString::fromStdString(result.error().describe());
@@ -152,9 +235,23 @@ void AccountController::importBrowserToken(const QString& profileId)
                 message = tr("No SoundCloud session was found in this browser profile. Sign in to SoundCloud in "
                              "that browser first, or paste your OAuth token.");
                 break;
+            case ErrorCode::BrowserAppBoundEncrypted: Q_EMIT browserAppBoundBlocked(profileLabel); return;
+            case ErrorCode::BrowserFileLocked:
+                message = tr("This browser's cookie database is locked while it is running. Close the browser "
+                             "completely (including background processes in the tray) and try again, or sign in "
+                             "with a SoundCloud window.");
+                break;
             case ErrorCode::PermissionDenied:
-                message = tr("Noctara could not unlock this browser's cookies. Unlock your desktop keyring and "
-                             "try again, or paste your OAuth token.");
+                if (cookieConsentPlatform() == u"windows") {
+                    message = tr("Noctara could not decrypt this browser's cookies with Windows DPAPI. Try signing in "
+                                 "with a SoundCloud window, or paste your OAuth token.");
+                } else if (cookieConsentPlatform() == u"macos") {
+                    message = tr("Noctara could not unlock this browser's cookies. Allow Keychain access and try "
+                                 "again, or paste your OAuth token.");
+                } else {
+                    message = tr("Noctara could not unlock this browser's cookies. Unlock your desktop keyring and "
+                                 "try again, or paste your OAuth token.");
+                }
                 break;
             case ErrorCode::BrowserDataBlocked:
 #ifdef Q_OS_MACOS
@@ -206,7 +303,11 @@ void AccountController::loadStored()
                                 m_session.setToken(**stored);
                                 setState(SignedIn);
                                 Q_EMIT changed();
-                                checkSession();
+                                if (m_waitForProxyCredentials) {
+                                    m_pendingSessionCheck = true;
+                                } else {
+                                    checkSession();
+                                }
                             });
 }
 
@@ -244,6 +345,9 @@ void AccountController::verifyCandidate(const QByteArray& token)
                               }
                               setBusy(false);
                               if (result) {
+                                  if (m_webSignIn != nullptr && m_webSignIn->active()) {
+                                      m_webSignIn->cancel();
+                                  }
                                   m_session.setToken(token);
                                   applyUser(*result);
                                   setState(SignedIn);
@@ -319,6 +423,10 @@ void AccountController::checkSession()
 void AccountController::endSession(State state)
 {
     ++m_generation;
+    m_pendingSessionCheck = false;
+    if (m_webSignIn != nullptr && m_webSignIn->active()) {
+        m_webSignIn->cancel();
+    }
     m_verify.cancel();
     m_check.cancel();
     m_retry.stop();

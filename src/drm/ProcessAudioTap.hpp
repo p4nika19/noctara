@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <memory>
@@ -24,6 +25,7 @@ public:
         m_sampleRate.store(std::clamp(sampleRate, 8000, 384000), std::memory_order_relaxed);
         const std::uint64_t total = m_writeTotal.load(std::memory_order_acquire);
         m_baseline.store(total, std::memory_order_release);
+        m_lastWriteNs.store(0, std::memory_order_relaxed);
         m_callbacks.store(0, std::memory_order_relaxed);
         m_hasSignal.store(false, std::memory_order_relaxed);
     }
@@ -51,6 +53,7 @@ public:
             m_samples[pos & kMask].store(s, std::memory_order_relaxed);
             ++pos;
         }
+        m_lastWriteNs.store(nowNs(), std::memory_order_relaxed);
         m_writeTotal.store(pos, std::memory_order_release);
         m_callbacks.fetch_add(1, std::memory_order_relaxed);
         if (nonZero) {
@@ -82,6 +85,7 @@ public:
             m_samples[pos & kMask].store(mono, std::memory_order_relaxed);
             ++pos;
         }
+        m_lastWriteNs.store(nowNs(), std::memory_order_relaxed);
         m_writeTotal.store(pos, std::memory_order_release);
         m_callbacks.fetch_add(1, std::memory_order_relaxed);
         if (nonZero) {
@@ -101,11 +105,15 @@ public:
             m_samples[pos & kMask].store(0.0F, std::memory_order_relaxed);
             ++pos;
         }
+        m_lastWriteNs.store(nowNs(), std::memory_order_relaxed);
         m_writeTotal.store(pos, std::memory_order_release);
         m_callbacks.fetch_add(1, std::memory_order_relaxed);
     }
 
-    [[nodiscard]] std::size_t copyLatest(std::span<float> out, int* sampleRate = nullptr) const noexcept
+    // Returns 0 when the audio stream stopped delivering callbacks longer than `maxAgeMs` ago so the visualizer
+    // smoothly decays instead of freezing on stale samples.
+    [[nodiscard]] std::size_t copyLatest(std::span<float> out, int* sampleRate = nullptr,
+                                         std::int64_t maxAgeMs = 250) const noexcept
     {
         if (sampleRate != nullptr) {
             *sampleRate = m_sampleRate.load(std::memory_order_relaxed);
@@ -117,6 +125,12 @@ public:
         const std::uint64_t baseline = m_baseline.load(std::memory_order_acquire);
         if (total <= baseline) {
             return 0;
+        }
+        if (maxAgeMs > 0) {
+            const std::int64_t lastNs = m_lastWriteNs.load(std::memory_order_relaxed);
+            if (lastNs > 0 && (nowNs() - lastNs) > (maxAgeMs * 1'000'000LL)) {
+                return 0;
+            }
         }
         constexpr std::uint64_t kSafetyMargin = 4096;
         const std::uint64_t available = std::min<std::uint64_t>(total - baseline, kCapacity - kSafetyMargin);
@@ -137,9 +151,16 @@ public:
     [[nodiscard]] int sampleRate() const noexcept { return m_sampleRate.load(std::memory_order_relaxed); }
 
 private:
+    [[nodiscard]] static std::int64_t nowNs() noexcept
+    {
+        return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
+            .count();
+    }
+
     std::array<std::atomic<float>, kCapacity> m_samples{};
     std::atomic<std::uint64_t> m_writeTotal{0};
     std::atomic<std::uint64_t> m_baseline{0};
+    std::atomic<std::int64_t> m_lastWriteNs{0};
     std::atomic<std::uint64_t> m_callbacks{0};
     std::atomic<bool> m_hasSignal{false};
     std::atomic<int> m_sampleRate{48000};

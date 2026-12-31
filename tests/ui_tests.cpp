@@ -2397,6 +2397,65 @@ TEST_SUITE("ui.settings-panes")
         CHECK(import->isEnabled());
     }
 
+    TEST_CASE("the accounts pane exposes the interactive sign-in window, collapsible token guide and v20 dialog")
+    {
+        stub::singleton("Account", [&](QJSEngine* js) {
+            return js->evaluate(QStringLiteral(R"js((function() {
+                const obj = {
+                    signedIn: false, state: 0, busy: false, browserBusy: false, persistent: true,
+                    keyringAvailable: true, keyringLocked: false,
+                    webSignInAvailable: true, webSignInActive: false, webSignInPreparing: false,
+                    webSignInStatus: '', cookieConsentPlatform: 'windows',
+                    displayName: '', username: '', avatarUrl: '', permalinkUrl: '',
+                    browserProfiles: [{id: 'p1', label: 'Google Chrome — Default', encrypted: true}],
+                    webStarts: 0,
+                    discoverBrowsers: () => {}, importBrowserToken: id => {},
+                    signInWithToken: token => {}, signOut: () => {},
+                    startWebSignIn: function() { this.webStarts += 1 },
+                    cancelWebSignIn: () => {}
+                };
+                return obj;
+            })())js"));
+        });
+        const WindowHarness harness(R"(import "../settings"
+        Window {
+            width: 700; height: 900; visible: true
+            property Item pane: pane
+            AccountsPane { id: pane; anchors.fill: parent }
+        })");
+        QQuickItem* pane = harness.item("pane");
+        REQUIRE(pane != nullptr);
+
+        auto* webBtn = pane->findChild<QQuickItem*>(QStringLiteral("webSignInButton"));
+        REQUIRE(webBtn != nullptr);
+        CHECK(webBtn->isVisible());
+        CHECK(webBtn->isEnabled());
+        CHECK(webBtn->property("variant").toString() == QStringLiteral("primary"));
+
+        auto* helpToggle = pane->findChild<QQuickItem*>(QStringLiteral("tokenHelpToggle"));
+        auto* helpCard = pane->findChild<QQuickItem*>(QStringLiteral("tokenHelpCard"));
+        REQUIRE(helpToggle != nullptr);
+        REQUIRE(helpCard != nullptr);
+        CHECK_FALSE(helpCard->isVisible());
+        QMetaObject::invokeMethod(helpToggle, "clicked");
+        QCoreApplication::processEvents();
+        CHECK(helpCard->isVisible());
+
+        // Triggering the v20 dialog and clicking "Paste token manually" (reject) reveals the token guide.
+        QMetaObject::invokeMethod(helpToggle, "clicked");
+        QCoreApplication::processEvents();
+        CHECK_FALSE(helpCard->isVisible());
+        auto* appBound = pane->findChild<QObject*>(QStringLiteral("appBoundDialog"));
+        REQUIRE(appBound != nullptr);
+        appBound->setProperty("profileLabel", QStringLiteral("Google Chrome — Default"));
+        QMetaObject::invokeMethod(appBound, "open");
+        QCoreApplication::processEvents();
+        CHECK(appBound->property("opened").toBool());
+        QMetaObject::invokeMethod(appBound, "reject");
+        QCoreApplication::processEvents();
+        CHECK(helpCard->isVisible());
+    }
+
     TEST_CASE("the about page names the glass blur and surface instead of showing their ids")
     {
         stub::singleton("App", QStringLiteral("({version: '1.0', licenseText: id => ''})"));
@@ -3234,6 +3293,96 @@ TEST_SUITE("ui.settings-panes")
             CHECK(std::abs(beforeWrap.y1[i] - afterWrap.y1[i]) < 0.5F);
             CHECK(std::abs(beforeWrap.y2[i] - afterWrap.y2[i]) < 0.5F);
         }
+
+        // Ambient mode renders continuous decorative ribbons across both cards, ignores audio levels, and wraps
+        // seamlessly.
+        left.setVisualizerMode(false);
+        right.setVisualizerMode(false);
+        left.setPhase(0.0);
+        right.setPhase(0.0);
+        const auto ambientWithAudio = left.sampleCurves(32);
+        left.setLevels({});
+        const auto ambientSilent = left.sampleCurves(32);
+        for (std::size_t i = 0; i < ambientSilent.y1.size(); ++i) {
+            CHECK(static_cast<double>(ambientWithAudio.y1[i]) ==
+                  doctest::Approx(static_cast<double>(ambientSilent.y1[i])));
+            CHECK(static_cast<double>(ambientWithAudio.y2[i]) ==
+                  doctest::Approx(static_cast<double>(ambientSilent.y2[i])));
+        }
+        const auto ambientRight = right.sampleCurves(32);
+        CHECK(std::abs(ambientSilent.y1.back() - ambientRight.y1.front()) < 14.0F);
+
+        left.setPhase(0.9999);
+        const auto ambientBefore = left.sampleCurves(32);
+        left.setPhase(0.0001);
+        const auto ambientAfter = left.sampleCurves(32);
+        for (std::size_t i = 0; i < ambientBefore.y1.size(); ++i) {
+            CHECK(std::abs(ambientBefore.y1[i] - ambientAfter.y1[i]) < 0.5F);
+            CHECK(std::abs(ambientBefore.y2[i] - ambientAfter.y2[i]) < 0.5F);
+        }
+    }
+
+    TEST_CASE("HomePage mounts unified DiscoveryWaveItem for both modes and pauses wave when scrolled off-screen")
+    {
+        registerDetailTypes();
+        RecordingClient client;
+        models::CollectionModel daily(client);
+        models::CollectionModel weekly(client);
+        models::CollectionModel history(client);
+        models::CollectionModel feed(client);
+        models::CollectionModel charts(client);
+        for (models::CollectionModel* model : {&daily, &weekly, &history, &feed, &charts}) {
+            QQmlEngine::setObjectOwnership(model, QQmlEngine::CppOwnership);
+        }
+        stub::singleton("Catalog", [&](QJSEngine* js) {
+            QJSValue catalog =
+                js->evaluate(QStringLiteral("({ensure: name => {}, likedRevision: 0, isLiked: id => false, "
+                                            "toggleLike: id => {}})"));
+            catalog.setProperty(QStringLiteral("dailyDrops"), js->newQObject(&daily));
+            catalog.setProperty(QStringLiteral("weeklyWave"), js->newQObject(&weekly));
+            catalog.setProperty(QStringLiteral("history"), js->newQObject(&history));
+            catalog.setProperty(QStringLiteral("feed"), js->newQObject(&feed));
+            catalog.setProperty(QStringLiteral("charts"), js->newQObject(&charts));
+            return catalog;
+        });
+        stub::singleton("Account", QStringLiteral("({signedIn: true})"));
+        stub::singleton("Language", QStringLiteral("({localeName: 'en_US'})"));
+
+        const WindowHarness harness(R"(import "../pages"
+        Window {
+            width: 1000; height: 700; visible: true
+            property string page: "home"
+            property var detail: null
+            property bool fullPlayer: false
+            property Item home: home
+            HomePage { id: home; anchors.fill: parent }
+        })");
+        QQuickItem* home = harness.item("home");
+        REQUIRE(home != nullptr);
+        QCoreApplication::processEvents();
+
+        const auto waves = home->findChildren<ui::DiscoveryWaveItem*>(QStringLiteral("discoveryWaveVisualizer"));
+        REQUIRE(waves.size() == 2);
+        CHECK_FALSE(waves[0]->visualizerMode());
+        CHECK_FALSE(waves[1]->visualizerMode());
+
+        // Scrolling down past the discovery cards marks them outside the viewport so wave/visualizer pause.
+        auto* dailyCard = home->findChild<QQuickItem*>(QStringLiteral("discoveryCard_daily-drops"));
+        REQUIRE(dailyCard != nullptr);
+        QQuickItem* discoveryRow = dailyCard->parentItem();
+        REQUIRE(discoveryRow != nullptr);
+        CHECK(discoveryRow->property("inViewport").toBool());
+        home->setProperty("contentY", 1200.0);
+        QCoreApplication::processEvents();
+        CHECK_FALSE(discoveryRow->property("inViewport").toBool());
+        CHECK_FALSE(discoveryRow->property("visualizerRunning").toBool());
+        CHECK_FALSE(discoveryRow->property("ambientRunning").toBool());
+
+        // Reset global singletons so no stack-local model pointer outlives this test case.
+        stub::singleton("Catalog", QStringLiteral("({likedRevision: 0, isLiked: id => false, toggleLike: id => {}, "
+                                                  "ensure: list => {}, query: '', searchKind: 'all', "
+                                                  "search: (t, k) => {}, searchNow: () => {}})"));
+        stub::singleton("Account", QStringLiteral("({signedIn: false})"));
     }
 
     TEST_CASE("DownloadsPage stretches the All / Likes / Custom tabs equally across available width")
@@ -3369,6 +3518,529 @@ TEST_SUITE("ui.settings-panes")
             REQUIRE(userPage != nullptr);
             CHECK(userPage->property("subscriptionLabel").toString() == u"SoundCloud Go+");
             CHECK(userPage->property("subscriptionTier").toString() == u"go_plus");
+        }
+        // Reset Catalog singleton so the stack-local `me` capture cannot outlive this test case.
+        stub::singleton("Catalog", QStringLiteral("({likedRevision: 0, isLiked: id => false, toggleLike: id => {}, "
+                                                  "ensure: list => {}, query: '', searchKind: 'all', "
+                                                  "search: (t, k) => {}, searchNow: () => {}})"));
+    }
+
+    TEST_CASE("FullPlayer right-click opens context menus on title, artist, waveform, backdrop and cover")
+    {
+        stub::Factory playerStub = [](QJSEngine* js) {
+            return js->evaluate(
+                QStringLiteral("({hasTrack: true, trackId: '42', artistId: 7, title: 'Magic City', artist: 'LSP',"
+                               " context: 'Likes', coverUrl: '', artworkUrl: 'https://example.com/art.jpg',"
+                               " permalink: 'https://soundcloud.com/a/b', preview: false, errorCode: -1,"
+                               " playing: false, loading: false, canGoNext: true, shuffle: false, repeat: 'off',"
+                               " position: 15000, duration: 120000, volume: 0.8, muted: false,"
+                               " waveform: [0.2, 0.5, 0.8, 0.4], cachedRanges: [],"
+                               " hasLocalSource: false, canAttachSource: false,"
+                               " playPause: () => {}, next: () => {}, previous: () => {}, seek: ms => {},"
+                               " toggleShuffle: () => {}, cycleRepeat: () => {}, toggleMute: () => {}})"));
+        };
+        stub::singleton("Layout",
+                        QStringLiteral("({fullPlayerQueue: false, fullPlayerArt: 'large', fullPlayerWaveform: true})"));
+        stub::singleton("Format", QStringLiteral("({revision: 0, duration: ms => '0:15', error: code => ''})"));
+        stub::singleton("Cast", QStringLiteral("({enabled: false, connected: false, deviceName: ''})"));
+        stub::singleton("Catalog", QStringLiteral("({likedRevision: 0, isLiked: id => false, toggleLike: id => {}, "
+                                                  "ensure: list => {}})"));
+
+        const WindowHarness harness(R"(Window {
+            width: 1000; height: 800; visible: true
+            property Item player: player
+            property int playerMenuCalls: 0
+            property string lastMenuSource: ""
+            property bool lastArtworkMenu: false
+            property int waveformMenuCalls: 0
+            property real lastWaveformFraction: -1
+            property int openedTrack: 0
+            property int openedUser: 0
+            function showPlayerMenu(item, point, artwork) {
+                playerMenuCalls++
+                lastMenuSource = item ? item.objectName : ""
+                lastArtworkMenu = artwork === true
+            }
+            function showWaveformMenu(fraction, item, point) {
+                waveformMenuCalls++
+                lastWaveformFraction = fraction
+            }
+            function openTrack(id) { openedTrack = id }
+            function openUser(id) { openedUser = id }
+            FullPlayer { id: player; anchors.fill: parent; sourceRect: Qt.rect(20, 720, 64, 64) }
+        })",
+                                    nullptr, std::move(playerStub));
+        QQuickItem* player = harness.item("player");
+        player->setProperty("open", true);
+        REQUIRE(test::waitUntil([&] { return player->property("shown").toReal() == 1.0; }));
+
+        const auto clickAt = [&](QQuickItem* item, Qt::MouseButton button) {
+            REQUIRE(item != nullptr);
+            REQUIRE(item->width() > 0);
+            REQUIRE(item->height() > 0);
+            const QPoint pt = item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
+            QTest::mouseClick(harness.window.get(), button, Qt::NoModifier, pt);
+            QCoreApplication::processEvents();
+        };
+
+        auto* titleArea = player->findChild<QQuickItem*>(QStringLiteral("fullPlayerTitleArea"));
+        auto* artistArea = player->findChild<QQuickItem*>(QStringLiteral("fullPlayerArtistArea"));
+        auto* scrubber = player->findChild<QQuickItem*>(QStringLiteral("scrubber"));
+        auto* flyer = player->findChild<QQuickItem*>(QStringLiteral("flyingCover"));
+        REQUIRE(titleArea != nullptr);
+        REQUIRE(artistArea != nullptr);
+        REQUIRE(scrubber != nullptr);
+        REQUIRE(flyer != nullptr);
+
+        // Right-click on title opens player menu (not artwork menu) and does not navigate.
+        clickAt(titleArea, Qt::RightButton);
+        CHECK(harness.window->property("playerMenuCalls").toInt() == 1);
+        CHECK(harness.window->property("lastMenuSource").toString() == u"fullPlayerTitleArea");
+        CHECK_FALSE(harness.window->property("lastArtworkMenu").toBool());
+        CHECK(harness.window->property("openedTrack").toInt() == 0);
+
+        // Right-click on artist opens player menu (not artwork menu) and does not navigate.
+        clickAt(artistArea, Qt::RightButton);
+        CHECK(harness.window->property("playerMenuCalls").toInt() == 2);
+        CHECK(harness.window->property("lastMenuSource").toString() == u"fullPlayerArtistArea");
+        CHECK_FALSE(harness.window->property("lastArtworkMenu").toBool());
+        CHECK(harness.window->property("openedUser").toInt() == 0);
+
+        // Right-click on waveform opens waveform time menu.
+        clickAt(scrubber, Qt::RightButton);
+        CHECK(harness.window->property("waveformMenuCalls").toInt() == 1);
+        CHECK(harness.window->property("lastWaveformFraction").toReal() == doctest::Approx(0.5).epsilon(0.05));
+
+        // Right-click on empty backdrop opens player menu.
+        QTest::mouseClick(harness.window.get(), Qt::RightButton, Qt::NoModifier, QPoint(40, 300));
+        QCoreApplication::processEvents();
+        CHECK(harness.window->property("playerMenuCalls").toInt() == 3);
+        CHECK(harness.window->property("lastMenuSource").toString() == u"fullPlayerBackdropArea");
+        CHECK_FALSE(harness.window->property("lastArtworkMenu").toBool());
+
+        // Right-click on cover opens player menu with artwork actions.
+        clickAt(flyer, Qt::RightButton);
+        CHECK(harness.window->property("playerMenuCalls").toInt() == 4);
+        CHECK(harness.window->property("lastMenuSource").toString() == u"flyingCover");
+        CHECK(harness.window->property("lastArtworkMenu").toBool());
+
+        // Left-click on title/artist still navigates normally.
+        clickAt(titleArea, Qt::LeftButton);
+        CHECK(harness.window->property("openedTrack").toInt() == 42);
+        clickAt(artistArea, Qt::LeftButton);
+        CHECK(harness.window->property("openedUser").toInt() == 7);
+    }
+
+    TEST_CASE("detail pages bleed header glow past left/top edges and float above scrolling content")
+    {
+        registerDetailTypes();
+        RecordingClient client;
+        models::PlaylistDetail playlist(client, 88);
+        QQmlEngine::setObjectOwnership(&playlist, QQmlEngine::CppOwnership);
+        auto makeTrack = [](api::Id id, const char* title) {
+            api::Track t;
+            t.id = id;
+            t.title = QString::fromLatin1(title);
+            t.user.username = QStringLiteral("Artist");
+            t.streamable = true;
+            api::Entry e;
+            e.item = std::move(t);
+            return e;
+        };
+        std::vector<api::Entry> tracks;
+        tracks.reserve(25);
+        for (int i = 1; i <= 25; ++i) {
+            tracks.push_back(makeTrack(i, "Track"));
+        }
+        playlist.tracks()->applyEntries(std::move(tracks));
+
+        models::TrackDetail track(client, 99, 20);
+        QQmlEngine::setObjectOwnership(&track, QQmlEngine::CppOwnership);
+
+        stub::singleton("Layout",
+                        QStringLiteral("({rowPlays: true, rowLikes: false, rowReposts: false, rowDuration: true,"
+                                       " rowCover: true, density: 'comfortable', collectionView: 'list'})"));
+        stub::singleton("Format",
+                        QStringLiteral("({revision: 0, duration: ms => '3:00', error: code => '',"
+                                       " date: d => '2026', count: n => String(n), relativeTime: d => '1d'})"));
+        stub::singleton("Shortcuts", QStringLiteral("({sequences: {find_in_list: '/'}, display: s => s})"));
+
+        // 1. PlaylistPage: header clip extends left/right past coverBox for full cover glow, and upward by topOverhang.
+        {
+            const WindowHarness harness(R"(import "../pages"
+            Window {
+                id: root
+                width: 960; height: 700; visible: true
+                property real contentOverhang: 0
+                property QtObject playlist: null
+                property Item page: page
+                Item {
+                    x: 100; y: 24; width: 800; height: 640
+                    PlaylistPage {
+                        id: page
+                        anchors.fill: parent
+                        detail: root.playlist
+                        topInset: 48
+                        topOverhang: 24
+                    }
+                }
+            })");
+            harness.window->setProperty("playlist", QVariant::fromValue<QObject*>(&playlist));
+            QQuickItem* page = harness.item("page");
+            REQUIRE(page != nullptr);
+
+            QQuickItem* coverBox = nullptr;
+            QQuickItem* headerClip = nullptr;
+            REQUIRE(test::waitUntil([&] {
+                coverBox = page->findChild<QQuickItem*>(QStringLiteral("playlistCoverBox"));
+                headerClip = page->findChild<QQuickItem*>(QStringLiteral("collectionHeaderClip"));
+                return coverBox != nullptr && headerClip != nullptr && coverBox->width() > 0;
+            }));
+
+            const QPointF coverPos = coverBox->mapToScene(QPointF(0, 0));
+            const QPointF clipPos = headerClip->mapToScene(QPointF(0, 0));
+            // At rest: cover clears the floating Back button (y = page.y + topInset = 24 + 48 = 72).
+            CHECK(coverPos.y() == doctest::Approx(72.0).epsilon(1.0));
+            // Clip extends well left of cover (side bleed) and up to the top overhang (y = 0).
+            CHECK(clipPos.x() <= coverPos.x() - 120.0);
+            CHECK(clipPos.y() == doctest::Approx(0.0).epsilon(1.0));
+            CHECK(coverPos.y() - clipPos.y() >= 68.0);
+
+            // Scrolling down moves the cover upward into the floating Back region instead of clipping at y=72.
+            QQuickItem* listView = nullptr;
+            for (QQuickItem* child : page->findChildren<QQuickItem*>()) {
+                if (QByteArrayView(child->metaObject()->className()).startsWith("QQuickListView")) {
+                    listView = child;
+                    break;
+                }
+            }
+            REQUIRE(listView != nullptr);
+            const qreal startY = listView->property("contentY").toReal();
+            listView->setProperty("contentY", startY + 50.0);
+            QCoreApplication::processEvents();
+            CHECK(coverBox->mapToScene(QPointF(0, 0)).y() == doctest::Approx(22.0).epsilon(1.0));
+        }
+
+        // 2. TrackPage: both CollectionView (related) and Comments tab bleed the cover glow left and upward.
+        {
+            const WindowHarness harness(R"(import "../pages"
+            Window {
+                id: root
+                width: 960; height: 700; visible: true
+                property real contentOverhang: 0
+                property QtObject track: null
+                property Item page: page
+                Item {
+                    x: 100; y: 24; width: 800; height: 640
+                    TrackPage {
+                        id: page
+                        anchors.fill: parent
+                        detail: root.track
+                        topInset: 48
+                        topOverhang: 24
+                    }
+                }
+            })");
+            harness.window->setProperty("track", QVariant::fromValue<QObject*>(&track));
+            QQuickItem* page = harness.item("page");
+            REQUIRE(page != nullptr);
+
+            const auto checkActiveClip = [&](const char* clipName) {
+                QQuickItem* clipItem = nullptr;
+                QQuickItem* coverBox = nullptr;
+                REQUIRE(test::waitUntil([&] {
+                    clipItem = page->findChild<QQuickItem*>(QString::fromLatin1(clipName));
+                    coverBox = clipItem ? clipItem->findChild<QQuickItem*>(QStringLiteral("trackCoverBox")) : nullptr;
+                    return clipItem != nullptr && clipItem->isVisible() && coverBox != nullptr && coverBox->width() > 0;
+                }));
+                const QPointF coverPos = coverBox->mapToScene(QPointF(0, 0));
+                const QPointF clipPos = clipItem->mapToScene(QPointF(0, 0));
+                CHECK(coverPos.y() == doctest::Approx(72.0).epsilon(1.0));
+                CHECK(clipPos.x() <= coverPos.x() - 120.0);
+                CHECK(clipPos.y() == doctest::Approx(0.0).epsilon(1.0));
+                CHECK(coverPos.y() - clipPos.y() >= 68.0);
+            };
+
+            checkActiveClip("collectionHeaderClip");
+            page->setProperty("tab", QStringLiteral("comments"));
+            checkActiveClip("commentsHeaderClip");
+        }
+    }
+
+    TEST_CASE("settings, home, collection and profile clip containers leave shadow and glow gutters unclipped")
+    {
+        // 1. SettingsView + AccountsPane: accountCard has full left/right gutters inside settingsPaneClip,
+        //    inline banners use level 1 (matching accountCard), and categoriesClip bleeds horizontally.
+        {
+            stub::singleton(
+                "SettingsUi",
+                QStringLiteral("({searchText: '', showAdvanced: false, restartPending: false,"
+                               " categories: [{id: 'general', label: 'General', icon: 'sliders-horizontal'},"
+                               "              {id: 'accounts', label: 'Accounts', icon: 'user'}],"
+                               " page: id => null, searchResults: null, resetCategory: id => {}})"));
+            stub::singleton(
+                "Account",
+                QStringLiteral("({signedIn: true, state: 2, busy: false, browserBusy: false, persistent: true,"
+                               " keyringAvailable: true, keyringLocked: false, webSignInAvailable: false,"
+                               " webSignInActive: false, webSignInPreparing: false, webSignInStatus: '',"
+                               " cookieConsentPlatform: 'linux', displayName: 'Tester', username: 'tester',"
+                               " avatarUrl: '', permalinkUrl: '', browserProfiles: [],"
+                               " discoverBrowsers: () => {}, importBrowserToken: id => {}, signInWithToken: t => {},"
+                               " signOut: () => {}, unlockKeyring: () => {}, startWebSignIn: () => {},"
+                               " cancelWebSignIn: () => {}})"));
+            stub::singleton("App", QStringLiteral("({openLink: u => {}, restart: () => {}})"));
+
+            const WindowHarness harness(R"(import "../settings"
+            Window {
+                width: 1000; height: 700; visible: true
+                property Item view: view
+                SettingsView {
+                    id: view
+                    x: 40; y: 20; width: 920; height: 640
+                    category: "accounts"
+                }
+            })");
+            QQuickItem* view = harness.item("view");
+            REQUIRE(view != nullptr);
+
+            QQuickItem* paneClip = nullptr;
+            QQuickItem* accountCard = nullptr;
+            QQuickItem* categoriesClip = nullptr;
+            REQUIRE(test::waitUntil([&] {
+                paneClip = view->findChild<QQuickItem*>(QStringLiteral("settingsPaneClip"));
+                accountCard = view->findChild<QQuickItem*>(QStringLiteral("accountCard"));
+                categoriesClip = view->findChild<QQuickItem*>(QStringLiteral("settingsCategoriesClip"));
+                return paneClip != nullptr && accountCard != nullptr && categoriesClip != nullptr &&
+                       accountCard->width() > 0;
+            }));
+            CHECK(paneClip->clip());
+            const QPointF clipPos = paneClip->mapToScene(QPointF(0, 0));
+            const QPointF cardPos = accountCard->mapToScene(QPointF(0, 0));
+            // Both left and right edges of accountCard keep >= 20 px of unclipped room inside paneClip.
+            CHECK(cardPos.x() - clipPos.x() >= 20.0);
+            CHECK((clipPos.x() + paneClip->width()) - (cardPos.x() + accountCard->width()) >= 20.0);
+            // Categories clip extends horizontally past the sidebar's left edge for selected-pill glow.
+            CHECK(categoriesClip->clip());
+            CHECK(categoriesClip->mapToScene(QPointF(0, 0)).x() <= view->mapToScene(QPointF(0, 0)).x() - 20.0);
+
+            auto* helpCard = view->findChild<QQuickItem*>(QStringLiteral("tokenHelpCard"));
+            REQUIRE(helpCard != nullptr);
+            CHECK(helpCard->property("level").toInt() == 1);
+        }
+
+        // 2. HomePage: homePageClip bleeds horizontally past the hero panel so shadows and cover glow never clip.
+        {
+            registerDetailTypes();
+            RecordingClient client;
+            models::CollectionModel daily(client);
+            models::CollectionModel weekly(client);
+            models::CollectionModel history(client);
+            models::CollectionModel feed(client);
+            models::CollectionModel charts(client);
+            for (models::CollectionModel* model : {&daily, &weekly, &history, &feed, &charts}) {
+                QQmlEngine::setObjectOwnership(model, QQmlEngine::CppOwnership);
+            }
+            stub::singleton("Catalog", [&](QJSEngine* js) {
+                QJSValue catalog =
+                    js->evaluate(QStringLiteral("({ensure: name => {}, likedRevision: 0, isLiked: id => false,"
+                                                " toggleLike: id => {}})"));
+                catalog.setProperty(QStringLiteral("dailyDrops"), js->newQObject(&daily));
+                catalog.setProperty(QStringLiteral("weeklyWave"), js->newQObject(&weekly));
+                catalog.setProperty(QStringLiteral("history"), js->newQObject(&history));
+                catalog.setProperty(QStringLiteral("feed"), js->newQObject(&feed));
+                catalog.setProperty(QStringLiteral("charts"), js->newQObject(&charts));
+                return catalog;
+            });
+            stub::singleton("Account", QStringLiteral("({signedIn: false})"));
+            stub::singleton("Language", QStringLiteral("({localeName: 'en_US'})"));
+
+            const WindowHarness harness(R"(import "../pages"
+            Window {
+                width: 1000; height: 700; visible: true
+                property Item home: home
+                HomePage { id: home; x: 80; y: 20; width: 840; height: 640 }
+            })");
+            QQuickItem* home = harness.item("home");
+            REQUIRE(home != nullptr);
+
+            auto* clipBox = home->findChild<QQuickItem*>(QStringLiteral("homePageClip"));
+            auto* hero = home->findChild<QQuickItem*>(QStringLiteral("homeHeroPanel"));
+            REQUIRE(clipBox != nullptr);
+            REQUIRE(hero != nullptr);
+            CHECK(clipBox->clip());
+            const QPointF clipPos = clipBox->mapToScene(QPointF(0, 0));
+            const QPointF heroPos = hero->mapToScene(QPointF(0, 0));
+            CHECK(heroPos.x() - clipPos.x() >= 60.0);
+            CHECK((clipPos.x() + clipBox->width()) - (heroPos.x() + hero->width()) >= 60.0);
+
+            stub::singleton("Catalog", QStringLiteral("({likedRevision: 0, isLiked: id => false, toggleLike: id => {},"
+                                                      " ensure: list => {}, query: '', searchKind: 'all',"
+                                                      " search: (t, k) => {}, searchNow: () => {}})"));
+        }
+
+        // 3. CollectionView: full-page lists/grids bleed horizontally & upward; panel lists stay flush.
+        {
+            registerDetailTypes();
+            RecordingClient client;
+            models::CollectionModel items(client);
+            QQmlEngine::setObjectOwnership(&items, QQmlEngine::CppOwnership);
+            const WindowHarness harness(R"(
+            Window {
+                id: root
+                width: 960; height: 700; visible: true
+                property real contentOverhang: 0
+                property QtObject items: null
+                property Item fullView: fullView
+                property Item panelView: panelView
+                CollectionView {
+                    id: fullView
+                    x: 80; y: 40; width: 800; height: 300
+                    model: root.items
+                    underPlayer: true
+                    mode: "grid"
+                }
+                CollectionView {
+                    id: panelView
+                    x: 80; y: 360; width: 800; height: 300
+                    model: root.items
+                    underPlayer: false
+                    mode: "list"
+                }
+            })");
+            harness.window->setProperty("items", QVariant::fromValue<QObject*>(&items));
+            QCoreApplication::processEvents();
+
+            QQuickItem* fullView = harness.item("fullView");
+            QQuickItem* panelView = harness.item("panelView");
+            REQUIRE(fullView != nullptr);
+            REQUIRE(panelView != nullptr);
+
+            auto* gridClip = fullView->findChild<QQuickItem*>(QStringLiteral("collectionGridClip"));
+            auto* panelClip = panelView->findChild<QQuickItem*>(QStringLiteral("collectionListClip"));
+            REQUIRE(gridClip != nullptr);
+            REQUIRE(panelClip != nullptr);
+            CHECK(gridClip->clip());
+            CHECK(gridClip->mapToScene(QPointF(0, 0)).x() <= fullView->mapToScene(QPointF(0, 0)).x() - 40.0);
+            CHECK(gridClip->mapToScene(QPointF(0, 0)).y() <= fullView->mapToScene(QPointF(0, 0)).y() - 10.0);
+            CHECK(panelClip->mapToScene(QPointF(0, 0)).x() ==
+                  doctest::Approx(panelView->mapToScene(QPointF(0, 0)).x()).epsilon(0.5));
+            CHECK(panelClip->mapToScene(QPointF(0, 0)).y() ==
+                  doctest::Approx(panelView->mapToScene(QPointF(0, 0)).y()).epsilon(0.5));
+        }
+
+        // 4. UserPage ProfileTabBar & async header growth: tabFlick bleeds vertically, skips clipping when wide,
+        //    and growing the profile header + populating tracks keeps the banner at page.y (never glued to y = 0).
+        {
+            registerDetailTypes();
+            class DeliveringClient : public RecordingClient {
+            public:
+                net::RequestHandle send(api::ApiRequest request, QObject* /*context*/, api::Decoder decode) override
+                {
+                    urls.push_back(request.url);
+                    pending.emplace_back(request.url.path(), std::move(decode));
+                    return {};
+                }
+                void deliver(const QString& path, const QByteArray& body)
+                {
+                    for (auto it = pending.begin(); it != pending.end();) {
+                        if (it->first == path) {
+                            auto fn = std::move(it->second);
+                            it = pending.erase(it);
+                            if (auto apply = fn(api::Payload{.body = body, .stale = false})) {
+                                apply();
+                            }
+                        } else {
+                            ++it;
+                        }
+                    }
+                }
+                std::vector<std::pair<QString, api::Decoder>> pending;
+            };
+            DeliveringClient client;
+            models::UserDetail user(client, 42, 20);
+            QQmlEngine::setObjectOwnership(&user, QQmlEngine::CppOwnership);
+            stub::singleton("Account", QStringLiteral("({signedIn: false, userId: 0})"));
+            stub::singleton("Catalog", QStringLiteral("({likedRevision: 0, isLiked: id => false, toggleLike: id => {},"
+                                                      " ensure: list => {}, query: '', searchKind: 'all',"
+                                                      " search: (t, k) => {}, searchNow: () => {}})"));
+            stub::singleton("Shortcuts", QStringLiteral("({sequences: {find_in_list: '/'}, display: s => s})"));
+
+            const WindowHarness harness(R"(import "../pages"
+            Window {
+                id: root
+                width: 1100; height: 760; visible: true
+                property real contentOverhang: 0
+                property QtObject user: null
+                property Item page: page
+                UserPage {
+                    id: page
+                    x: 40; y: 20; width: 1020; height: 720
+                    topOverhang: 20
+                    detail: root.user
+                }
+            })");
+            harness.window->setProperty("user", QVariant::fromValue<QObject*>(&user));
+            QQuickItem* page = harness.item("page");
+            REQUIRE(page != nullptr);
+
+            QQuickItem* tabFlick = nullptr;
+            QQuickItem* hero = nullptr;
+            REQUIRE(test::waitUntil([&] {
+                tabFlick = page->findChild<QQuickItem*>(QStringLiteral("profileTabFlick"));
+                hero = page->findChild<QQuickItem*>(QStringLiteral("userHeroBanner"));
+                return tabFlick != nullptr && tabFlick->width() > 0 && hero != nullptr && hero->height() > 0;
+            }));
+            REQUIRE(tabFlick->parentItem() != nullptr);
+            CHECK(tabFlick->height() >= tabFlick->parentItem()->height() + 32.0);
+            CHECK_FALSE(tabFlick->clip());
+            // At rest, hero stays at page.y (20) rather than sticking to y = 0 of the overhang viewport.
+            CHECK(hero->mapToScene(QPointF(0, 0)).y() == doctest::Approx(20.0).epsilon(1.0));
+
+            // Simulate async profile load: banner, bio, spotlight & tracks arrive, growing the header and list.
+            client.deliver(QStringLiteral("/users/42"), QByteArrayLiteral(R"json({
+                    "id": 42,
+                    "username": "tester",
+                    "permalink": "tester",
+                    "description": "Line 1\nLine 2\nLine 3\nLine 4\nLine 5\nLine 6",
+                    "followers_count": 120,
+                    "track_count": 2,
+                    "visuals": {"enabled": true, "visuals": [{"visual_url": "https://i1.sndcdn.com/visuals-1.jpg"}]}
+                })json"));
+            api::Track t1;
+            t1.id = 101;
+            t1.title = QStringLiteral("Track One");
+            t1.user.username = QStringLiteral("tester");
+            t1.durationMs = 180000;
+            api::Track t2;
+            t2.id = 102;
+            t2.title = QStringLiteral("Track Two");
+            t2.user.username = QStringLiteral("tester");
+            t2.durationMs = 200000;
+            const std::vector<api::Entry> entries{
+                {.item = t1, .at = {}, .repostedBy = std::nullopt},
+                {.item = t2, .at = {}, .repostedBy = std::nullopt},
+            };
+            user.spotlight()->setEntries(entries);
+            user.all()->setEntries(entries);
+            REQUIRE(test::waitUntil([&] { return !user.banner().isEmpty() && user.all()->count() == 2; }));
+            QCoreApplication::processEvents();
+            CHECK(hero->mapToScene(QPointF(0, 0)).y() == doctest::Approx(20.0).epsilon(1.0));
+
+            // Calling scrollToStart() after scrolling down also restores hero to page.y (20), not y = 0.
+            QQuickItem* listView = nullptr;
+            for (QQuickItem* child : page->findChildren<QQuickItem*>()) {
+                if (QByteArrayView(child->metaObject()->className()).startsWith("QQuickListView")) {
+                    listView = child;
+                    break;
+                }
+            }
+            REQUIRE(listView != nullptr);
+            listView->setProperty("contentY", listView->property("contentY").toReal() + 120.0);
+            QCoreApplication::processEvents();
+            CHECK(hero->mapToScene(QPointF(0, 0)).y() < 0.0);
+            QMetaObject::invokeMethod(listView, "scrollToStart");
+            QCoreApplication::processEvents();
+            CHECK(hero->mapToScene(QPointF(0, 0)).y() == doctest::Approx(20.0).epsilon(1.0));
         }
     }
 }

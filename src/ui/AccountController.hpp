@@ -3,6 +3,7 @@
 #include "api/Types.hpp"
 
 #include "auth/BrowserCookieSource.hpp"
+#include "auth/BrowserSignIn.hpp"
 #include "net/Transport.hpp"
 
 #include <QObject>
@@ -43,6 +44,11 @@ class AccountController : public QObject {
     Q_PROPERTY(bool keyringLocked READ keyringLocked NOTIFY changed)
     Q_PROPERTY(QVariantList browserProfiles READ browserProfiles NOTIFY browserProfilesChanged)
     Q_PROPERTY(bool browserBusy READ browserBusy NOTIFY browserBusyChanged)
+    Q_PROPERTY(bool webSignInAvailable READ webSignInAvailable NOTIFY webSignInChanged)
+    Q_PROPERTY(bool webSignInActive READ webSignInActive NOTIFY webSignInChanged)
+    Q_PROPERTY(bool webSignInPreparing READ webSignInPreparing NOTIFY webSignInChanged)
+    Q_PROPERTY(QString webSignInStatus READ webSignInStatus NOTIFY webSignInChanged)
+    Q_PROPERTY(QString cookieConsentPlatform READ cookieConsentPlatform CONSTANT)
     Q_PROPERTY(QString username READ username NOTIFY changed)
     Q_PROPERTY(qint64 userId READ userId NOTIFY changed)
     Q_PROPERTY(QString displayName READ displayName NOTIFY changed)
@@ -76,6 +82,15 @@ public:
     [[nodiscard]] bool keyringLocked() const;
     [[nodiscard]] QVariantList browserProfiles() const;
     [[nodiscard]] bool browserBusy() const noexcept { return m_browserBusy; }
+    [[nodiscard]] bool webSignInAvailable() const noexcept { return m_webSignIn != nullptr; }
+    [[nodiscard]] bool webSignInActive() const noexcept;
+    [[nodiscard]] bool webSignInPreparing() const noexcept;
+    [[nodiscard]] QString webSignInStatus() const;
+    [[nodiscard]] QString cookieConsentPlatform() const;
+    void setBrowserSignIn(auth::IBrowserSignIn* signIn);
+    // Delays the initial startup /me check until proxy credentials have been loaded from the secret store.
+    void setWaitForProxyCredentials(bool wait);
+    void setProxyCredentialsReady();
     [[nodiscard]] const QString& username() const noexcept { return m_username; }
     // The signed-in user's SoundCloud id, 0 while nobody is signed in (or before /me answered).
     [[nodiscard]] api::Id userId() const noexcept { return m_userId; }
@@ -95,17 +110,22 @@ public:
     // Discovery reads profile metadata only. importBrowserToken() is called after explicit in-app consent.
     Q_INVOKABLE void discoverBrowsers();
     Q_INVOKABLE void importBrowserToken(const QString& profileId);
+    Q_INVOKABLE void startWebSignIn();
+    Q_INVOKABLE void cancelWebSignIn();
 
 Q_SIGNALS:
     void changed();
     void busyChanged();
     void browserProfilesChanged();
     void browserBusyChanged();
+    void webSignInChanged();
     // A toast; `actionId` is handled by App.triggerAction (e.g. "open-accounts").
     void notice(const QString& kind, const QString& message, const QString& actionLabel = {},
                 const QString& actionId = {});
     // Emitted on macOS when TCC blocks reading a browser's cookie database (Full Disk Access required).
     void browserDataBlocked();
+    // Emitted on Windows when a Chromium browser uses v20 App-Bound Encryption.
+    void browserAppBoundBlocked(const QString& profileLabel);
 
 private:
     void loadStored();
@@ -126,6 +146,7 @@ private:
     api::Session& m_session;
     auth::ISecretStore& m_secrets;
     auth::IBrowserCookieSource* m_browsers;
+    auth::IBrowserSignIn* m_webSignIn = nullptr;
     QVector<auth::BrowserProfile> m_profiles;
     net::RequestHandle m_verify;  // the interactive check of a candidate token
     net::RequestHandle m_check;   // the background check of the current session
@@ -137,6 +158,8 @@ private:
     bool m_busy = false;
     bool m_browserBusy = false;
     bool m_loadingStored = false;
+    bool m_waitForProxyCredentials = false;
+    bool m_pendingSessionCheck = false;
     QString m_username;
     api::Id m_userId = 0;
     QString m_displayName;

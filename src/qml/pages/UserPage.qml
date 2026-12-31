@@ -11,6 +11,8 @@ Item {
 
     required property UserDetail detail
     property bool isSelf: false
+    property real topInset: 0
+    property real topOverhang: 0
     property string subscriptionLabel: ""
     property string subscriptionTier: ""
     property string tab: "all"
@@ -94,6 +96,8 @@ Item {
     CollectionView {
         id: collection
         anchors.fill: parent
+        topInset: root.topInset
+        topOverhang: root.topOverhang
         model: listFilter.model
         mode: root.gridTab ? "grid" : "list"
         context: root.detail ? root.detail.username : ""
@@ -110,6 +114,7 @@ Item {
                 // --- Hero banner ("шапка профиля") ------------------------------------------------
                 Item {
                     id: hero
+                    objectName: "userHeroBanner"
                     width: parent.width
                     readonly property bool hasBanner: root.detail !== null && root.detail.banner.length > 0
                     // Matches SoundCloud's ~1240×260 (0.21) banner aspect ratio cleanly.
@@ -684,40 +689,61 @@ Item {
                         color: Theme.colors.textTertiary
                     }
 
-                    ListView {
-                        id: spotlightList
-                        readonly property real cardSize: 120 * Theme.scale
+                    Item {
                         width: parent.width
+                        readonly property real cardSize: 120 * Theme.scale
                         height: cardSize + Theme.space.sm + Theme.font.bodyStrong.pixelSize * 1.4
                                 + Theme.font.caption.pixelSize * 1.4 + Theme.space.sm
-                        orientation: ListView.Horizontal
-                        spacing: Theme.space.md
-                        clip: true
-                        boundsBehavior: Flickable.StopAtBounds
-                        model: root.detail ? root.detail.spotlight : null
-                        delegate: Card {
-                            id: spotCard
-                            width: spotlightList.cardSize
-                            coverSize: spotlightList.cardSize
-                            canLike: kind === "track" && (localOnly || (Account.signedIn && itemId > 0))
-                            liked: canLike && Catalog.likedRevision >= 0 && Catalog.isLiked(itemId)
-                            onActivated: {
-                                if (kind === "track")
-                                    Player.playCollection(root.detail.spotlight, index, root.detail.username)
-                                else if (kind === "playlist")
-                                    Window.window.openPlaylist(itemId)
-                                else if (kind === "user")
-                                    Window.window.openUser(itemId)
+
+                        Item {
+                            id: spotlightClip
+                            readonly property real padY: 10 * Theme.scale
+                            readonly property real padX: 8 * Theme.scale
+                            anchors.fill: parent
+                            anchors.topMargin: -padY
+                            anchors.bottomMargin: -padY
+                            anchors.leftMargin: -padX
+                            anchors.rightMargin: -padX
+                            clip: true
+
+                            ListView {
+                                id: spotlightList
+                                readonly property real cardSize: parent.parent.cardSize
+                                anchors.fill: parent
+                                anchors.topMargin: spotlightClip.padY
+                                anchors.bottomMargin: spotlightClip.padY
+                                anchors.leftMargin: spotlightClip.padX
+                                anchors.rightMargin: spotlightClip.padX
+                                orientation: ListView.Horizontal
+                                spacing: Theme.space.md
+                                clip: false
+                                boundsBehavior: Flickable.StopAtBounds
+                                model: root.detail ? root.detail.spotlight : null
+                                delegate: Card {
+                                    id: spotCard
+                                    width: spotlightList.cardSize
+                                    coverSize: spotlightList.cardSize
+                                    canLike: kind === "track" && (localOnly || (Account.signedIn && itemId > 0))
+                                    liked: canLike && Catalog.likedRevision >= 0 && Catalog.isLiked(itemId)
+                                    onActivated: {
+                                        if (kind === "track")
+                                            Player.playCollection(root.detail.spotlight, index, root.detail.username)
+                                        else if (kind === "playlist")
+                                            Window.window.openPlaylist(itemId)
+                                        else if (kind === "user")
+                                            Window.window.openUser(itemId)
+                                    }
+                                    onPlayRequested: {
+                                        if (kind === "track" || kind === "playlist")
+                                            Player.playCollection(root.detail.spotlight, index, root.detail.username)
+                                        else if (kind === "user")
+                                            Window.window.openUser(itemId)
+                                    }
+                                    onLikeRequested: Catalog.toggleLike(itemId)
+                                    onMenuRequested: point => Window.window.showCollectionMenu(
+                                                         root.detail.spotlight, index, root.detail.username, spotCard, point)
+                                }
                             }
-                            onPlayRequested: {
-                                if (kind === "track" || kind === "playlist")
-                                    Player.playCollection(root.detail.spotlight, index, root.detail.username)
-                                else if (kind === "user")
-                                    Window.window.openUser(itemId)
-                            }
-                            onLikeRequested: Catalog.toggleLike(itemId)
-                            onMenuRequested: point => Window.window.showCollectionMenu(
-                                                 root.detail.spotlight, index, root.detail.username, spotCard, point)
                         }
                     }
                 }
@@ -750,7 +776,7 @@ Item {
                         visible: (root.activeSource !== null && root.activeSource.count > 1) || listFilter.active
                         filter: listFilter
                         prompt: root.filterPrompt
-                        onSummoned: collection.view.positionViewAtBeginning()
+                        onSummoned: collection.scrollToStart()
                     }
                 }
             }
@@ -862,15 +888,24 @@ Item {
 
         Flickable {
             id: tabFlick
+            objectName: "profileTabFlick"
+            readonly property real glowPad: 20 * Theme.scale
+            readonly property bool overflows: trackItem.width > bar.width
             anchors.fill: parent
+            anchors.topMargin: -glowPad
+            anchors.bottomMargin: -glowPad
             contentWidth: trackItem.width
             contentHeight: height
-            clip: true
+            // Only clip when the tabs actually overflow a narrow window; `glowPad` keeps the active pill's glow
+            // unclipped vertically at every width.
+            clip: overflows
+            interactive: overflows
             boundsBehavior: Flickable.StopAtBounds
             flickableDirection: Flickable.HorizontalFlick
 
             Item {
                 id: trackItem
+                y: tabFlick.glowPad
                 width: bar.totalTabsWidth
                 height: bar.height
 

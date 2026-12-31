@@ -27,9 +27,11 @@
 #include <QTemporaryDir>
 
 #include <atomic>
+#include <chrono>
 #include <csignal>
 #include <map>
 #include <mutex>
+#include <thread>
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -1035,6 +1037,11 @@ TEST_SUITE("drm.backend")
         std::array<float, 8> latest{};
         REQUIRE(ring.copyLatest(latest) == latest.size());
         CHECK(latest[0] == doctest::Approx(0.39));
+
+        // Stale capture ring (no fresh callback within maxAgeMs) reports 0 so the visualizer decays cleanly.
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        CHECK(ring.copyLatest(latest, nullptr, /*maxAgeMs=*/1) == 0);
+        CHECK(ring.copyLatest(latest, nullptr, /*maxAgeMs=*/500) == latest.size());
 
         ring.reset(48000);
         CHECK(ring.copyLatest(latest, &rate) == 0);

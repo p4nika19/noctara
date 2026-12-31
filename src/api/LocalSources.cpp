@@ -332,7 +332,7 @@ Result<void> LocalSourceStore::upsert(LocalSource source)
     if (!oldCover.isEmpty()) {
         QFile::remove(oldCover);
     }
-    Q_EMIT sourceChanged(id);
+    Q_EMIT sourceChanged(id, true);
     Q_EMIT changed();
     return {};
 }
@@ -365,7 +365,7 @@ Result<void> LocalSourceStore::updateMetadata(Id trackId, const QString& title, 
     if (!oldCover.isEmpty()) {
         QFile::remove(oldCover);
     }
-    Q_EMIT sourceChanged(trackId);
+    Q_EMIT sourceChanged(trackId, false);
     Q_EMIT changed();
     return {};
 }
@@ -407,7 +407,7 @@ Result<void> LocalSourceStore::remove(Id trackId)
     if (!cover.isEmpty()) {
         QFile::remove(cover);
     }
-    Q_EMIT sourceChanged(trackId);
+    Q_EMIT sourceChanged(trackId, true);
     if (likesTouched) {
         Q_EMIT likesChanged();
     }

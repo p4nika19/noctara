@@ -56,8 +56,8 @@ SecretServiceStore::SecretServiceStore(QObject* parent)
 {
 }
 
-SecretServiceStore::SecretServiceStore(QString encryptedDirectory, QObject* parent)
-    : SecretServiceStore(makeSecretServiceKeyring(), std::move(encryptedDirectory), parent)
+SecretServiceStore::SecretServiceStore(const QString& encryptedDirectory, QObject* parent)
+    : SecretServiceStore(makeSecretServiceKeyring(encryptedDirectory), encryptedDirectory, parent)
 {
 }
 

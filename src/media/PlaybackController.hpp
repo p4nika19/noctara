@@ -78,8 +78,8 @@ class PlaybackController : public QObject {
     Q_PROPERTY(noctara::media::QueueModel* queue READ queueModel CONSTANT)
     // Real-time audio spectrum bands (32 floats in 0…1) and gentle phase, active only while a visualizer is visible.
     Q_PROPERTY(bool visualizerActive READ visualizerActive WRITE setVisualizerActive NOTIFY visualizerActiveChanged)
-    Q_PROPERTY(QList<float> visualizerLevels READ visualizerLevels NOTIFY visualizerChanged)
-    Q_PROPERTY(qreal visualizerPhase READ visualizerPhase NOTIFY visualizerChanged)
+    Q_PROPERTY(QList<float> visualizerLevels READ visualizerLevels NOTIFY visualizerLevelsChanged)
+    Q_PROPERTY(qreal visualizerPhase READ visualizerPhase NOTIFY visualizerPhaseChanged)
     Q_PROPERTY(bool visualizerPermissionDenied READ visualizerPermissionDenied NOTIFY visualizerPermissionDeniedChanged)
     Q_PROPERTY(bool canOpenVisualizerPermissionSettings READ canOpenVisualizerPermissionSettings CONSTANT)
 
@@ -171,6 +171,9 @@ public:
     [[nodiscard]] const QList<qreal>& cachedRanges() const noexcept { return m_cachedRanges; }
     [[nodiscard]] bool visualizerActive() const noexcept { return m_visualizerActive; }
     void setVisualizerActive(bool active);
+    // Lowers the live visualizer cadence from ~60 Hz to ~30 Hz while energy saving is active.
+    void setVisualizerEnergySaving(bool saving);
+    [[nodiscard]] int visualizerIntervalMs() const noexcept { return m_visualizerTimer.interval(); }
     [[nodiscard]] const QList<float>& visualizerLevels() const noexcept { return m_visualizerLevels; }
     [[nodiscard]] qreal visualizerPhase() const noexcept { return m_visualizerPhase; }
     [[nodiscard]] bool visualizerPermissionDenied() const noexcept { return m_visualizerPermissionDenied; }
@@ -207,7 +210,8 @@ Q_SIGNALS:
     void waveformChanged();
     void cachedRangesChanged();
     void visualizerActiveChanged();
-    void visualizerChanged();
+    void visualizerLevelsChanged();
+    void visualizerPhaseChanged();
     void visualizerPermissionDeniedChanged();
     // Emitted when OS audio capture permission is denied and the visualizer automatically reverts to the ambient wave.
     void visualizerPermissionReverted();
@@ -228,11 +232,13 @@ private:
     void onAdvanced();
     void onEnded();
     void onFailed(const Error& error);
+    void onLocalSourceChanged(api::Id id, bool audioChanged);
     // Moves on past an item that cannot play; the next one starts paused when `paused`.
     void skipAfterError(ErrorCode code, bool paused);
     void autoplay();
     void loadWaveform();
     void updateCachedRanges(bool force);
+    [[nodiscard]] int desiredVisualizerIntervalMs() const noexcept;
     void updateVisualizerTimer();
     void tickVisualizer();
     void onVisualizerPermissionDenied();
@@ -295,6 +301,8 @@ private:
     QSet<api::Id> m_hydratingUnplayable;
     bool m_reconcileQueued = false;
     bool m_visualizerActive = false;
+    bool m_visualizerEnergySaving = false;
+    bool m_visualizerHasEnergy = false;
     bool m_visualizerPermissionDenied = false;
     SpectrumAnalyzer m_spectrum;
     QList<float> m_visualizerLevels;

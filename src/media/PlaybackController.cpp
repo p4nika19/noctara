@@ -97,28 +97,8 @@ PlaybackController::PlaybackController(Dependencies dependencies, QObject* paren
     m_visualizerTimer.setInterval(16);
     connect(&m_visualizerTimer, &QTimer::timeout, this, &PlaybackController::tickVisualizer);
     if (m_localSources != nullptr) {
-        connect(m_localSources, &api::LocalSourceStore::sourceChanged, this, [this](qint64 id) {
-            bool touched = false;
-            for (const QueueItem& item : m_queue.items()) {
-                if (item.track.id == id) {
-                    api::Track updated = item.track;
-                    if (m_localSources->applyOverride(updated)) {
-                        m_queue.updateTrack(updated);
-                        touched = true;
-                    }
-                    break;
-                }
-            }
-            if (touched) {
-                m_queueModel.refresh();
-                if (const api::Track* cur = currentTrack(); cur != nullptr && cur->id == id) {
-                    m_duration = cur->durationMs;
-                    Q_EMIT trackChanged();
-                    Q_EMIT durationChanged();
-                    loadWaveform();
-                }
-            }
-        });
+        connect(m_localSources, &api::LocalSourceStore::sourceChanged, this,
+                [this](qint64 id, bool audioChanged) { onLocalSourceChanged(id, audioChanged); });
     }
     applySettings();
     applyGain();
@@ -671,7 +651,9 @@ void PlaybackController::startCurrent(std::int64_t startMs, bool paused)
                 skipAfterError(ErrorCode::NotPlayable, !m_pendingPlay);
                 return;
             }
-            startCurrent(startMs, !m_pendingPlay);  // paused or stopped meanwhile: it loads paused
+            const std::int64_t clampedStart =
+                (now->track.durationMs > 0 && startMs >= now->track.durationMs) ? 0 : startMs;
+            startCurrent(clampedStart, !m_pendingPlay);  // paused or stopped meanwhile: it loads paused
         });
         Q_EMIT stateChanged();
         return;
@@ -850,6 +832,76 @@ void PlaybackController::onFailed(const Error& error)
         m_error = static_cast<int>(error.code);
         Q_EMIT stateChanged();
         Q_EMIT problem(m_error);
+    }
+}
+
+void PlaybackController::onLocalSourceChanged(api::Id id, bool audioChanged)
+{
+    if (m_localSources == nullptr) {
+        return;
+    }
+    const bool hasNow = m_localSources->hasSource(id);
+    bool inQueue = false;
+    bool touched = false;
+    for (const QueueItem& item : m_queue.items()) {
+        if (item.track.id == id) {
+            inQueue = true;
+            api::Track updated = item.track;
+            if (m_localSources->applyOverride(updated)) {
+                if (id > 0 && !hasNow) {
+                    // Alternative source removed: refresh SoundCloud metadata/duration on next load.
+                    updated.stale = true;
+                }
+                m_queue.updateTrack(updated);
+                touched = true;
+            }
+            break;  // PlaybackQueue::updateTrack updates every occurrence of `id`.
+        }
+    }
+    if (!inQueue) {
+        return;
+    }
+    if (touched) {
+        m_queueModel.refresh();
+    }
+
+    // If the pre-prepared next track had its audio changed, drop and re-prepare it with the new source.
+    if (audioChanged && m_nextPrepared) {
+        if (const std::optional<int> following = m_queue.following();
+            following && m_queue.items()[static_cast<std::size_t>(*following)].track.id == id) {
+            m_nextPrepared = false;
+            m_active->setNext(std::nullopt);
+            prepareFollowing();
+        }
+    }
+
+    const api::Track* cur = currentTrack();
+    if (cur == nullptr || cur->id != id) {
+        return;
+    }
+
+    if (audioChanged) {
+        if (m_started && !m_ended) {
+            // Hot-swap the active backend to the new audio source without losing position or play state.
+            const std::int64_t pos = position();
+            const bool wasPlaying = playing() || m_pendingPlay;
+            const std::int64_t startMs =
+                (cur->durationMs > 0 && pos >= cur->durationMs) ? 0 : std::max<std::int64_t>(0, pos);
+            startCurrent(startMs, !wasPlaying);
+            return;
+        }
+        if (m_error >= 0 && hasNow) {
+            // A previously unplayable/blocked track now has a local source: clear its error and load paused.
+            startCurrent(0, true);
+            return;
+        }
+    }
+
+    if (touched || audioChanged) {
+        m_duration = cur->durationMs;
+        Q_EMIT trackChanged();
+        Q_EMIT durationChanged();
+        loadWaveform();
     }
 }
 
@@ -1434,10 +1486,11 @@ void PlaybackController::setVisualizerActive(bool active)
         m_visualizerTimer.stop();
         m_visualizerClock.invalidate();
         m_spectrum.reset();
-        const bool hadValues = std::ranges::any_of(m_visualizerLevels, [](float v) { return v > 0.0F; });
+        m_visualizerHasEnergy = false;
+        const bool hadValues = std::ranges::any_of(std::as_const(m_visualizerLevels), [](float v) { return v > 0.0F; });
         if (hadValues) {
             m_visualizerLevels.fill(0.0F);
-            Q_EMIT visualizerChanged();
+            Q_EMIT visualizerLevelsChanged();
         }
     } else {
         m_visualizerClock.restart();
@@ -1446,14 +1499,40 @@ void PlaybackController::setVisualizerActive(bool active)
     Q_EMIT visualizerActiveChanged();
 }
 
+void PlaybackController::setVisualizerEnergySaving(bool saving)
+{
+    if (m_visualizerEnergySaving == saving) {
+        return;
+    }
+    m_visualizerEnergySaving = saving;
+    updateVisualizerTimer();
+}
+
+int PlaybackController::desiredVisualizerIntervalMs() const noexcept
+{
+    constexpr int kActiveIntervalMs = 16;   // ~60 Hz while actively playing on AC power
+    constexpr int kLowRateIntervalMs = 33;  // ~30 Hz during energy saving or calm paused/idle drift
+    if (m_visualizerEnergySaving) {
+        return kLowRateIntervalMs;
+    }
+    const bool livePlaying =
+        m_started && m_active->state() == BackendState::Playing && m_active->supportsAudioSamples();
+    return (livePlaying || m_visualizerHasEnergy) ? kActiveIntervalMs : kLowRateIntervalMs;
+}
+
 void PlaybackController::updateVisualizerTimer()
 {
     if (!m_visualizerActive) {
         m_visualizerTimer.stop();
         return;
     }
-    // Keep a gentle ~60 Hz clock running while the discovery cards are visible in visualizer mode so paused/idle
-    // playback flows with a soft, calm idle wave instead of freezing. Stopped completely when off-screen or inactive.
+    // Keep a gentle clock running while the discovery cards are visible in visualizer mode so paused/idle
+    // playback flows with a soft, calm idle wave instead of freezing (~30 Hz when idle or energy saving, ~60 Hz
+    // while music is playing on AC power). Stopped completely when off-screen or inactive.
+    const int interval = desiredVisualizerIntervalMs();
+    if (m_visualizerTimer.interval() != interval) {
+        m_visualizerTimer.setInterval(interval);
+    }
     if (!m_visualizerTimer.isActive()) {
         m_visualizerClock.restart();
         m_visualizerTimer.start();
@@ -1468,7 +1547,7 @@ void PlaybackController::tickVisualizer()
     }
     const double elapsedSec =
         m_visualizerClock.isValid() ? static_cast<double>(m_visualizerClock.restart()) / 1000.0 : (1.0 / 60.0);
-    const double dt = std::clamp(elapsedSec, 0.001, 0.05);
+    const double dt = std::clamp(elapsedSec, 0.001, 0.1);
     const auto dtF = static_cast<float>(dt);
 
     if (m_started && m_active->state() == BackendState::Playing && m_active->supportsAudioSamples()) {
@@ -1486,11 +1565,29 @@ void PlaybackController::tickVisualizer()
     }
 
     const auto& bands = m_spectrum.bands();
+    // Inspect via const reference first so idle ticks (all 0.0) never detach/reallocate the implicitly shared QList.
+    const auto& currentLevels = std::as_const(m_visualizerLevels);
+    bool levelsChanged = false;
+    bool hasEnergy = false;
     double energySum = 0.0;
     for (std::size_t i = 0; i < bands.size(); ++i) {
-        m_visualizerLevels[static_cast<qsizetype>(i)] = bands[i];
-        energySum += static_cast<double>(bands[i]);
+        const float b = bands[i];
+        if (b > 0.0F) {
+            hasEnergy = true;
+        }
+        if (currentLevels[static_cast<qsizetype>(i)] != b) {
+            levelsChanged = true;
+        }
+        energySum += static_cast<double>(b);
     }
+    m_visualizerHasEnergy = hasEnergy;
+    if (levelsChanged) {
+        for (std::size_t i = 0; i < bands.size(); ++i) {
+            m_visualizerLevels[static_cast<qsizetype>(i)] = bands[i];
+        }
+        Q_EMIT visualizerLevelsChanged();
+    }
+
     const double meanEnergy = bands.empty() ? 0.0 : (energySum / static_cast<double>(bands.size()));
     // Soft idle drift (~48 s/cycle) when silent/paused, accelerating smoothly into lively flow when music plays.
     constexpr double kIdleCyclesPerSec = 1.0 / 48.0;
@@ -1498,8 +1595,12 @@ void PlaybackController::tickVisualizer()
     const double speed =
         kIdleCyclesPerSec + ((kActiveCyclesPerSec - kIdleCyclesPerSec) * std::clamp(meanEnergy * 1.8, 0.0, 1.0));
     m_visualizerPhase = std::fmod(m_visualizerPhase + (dt * speed), 1.0);
+    Q_EMIT visualizerPhaseChanged();
 
-    Q_EMIT visualizerChanged();
+    const int interval = desiredVisualizerIntervalMs();
+    if (m_visualizerTimer.interval() != interval) {
+        m_visualizerTimer.setInterval(interval);
+    }
 }
 
 void PlaybackController::saveSession()

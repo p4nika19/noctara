@@ -35,24 +35,33 @@ struct WinChromiumBrowser {
 
 constexpr std::array kChromiumBrowsers{
     WinChromiumBrowser{"chrome", "Google Chrome", "Google/Chrome/User Data", false},
+    WinChromiumBrowser{"chrome-beta", "Google Chrome Beta", "Google/Chrome Beta/User Data", false},
     WinChromiumBrowser{"chromium", "Chromium", "Chromium/User Data", false},
     WinChromiumBrowser{"edge", "Microsoft Edge", "Microsoft/Edge/User Data", false},
     WinChromiumBrowser{"brave", "Brave", "BraveSoftware/Brave-Browser/User Data", false},
     WinChromiumBrowser{"vivaldi", "Vivaldi", "Vivaldi/User Data", false},
+    WinChromiumBrowser{"yandex", "Yandex Browser", "Yandex/YandexBrowser/User Data", false},
     WinChromiumBrowser{"opera", "Opera", "Opera Software/Opera Stable", true},
     WinChromiumBrowser{"opera-gx", "Opera GX", "Opera Software/Opera GX Stable", true},
+    WinChromiumBrowser{"arc", "Arc", "Packages/TheBrowserCompany.Arc_ttt1ap7aakyb4/LocalCache/Local/Arc/User Data",
+                       false},
 };
 
 struct WinFirefoxBrowser {
     const char* key;
     const char* name;
     const char* relPath;
+    bool local = false;
 };
 
 constexpr std::array kFirefoxBrowsers{
-    WinFirefoxBrowser{"firefox", "Firefox", "Mozilla/Firefox"},
-    WinFirefoxBrowser{"librewolf", "LibreWolf", "LibreWolf"},
-    WinFirefoxBrowser{"zen", "Zen", "zen"},
+    WinFirefoxBrowser{"firefox", "Firefox", "Mozilla/Firefox", false},
+    WinFirefoxBrowser{"firefox-msix", "Firefox",
+                      "Packages/Mozilla.Firefox_n80bbvh6b1yt2/LocalCache/Roaming/Mozilla/Firefox", true},
+    WinFirefoxBrowser{"librewolf", "LibreWolf", "LibreWolf", false},
+    WinFirefoxBrowser{"zen", "Zen", "zen", false},
+    WinFirefoxBrowser{"floorp", "Floorp", "Floorp", false},
+    WinFirefoxBrowser{"waterfox", "Waterfox", "Waterfox", false},
 };
 
 QString localAppData(const QString& home)
@@ -118,7 +127,8 @@ QVector<BrowserProfile> discoverPlatformProfiles(const QString& home, const QStr
     }
     for (const auto& browser : kFirefoxBrowsers) {
         const FirefoxBrowserSpec spec{browser.key, browser.name};
-        const BrowserRoot root{roaming + u'/' + QString::fromLatin1(browser.relPath), BrowserInstall::Native};
+        const QString base = browser.local ? local : roaming;
+        const BrowserRoot root{base + u'/' + QString::fromLatin1(browser.relPath), BrowserInstall::Native};
         addFirefoxRoot(profiles, seen, spec, root);
     }
     return profiles;
@@ -140,9 +150,13 @@ Result<std::optional<QByteArray>> platformSafeStoragePassword(const BrowserProfi
     if (!file.open(QIODevice::ReadOnly)) {
         return fail(ErrorCode::PermissionDenied, "Could not read browser Local State");
     }
-    const QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
-    const QString encoded = root.value(u"os_crypt").toObject().value(u"encrypted_key").toString();
+    const QJsonObject osCrypt = root.value(u"os_crypt").toObject();
+    const QString encoded = osCrypt.value(u"encrypted_key").toString();
     if (encoded.isEmpty()) {
+        if (!osCrypt.value(u"app_bound_encrypted_key").toString().isEmpty()) {
+            return fail(ErrorCode::BrowserAppBoundEncrypted,
+                        "Browser uses Windows App-Bound Encryption (v20) without a DPAPI encrypted_key");
+        }
         return std::nullopt;
     }
     QByteArray decoded = QByteArray::fromBase64(encoded.toLatin1());
@@ -167,6 +181,27 @@ Result<std::optional<QByteArray>> platformSafeStoragePassword(const BrowserProfi
     ::SecureZeroMemory(outBlob.pbData, outBlob.cbData);
     ::LocalFree(outBlob.pbData);
     return key;
+}
+
+std::optional<QByteArray> decryptLegacyPlatformCookie(QByteArrayView encrypted)
+{
+    // Windows DPAPI blobs start with version 1 (01 00 00 00) followed by the standard DPAPI provider GUID prefix.
+    constexpr std::array<unsigned char, 8> kDpapiHeader{0x01, 0x00, 0x00, 0x00, 0xD0, 0x8C, 0x9D, 0xDF};
+    if (encrypted.size() <= static_cast<qsizetype>(kDpapiHeader.size()) ||
+        std::memcmp(encrypted.data(), kDpapiHeader.data(), kDpapiHeader.size()) != 0) {
+        return std::nullopt;
+    }
+    DATA_BLOB inBlob{};
+    inBlob.pbData = reinterpret_cast<BYTE*>(const_cast<char*>(encrypted.data()));
+    inBlob.cbData = static_cast<DWORD>(encrypted.size());
+    DATA_BLOB outBlob{};
+    if (::CryptUnprotectData(&inBlob, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &outBlob) == 0) {
+        return std::nullopt;
+    }
+    QByteArray plain(reinterpret_cast<const char*>(outBlob.pbData), static_cast<qsizetype>(outBlob.cbData));
+    ::SecureZeroMemory(outBlob.pbData, outBlob.cbData);
+    ::LocalFree(outBlob.pbData);
+    return plain;
 }
 
 }  // namespace detail

@@ -44,6 +44,10 @@ public:
 
     [[nodiscard]] bool isInstalled() const { return command().has_value(); }
     [[nodiscard]] bool isInstalling() const { return m_installer.running(); }
+    // Installed Electron binary + app folder, or nullopt when not installed yet.
+    [[nodiscard]] std::optional<HelperCommand> helperCommand() const { return command(); }
+    // Network switches & proxy configuration for an isolated helper process (starts SocksRelay when needed).
+    [[nodiscard]] HelperNetwork signInNetworkPlan() { return networkPlan(); }
 
     Q_INVOKABLE void install(bool force = false, bool direct = false);
     Q_INVOKABLE void reinstall(bool direct = false);

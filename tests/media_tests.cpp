@@ -344,6 +344,7 @@ public:
     void setGain(double value) override { gain = value; }
     void setCrossfade(std::int64_t ms) override { crossfade = ms; }
     void setVisualizerEnabled(bool enabled) override { visualizerEnabled = enabled; }
+    [[nodiscard]] bool supportsAudioSamples() const override { return audioSamplesAvailable; }
     void retryVisualizerPermission() override { ++retryPermissionCalls; }
     [[nodiscard]] bool supportsVisualizerPermissionSettings() const override { return supportsPermSettings; }
     void openVisualizerPermissionSettings() override { ++openPermissionSettingsCalls; }
@@ -371,6 +372,7 @@ public:
     double gain = -1;
     std::int64_t crossfade = -1;
     bool visualizerEnabled = false;
+    bool audioSamplesAvailable = false;
     bool supportsPermSettings = false;
     int retryPermissionCalls = 0;
     int openPermissionSettingsCalls = 0;
@@ -2026,6 +2028,29 @@ TEST_SUITE("media.normalization")
         }
         CHECK_FALSE(stillActive);
 
+        // Pure DC offset must be stripped so constant bias never leaks into sub-bass bands.
+        analyzer.reset();
+        std::array<float, SpectrumAnalyzer::kFftSize> dcOnly{};
+        dcOnly.fill(0.5F);
+        for (int pass = 0; pass < 4; ++pass) {
+            analyzer.analyze(dcOnly, 48000);
+        }
+        for (const float band : analyzer.bands()) {
+            CHECK(band == doctest::Approx(0.0));
+        }
+
+        // Sub-bin interpolation distinguishes low-bass frequencies across bands 0..6 instead of repeating bin 1.
+        analyzer.reset();
+        std::array<float, SpectrumAnalyzer::kFftSize> low120{};
+        for (std::size_t i = 0; i < SpectrumAnalyzer::kFftSize; ++i) {
+            low120[i] =
+                static_cast<float>(0.6 * std::sin(2.0 * std::numbers::pi * 120.0 * static_cast<double>(i) / 48000.0));
+        }
+        for (int pass = 0; pass < 6; ++pass) {
+            analyzer.analyze(low120, 48000);
+        }
+        CHECK(analyzer.bands()[5] > analyzer.bands()[0]);
+
         // Mixer audio tap captures pre-volume mono samples only while enabled.
         constexpr AudioFormat kFmt{.sampleRate = 48000, .channels = 2};
         auto ring = std::make_shared<PcmRing>(2, 4096);
@@ -2103,6 +2128,40 @@ TEST_SUITE("media.normalization")
         CHECK(player.store.stringValue(settings::keys::DiscoveryWaveMode) == u"visualizer");
     }
 
+    TEST_CASE("PlaybackController adapts visualizer cadence for active playback, idle drift and energy saving")
+    {
+        Player player({}, {{1, apiTrack(1)}});
+        player.backend.audioSamplesAvailable = true;
+
+        // While paused/idle, the visualizer ticks at ~30 Hz (33 ms) instead of 60 Hz.
+        QSignalSpy levelsSpy(player.controller.get(), &PlaybackController::visualizerLevelsChanged);
+        QSignalSpy phaseSpy(player.controller.get(), &PlaybackController::visualizerPhaseChanged);
+        player.controller->setVisualizerActive(true);
+        CHECK(player.controller->visualizerIntervalMs() == 33);
+
+        // Wait for at least one idle tick: phase advances, while all-zero levels emit nothing (zero QList detach).
+        CHECK(phaseSpy.wait(500));
+        CHECK(phaseSpy.size() >= 1);
+        CHECK(levelsSpy.isEmpty());
+
+        // Starting playback on AC power immediately switches up to ~60 Hz (16 ms).
+        player.controller->playTracks({apiTrack(1)}, 0, {});
+        CHECK(player.controller->playing());
+        CHECK(player.controller->visualizerIntervalMs() == 16);
+
+        // Energy saving throttles live visualization down to ~30 Hz (33 ms) without freezing it.
+        player.controller->setVisualizerEnergySaving(true);
+        CHECK(player.controller->visualizerIntervalMs() == 33);
+        player.controller->setVisualizerEnergySaving(false);
+        CHECK(player.controller->visualizerIntervalMs() == 16);
+
+        // Pausing returns to the 30 Hz calm idle cadence.
+        player.controller->pause();
+        CHECK(player.controller->visualizerIntervalMs() == 33);
+
+        player.controller->setVisualizerActive(false);
+    }
+
     TEST_CASE("PlaybackController exposes canAttachSource and hasLocalSource for the current track")
     {
         api::Track normal = apiTrack(10);
@@ -2119,5 +2178,108 @@ TEST_SUITE("media.normalization")
         player.controller->next();
         CHECK(player.controller->canAttachSource());
         CHECK_FALSE(player.controller->hasLocalSource());
+    }
+
+    TEST_CASE("attaching or replacing an alternative source hot-swaps active playback and next track without resetting")
+    {
+        QTemporaryDir dir;
+        REQUIRE(dir.isValid());
+        api::LocalSourceStore localSources(dir.path());
+        REQUIRE(QDir().mkpath(localSources.filesDir()));
+        const QString fileA = localSources.filesDir() + QStringLiteral("/11_v1.mp3");
+        const QString fileB = localSources.filesDir() + QStringLiteral("/11_v2.mp3");
+        const QString fileNext = localSources.filesDir() + QStringLiteral("/12_v1.mp3");
+        for (const QString& p : {fileA, fileB, fileNext}) {
+            QFile f(p);
+            REQUIRE(f.open(QIODevice::WriteOnly));
+            REQUIRE(f.write("ID3") == 3);
+        }
+
+        api::Track snip = apiTrack(11);
+        snip.policy = api::Policy::Snip;
+        snip.durationMs = 30'000;
+        snip.transcodings[0].snipped = true;
+        snip.transcodings[0].durationMs = 30'000;
+
+        api::Track nextTrack = apiTrack(12);
+        nextTrack.policy = api::Policy::Snip;
+        nextTrack.durationMs = 30'000;
+        nextTrack.transcodings[0].snipped = true;
+        nextTrack.transcodings[0].durationMs = 30'000;
+
+        settings::SettingsStore store(settings::Schema::builtin());
+        FakeClient client;
+        client.known = {{11, snip}, {12, nextTrack}};
+        FakeBackend backend;
+        PlaybackController controller(PlaybackController::Dependencies{
+            .settings = store, .api = client, .cache = nullptr, .native = backend, .localSources = &localSources});
+        backend.usedBy = &controller;
+
+        // 1. Start playing the 30-second preview; advance to 12 s (which also pre-prepares track 12).
+        controller.playTracks({snip, nextTrack}, 0, {});
+        REQUIRE(backend.loads.size() == 1);
+        CHECK(backend.loads.back().localFile.isEmpty());
+        CHECK(controller.duration() == 30'000);
+        backend.setPosition(12'000);
+        REQUIRE(backend.next.has_value());
+        CHECK(backend.next->localFile.isEmpty());
+
+        // 2. Attach a full-length alternative source while track 11 is playing at 12 s: backend hot-swaps to
+        //    the local file at 12 s while staying playing, updates duration to 210 s, and clears the stale 30 s next.
+        api::LocalSource srcA;
+        srcA.trackId = 11;
+        srcA.audioFile = QStringLiteral("11_v1.mp3");
+        srcA.durationMs = 210'000;
+        srcA.title = snip.title;
+        srcA.artist = snip.artist();
+        REQUIRE(localSources.upsert(srcA).has_value());
+
+        REQUIRE(backend.loads.size() == 2);
+        CHECK(backend.loads.back().localFile == fileA);
+        CHECK(backend.startPositions.back() == 12'000);
+        CHECK(backend.state() == BackendState::Playing);
+        CHECK(controller.duration() == 210'000);
+        CHECK(controller.hasLocalSource());
+
+        // 3. Metadata-only edit must NOT reload or interrupt active playback.
+        REQUIRE(localSources.updateMetadata(11, QStringLiteral("Renamed"), QStringLiteral("Artist"), {}).has_value());
+        CHECK(backend.loads.size() == 2);
+
+        // 4. Pause at 45 s and replace the alternative audio: hot-swaps at 45 s while staying paused.
+        controller.pause();
+        backend.setPosition(45'000);
+        api::LocalSource srcB = srcA;
+        srcB.audioFile = QStringLiteral("11_v2.mp3");
+        srcB.durationMs = 225'000;
+        REQUIRE(localSources.upsert(srcB).has_value());
+
+        REQUIRE(backend.loads.size() == 3);
+        CHECK(backend.loads.back().localFile == fileB);
+        CHECK(backend.startPositions.back() == 45'000);
+        CHECK(backend.state() == BackendState::Paused);
+        CHECK(controller.duration() == 225'000);
+
+        // 5. Prepare track 12 near end of track 11, then attach an alternative source to track 12:
+        //    the pre-prepared next source is updated immediately to the new local file.
+        backend.setPosition(210'000);
+        REQUIRE(backend.next.has_value());
+        CHECK(backend.next->info.key.trackId == u"12");
+        CHECK(backend.next->localFile.isEmpty());
+
+        api::LocalSource srcNext;
+        srcNext.trackId = 12;
+        srcNext.audioFile = QStringLiteral("12_v1.mp3");
+        srcNext.durationMs = 195'000;
+        REQUIRE(localSources.upsert(srcNext).has_value());
+        REQUIRE(backend.next.has_value());
+        CHECK(backend.next->localFile == fileNext);
+        CHECK(backend.loads.size() == 3);  // current track 11 was not interrupted
+
+        // 6. Removing the alternative source of the active track reloads back to SoundCloud without crashing.
+        REQUIRE(localSources.remove(11).has_value());
+        CHECK_FALSE(controller.hasLocalSource());
+        REQUIRE(test::waitUntil([&] { return backend.loads.size() == 4; }));
+        CHECK(backend.loads.back().localFile.isEmpty());
+        CHECK(backend.startPositions.back() == 0);  // 210 s > 30 s preview duration -> clamped safely to 0
     }
 }

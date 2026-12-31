@@ -5,18 +5,17 @@ import "../components"
 
 // Home: date and greeting, the now-playing card, then recently played and the feed (signed in) or the current
 // charts (signed out), as rows of cards.
-Flickable {
+Item {
     id: root
 
     // Main.qml lets this page run on under the floating player bar; the last row can still scroll clear of it.
     readonly property real overhang: Window.window && Window.window.contentOverhang !== undefined
                                      ? Window.window.contentOverhang : 0
-
-    contentHeight: column.implicitHeight + Theme.space.xxl
-    bottomMargin: overhang
-    clip: true
-    boundsBehavior: Flickable.StopAtBounds
-    ScrollBar.vertical: ScrollBar { endInset: root.overhang }
+    // Horizontal bleed for the vertical clip so the hero panel shadow, cover accent glow and discovery card
+    // shadows fade naturally past the page margins instead of slicing vertically at x = 0 or x = width.
+    readonly property real sideBleed: 64 * Theme.scale
+    property alias contentY: scroller.contentY
+    property alias contentHeight: scroller.contentHeight
 
     // The page stays alive once visited: the date and greeting follow the clock while shown and catch up when the
     // page comes back.
@@ -57,9 +56,30 @@ Flickable {
     // windows without jumping on the 60-second clock tick.
     property int greetingSeed: Math.floor(Math.random() * 0x40000000)
 
+    Item {
+        id: homeClip
+        objectName: "homePageClip"
+        anchors.fill: parent
+        anchors.leftMargin: -root.sideBleed
+        anchors.rightMargin: -root.sideBleed
+        clip: true
+
+        Flickable {
+            id: scroller
+            x: root.sideBleed
+            width: root.width
+            height: parent.height
+            contentWidth: width
+            contentHeight: column.implicitHeight + Theme.space.xxl
+            bottomMargin: root.overhang
+            clip: false
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.VerticalFlick
+            ScrollBar.vertical: ScrollBar { endInset: root.overhang }
+
     Column {
         id: column
-        width: root.width
+        width: scroller.width
         spacing: Theme.space.xl
 
         Column {
@@ -121,6 +141,7 @@ Flickable {
 
             GlassPanel {
                 id: hero
+                objectName: "homeHeroPanel"
                 width: column.width
                 height: heroRow.implicitHeight + Theme.space.xl * 2
                 radius: Theme.radius.lg
@@ -243,11 +264,15 @@ Flickable {
                 readonly property bool homeShown: root.visible
                     && (!Window.window || Window.window.page === undefined
                         || (Window.window.page === "home" && Window.window.detail === null))
+                readonly property bool inViewport: scroller.height <= 0 || discoveryLoader.height <= 0
+                    || (scroller.contentY < discoveryLoader.y + discoveryLoader.height
+                        && scroller.contentY + scroller.height > discoveryLoader.y)
                 readonly property bool animating: Theme.glass.discoveryAnimated
                     && Window.window && Window.window.active
                     && Window.window.visibility !== Window.Minimized
                     && !Window.window.fullPlayer
-                readonly property bool visualizerRunning: visualizerMode && homeShown && animating
+                readonly property bool visualizerRunning: visualizerMode && homeShown && inViewport && animating
+                readonly property bool ambientRunning: !visualizerMode && homeShown && inViewport && animating
 
                 function syncVisualizer() {
                     if (Player.visualizerActive !== undefined)
@@ -260,16 +285,24 @@ Flickable {
                         Player.visualizerActive = false
                 }
 
-                NumberAnimation {
-                    id: waveAnim
-                    target: discoveryRow
-                    property: "waveProgress"
-                    from: 0.0
-                    to: 1.0
-                    duration: 36000
-                    loops: Animation.Infinite
-                    running: discoveryRow.homeShown && !discoveryRow.visualizerMode
-                    paused: running && !discoveryRow.animating
+                // Drive the slow 36 s decorative drift at ~30 FPS instead of display-rate NumberAnimation (up to
+                // 180 Hz): ~1 px/frame looks identical while keeping the GPU in its lowest power state.
+                Timer {
+                    id: waveTimer
+                    interval: 33
+                    repeat: true
+                    property double lastTickMs: 0
+                    running: discoveryRow.ambientRunning
+                    onRunningChanged: {
+                        if (running)
+                            lastTickMs = Date.now()
+                    }
+                    onTriggered: {
+                        const now = Date.now()
+                        const dt = lastTickMs > 0 ? Math.min(Math.max(now - lastTickMs, 1), 100) : interval
+                        lastTickMs = now
+                        discoveryRow.waveProgress = (discoveryRow.waveProgress + dt / 36000.0) % 1.0
+                    }
                 }
 
                 DiscoveryCard {
@@ -321,6 +354,8 @@ Flickable {
             model: Catalog.charts
             context: qsTr("Charts")
             emptyText: ""
+        }
+    }
         }
     }
 
@@ -482,109 +517,24 @@ Flickable {
             Component.onCompleted: requestPaint()
         }
 
-        // 2. Continuous flowing wave curves: painted once onto a periodic strip and translated via GPU matrix
-        // (0% CPU, 0 Canvas redraws, 0 main thread overhead while animating).
-        Item {
-            id: waveContainer
+        // 2. Unified twin wave ribbons (ambient flowing wave or live audio visualizer), rendered via GPU
+        // vertex geometry with rounded-corner masking and zero offscreen Canvas texture memory.
+        DiscoveryWaveItem {
+            id: waveVisualizer
+            objectName: "discoveryWaveVisualizer"
             anchors.fill: parent
-            clip: true
-
-            Canvas {
-                id: waveCanvas
-                visible: !card.visualizerMode
-                y: 0
-                height: card.height
-                readonly property real period: card.totalRowWidth > 0 ? card.totalRowWidth : (card.width * 2 + card.rowSpacing)
-                width: card.width + period
-                x: -(card.waveProgress * period)
-                renderTarget: Canvas.Image
-
-                onPaint: {
-                    if (width <= 0 || height <= 0)
-                        return
-                    var ctx = getContext("2d")
-                    if (!ctx)
-                        return
-                    ctx.clearRect(0, 0, width, height)
-                    ctx.save()
-
-                    var globalOffset = card.cardIndex * (card.width + card.rowSpacing)
-                    var L = period > 0 ? period : 1
-                    var step = 4 * Theme.scale
-
-                    // Primary continuous wave ribbon (harmonic period L)
-                    ctx.strokeStyle = card.waveColor1
-                    ctx.lineWidth = 2.5 * Theme.scale
-                    ctx.lineCap = "round"
-                    ctx.lineJoin = "round"
-                    ctx.beginPath()
-                    var first = true
-                    for (var lx = -10; lx <= width + 10; lx += step) {
-                        var gx = globalOffset + lx
-                        var y1 = height * 0.55
-                              + height * 0.22 * Math.sin((gx / L) * Math.PI * 4)
-                              + height * 0.10 * Math.cos((gx / L) * Math.PI * 8)
-                        if (first) {
-                            ctx.moveTo(lx, y1)
-                            first = false
-                        } else {
-                            ctx.lineTo(lx, y1)
-                        }
-                    }
-                    ctx.stroke()
-
-                    // Secondary harmonious ethereal ribbon (harmonic period L)
-                    ctx.strokeStyle = card.waveColor2
-                    ctx.lineWidth = 1.5 * Theme.scale
-                    ctx.lineCap = "round"
-                    ctx.lineJoin = "round"
-                    ctx.beginPath()
-                    first = true
-                    for (var lx2 = -10; lx2 <= width + 10; lx2 += step) {
-                        var gx2 = globalOffset + lx2
-                        var y2 = height * 0.42
-                              + height * 0.18 * Math.cos((gx2 / L) * Math.PI * 6 + 1.2)
-                              + height * 0.07 * Math.sin((gx2 / L) * Math.PI * 10)
-                        if (first) {
-                            ctx.moveTo(lx2, y2)
-                            first = false
-                        } else {
-                            ctx.lineTo(lx2, y2)
-                        }
-                    }
-                    ctx.stroke()
-
-                    ctx.restore()
-                }
-
-                onPeriodChanged: {
-                    waveCanvas.requestPaint()
-                    bgCanvas.requestPaint()
-                }
-                onWidthChanged: requestPaint()
-                onHeightChanged: requestPaint()
-                property bool darkTheme: Theme.dark
-                onDarkThemeChanged: requestPaint()
-                property real uiScale: Theme.scale
-                onUiScaleChanged: requestPaint()
-                Component.onCompleted: requestPaint()
-            }
-
-            DiscoveryWaveItem {
-                id: waveVisualizer
-                objectName: "discoveryWaveVisualizer"
-                anchors.fill: parent
-                visible: card.visualizerMode
-                levels: card.visualizerMode && Player.visualizerLevels !== undefined ? Player.visualizerLevels : []
-                phase: card.visualizerMode && Player.visualizerPhase !== undefined ? Player.visualizerPhase : 0
-                primaryColor: card.waveColor1
-                secondaryColor: card.waveColor2
-                cardIndex: card.cardIndex
-                totalRowWidth: card.totalRowWidth
-                rowSpacing: card.rowSpacing
-                cornerRadius: card.radius
-                uiScale: Theme.scale
-            }
+            visualizerMode: card.visualizerMode
+            levels: card.visualizerMode && Player.visualizerLevels !== undefined ? Player.visualizerLevels : []
+            phase: card.visualizerMode
+                   ? (Player.visualizerPhase !== undefined ? Player.visualizerPhase : 0)
+                   : card.waveProgress
+            primaryColor: card.waveColor1
+            secondaryColor: card.waveColor2
+            cardIndex: card.cardIndex
+            totalRowWidth: card.totalRowWidth
+            rowSpacing: card.rowSpacing
+            cornerRadius: card.radius
+            uiScale: Theme.scale
         }
 
         // Subtle tinted card border
@@ -791,33 +741,56 @@ Flickable {
             color: Theme.colors.textPrimary
             Accessible.role: Accessible.Heading
         }
-        ListView {
-            id: cards
+        Item {
             width: parent.width
             height: cardRow.cardWidth + Theme.font.bodyStrong.pixelSize * 1.4 + Theme.font.caption.pixelSize * 1.4
                     + Theme.space.lg
-            orientation: ListView.Horizontal
-            spacing: Theme.space.lg
-            clip: true
-            reuseItems: true
-            boundsBehavior: Flickable.StopAtBounds
-            model: cardRow.model
             visible: cardRow.model.count > 0
-            delegate: Card {
-                width: cardRow.cardWidth
-                canLike: kind === "track" && (localOnly || (Account.signedIn && itemId > 0))
-                liked: canLike && Catalog.likedRevision >= 0 && Catalog.isLiked(itemId)
-                onActivated: {
-                    if (kind === "track")
-                        Player.playCollection(cardRow.model, index, cardRow.context)
-                    else if (kind === "playlist")
-                        Window.window.openPlaylist(itemId)
-                    else
-                        Window.window.openUser(itemId)
+
+            // Extra padding around the horizontal ListView clip keeps hovered card scale (1.02) and card
+            // action-button halos from being shaved off at the top, bottom or first-card left edge.
+            Item {
+                id: cardsClip
+                objectName: "homeCardRowClip"
+                readonly property real padY: 12 * Theme.scale
+                readonly property real padX: 8 * Theme.scale
+                anchors.fill: parent
+                anchors.topMargin: -padY
+                anchors.bottomMargin: -padY
+                anchors.leftMargin: -padX
+                anchors.rightMargin: -padX
+                clip: true
+
+                ListView {
+                    id: cards
+                    anchors.fill: parent
+                    anchors.topMargin: cardsClip.padY
+                    anchors.bottomMargin: cardsClip.padY
+                    anchors.leftMargin: cardsClip.padX
+                    anchors.rightMargin: cardsClip.padX
+                    orientation: ListView.Horizontal
+                    spacing: Theme.space.lg
+                    clip: false
+                    reuseItems: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    model: cardRow.model
+                    delegate: Card {
+                        width: cardRow.cardWidth
+                        canLike: kind === "track" && (localOnly || (Account.signedIn && itemId > 0))
+                        liked: canLike && Catalog.likedRevision >= 0 && Catalog.isLiked(itemId)
+                        onActivated: {
+                            if (kind === "track")
+                                Player.playCollection(cardRow.model, index, cardRow.context)
+                            else if (kind === "playlist")
+                                Window.window.openPlaylist(itemId)
+                            else
+                                Window.window.openUser(itemId)
+                        }
+                        onPlayRequested: Player.playCollection(cardRow.model, index, cardRow.context)
+                        onLikeRequested: Catalog.toggleLike(itemId)
+                        onMenuRequested: point => Window.window.showCollectionMenu(cardRow.model, index, cardRow.context, this, point)
+                    }
                 }
-                onPlayRequested: Player.playCollection(cardRow.model, index, cardRow.context)
-                onLikeRequested: Catalog.toggleLike(itemId)
-                onMenuRequested: point => Window.window.showCollectionMenu(cardRow.model, index, cardRow.context, this, point)
             }
         }
         Row {

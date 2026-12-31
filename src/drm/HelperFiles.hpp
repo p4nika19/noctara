@@ -30,6 +30,8 @@ struct HelperRelease {
 };
 
 [[nodiscard]] std::span<const EmbeddedFile> helperAppFiles();
+// Embedded standalone Electron sign-in script (electron/signin.js).
+[[nodiscard]] QByteArrayView helperSignInScript();
 // A short hash of the app files: names the folder they are installed to, so a changed app gets a new folder.
 [[nodiscard]] QString helperAppId();
 [[nodiscard]] const HelperRelease& helperRelease();

@@ -5,12 +5,14 @@ import Noctara
 T.ScrollBar {
     id: control
 
-    // Space kept free at the end (a list that runs on under the player bar keeps its bar above it).
+    // Space kept free at the start/end (a list that runs under top/bottom chrome keeps its bar clear of it).
+    property real startInset: 0
     property real endInset: 0
 
     implicitWidth: 10 * Theme.scale
     implicitHeight: 10 * Theme.scale
     padding: 2 * Theme.scale
+    topPadding: padding + (orientation === Qt.Vertical ? startInset : 0)
     bottomPadding: padding + (orientation === Qt.Vertical ? endInset : 0)
     minimumSize: 0.08
     visible: policy !== T.ScrollBar.AlwaysOff && size < 1.0

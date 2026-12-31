@@ -8,6 +8,8 @@ Item {
     id: root
 
     required property PlaylistDetail detail
+    property real topInset: 0
+    property real topOverhang: 0
     readonly property string kindLabel: detail && detail.album
         ? (detail.setType === "ep" ? qsTr("EP") : detail.setType === "single" ? qsTr("Single")
                                                 : detail.setType === "compilation" ? qsTr("Compilation") : qsTr("Album"))
@@ -23,6 +25,8 @@ Item {
     CollectionView {
         id: tracksView
         anchors.fill: parent
+        topInset: root.topInset
+        topOverhang: root.topOverhang
         model: listFilter.model
         context: root.detail ? root.detail.title : ""
         emptyText: listFilter.active ? qsTr("No tracks in this playlist match “%1”.").arg(listFilter.text.trim())
@@ -37,6 +41,7 @@ Item {
                 spacing: Theme.space.xl
                 Item {
                     id: coverBox
+                    objectName: "playlistCoverBox"
                     width: Math.min(220 * Theme.scale, parent.width * 0.3)
                     height: width
                     Shadow {
@@ -140,7 +145,7 @@ Item {
                             visible: (root.detail && root.detail.tracks ? root.detail.tracks.count > 1 : false) || listFilter.active
                             filter: listFilter
                             prompt: qsTr("Search in this playlist")
-                            onSummoned: tracksView.view.positionViewAtBeginning()
+                            onSummoned: tracksView.scrollToStart()
                         }
                     }
                 }

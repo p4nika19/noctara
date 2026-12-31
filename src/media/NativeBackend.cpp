@@ -274,9 +274,10 @@ void NativeBackend::load(const PlaybackSource& source, std::int64_t startMs, boo
     m_startMs = startMs;
     m_reopened = false;
     const bool playingIt = movedOn && startMs == 0 && m_current.source.info.key == source.info.key &&
-                           (m_current.voice || m_current.opening);
+                           m_current.source.localFile == source.localFile && (m_current.voice || m_current.opening);
     const bool preloaded =
-        playingIt || (m_next.source.info.key == source.info.key && (m_next.voice || m_next.opening) && startMs == 0);
+        playingIt || (m_next.source.info.key == source.info.key && m_next.source.localFile == source.localFile &&
+                      (m_next.voice || m_next.opening) && startMs == 0);
     if (playingIt) {
         // The mixer already plays it (gaplessly after the previous one): it goes on as it is.
     } else if (preloaded) {
@@ -322,7 +323,8 @@ void NativeBackend::setNext(const std::optional<PlaybackSource>& source)
         dropNext();
         return;
     }
-    if (m_next.source.info.key == source->info.key && (m_next.voice || m_next.opening)) {
+    if (m_next.source.info.key == source->info.key && m_next.source.localFile == source->localFile &&
+        (m_next.voice || m_next.opening)) {
         return;
     }
     dropNext();

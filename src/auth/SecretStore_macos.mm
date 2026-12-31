@@ -108,7 +108,7 @@ public:
 
 }  // namespace
 
-std::unique_ptr<IKeyring> makeSecretServiceKeyring()
+std::unique_ptr<IKeyring> makeSecretServiceKeyring(const QString& /*fallbackDirectory*/)
 {
     return std::make_unique<KeychainKeyring>();
 }

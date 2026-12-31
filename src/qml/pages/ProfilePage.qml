@@ -19,6 +19,8 @@ Item {
         sourceComponent: UserPage {
             isSelf: true
             detail: root.myDetail
+            topOverhang: Window.window && Window.window.detailTopOverhang !== undefined
+                         ? Window.window.detailTopOverhang : 0
             subscriptionLabel: Account.subscriptionLabel
             subscriptionTier: Account.subscriptionTier
         }

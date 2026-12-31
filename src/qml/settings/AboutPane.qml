@@ -5,9 +5,12 @@ import "../components"
 Flickable {
     id: root
 
+    contentWidth: width
     contentHeight: column.implicitHeight + Theme.space.xl
-    clip: true
+    // Clipped vertically by SettingsView's wider `paneClip` so left-edge button glows are not cut off.
+    clip: false
     boundsBehavior: Flickable.StopAtBounds
+    flickableDirection: Flickable.VerticalFlick
     ScrollBar.vertical: ScrollBar {}
 
     readonly property GlassNames glassNames: GlassNames {}
@@ -35,7 +38,8 @@ Flickable {
 
     Column {
         id: column
-        width: root.width
+        width: root.width - Theme.space.md
+        topPadding: Theme.space.sm
         spacing: Theme.space.md
 
         Text {

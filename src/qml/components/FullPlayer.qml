@@ -75,10 +75,16 @@ FocusScope {
             GradientStop { position: 1.0; color: Qt.rgba(Theme.colors.scrim.r, Theme.colors.scrim.g, Theme.colors.scrim.b, 0.65) }
         }
     }
-    MouseArea {  // swallow clicks so nothing underneath reacts
+    MouseArea {  // swallow clicks so nothing underneath reacts; right-click opens the player menu
+        id: backdropArea
+        objectName: "fullPlayerBackdropArea"
         anchors.fill: parent
         enabled: root.open
         acceptedButtons: Qt.AllButtons
+        onClicked: mouse => {
+            if (mouse.button === Qt.RightButton)
+                Window.window.showPlayerMenu(backdropArea, Qt.point(mouse.x, mouse.y))
+        }
         onWheel: wheel => Player.volume = Math.max(0, Math.min(1, Player.volume + wheel.angleDelta.y / 1200))
     }
 
@@ -181,22 +187,29 @@ FocusScope {
                     horizontalAlignment: Text.AlignHCenter
                     text: Player.title
                     font: Theme.font.headline
-                    color: titleArea.enabled && titleArea.containsMouse ? Theme.colors.accent : Theme.colors.textPrimary
+                    color: titleArea.clickable && titleArea.containsMouse ? Theme.colors.accent : Theme.colors.textPrimary
                     wrapMode: Text.Wrap
                     maximumLineCount: 2
                     elide: Text.ElideRight
                     textFormat: Text.PlainText
                     MouseArea {
                         id: titleArea
+                        objectName: "fullPlayerTitleArea"
+                        readonly property bool clickable: Player.hasTrack && Number(Player.trackId) > 0
                         anchors.centerIn: parent
                         width: Math.min(parent.width, parent.contentWidth)
                         height: parent.height
-                        enabled: Player.hasTrack && Number(Player.trackId) > 0
+                        enabled: Player.hasTrack
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            root.closeRequested()
-                            Window.window.openTrack(Number(Player.trackId))
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        cursorShape: clickable ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: mouse => {
+                            if (mouse.button === Qt.RightButton) {
+                                Window.window.showPlayerMenu(titleArea, Qt.point(mouse.x, mouse.y))
+                            } else if (clickable) {
+                                root.closeRequested()
+                                Window.window.openTrack(Number(Player.trackId))
+                            }
                         }
                     }
                 }
@@ -206,20 +219,27 @@ FocusScope {
                     text: Player.errorCode >= 0 ? Format.error(Player.errorCode) : Player.artist
                     font: Theme.font.subtitle
                     color: Player.errorCode >= 0 ? Theme.colors.warning
-                                                 : (artistArea.enabled && artistArea.containsMouse ? Theme.colors.accent : Theme.colors.textSecondary)
+                                                 : (artistArea.clickable && artistArea.containsMouse ? Theme.colors.accent : Theme.colors.textSecondary)
                     elide: Text.ElideRight
                     textFormat: Text.PlainText
                     MouseArea {
                         id: artistArea
+                        objectName: "fullPlayerArtistArea"
+                        readonly property bool clickable: Player.hasTrack && Player.errorCode < 0 && Player.artistId > 0
                         anchors.centerIn: parent
                         width: Math.min(parent.width, parent.contentWidth)
                         height: parent.height
-                        enabled: Player.hasTrack && Player.errorCode < 0 && Player.artistId > 0
+                        enabled: Player.hasTrack
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            root.closeRequested()
-                            Window.window.openUser(Player.artistId)
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        cursorShape: clickable ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: mouse => {
+                            if (mouse.button === Qt.RightButton) {
+                                Window.window.showPlayerMenu(artistArea, Qt.point(mouse.x, mouse.y))
+                            } else if (clickable) {
+                                root.closeRequested()
+                                Window.window.openUser(Player.artistId)
+                            }
                         }
                     }
                 }
@@ -258,6 +278,7 @@ FocusScope {
                     duration: Player.duration
                     barWidth: (Layout.fullPlayerWaveform ? 3 : 1) * Theme.scale
                     onSeekRequested: fraction => Player.seek(fraction * Player.duration)
+                    onMenuRequested: (fraction, point) => Window.window.showWaveformMenu(fraction, waveform, point)
                 }
                 Text {
                     id: total
@@ -382,9 +403,9 @@ FocusScope {
         level: 1
         radius: Theme.radius.lg
         opacity: root.shown
-        MouseArea {  // a list at its end leaves the wheel unhandled: it must not reach the volume control behind
+        MouseArea {  // swallow clicks and wheel inside the queue panel so they never reach the full-player backdrop
             anchors.fill: parent
-            acceptedButtons: Qt.NoButton
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
             onWheel: wheel => wheel.accepted = true
         }
         Text {

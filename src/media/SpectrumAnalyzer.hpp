@@ -26,10 +26,24 @@ public:
     [[nodiscard]] const std::array<float, kBandCount>& bands() const noexcept { return m_bands; }
 
 private:
+    struct BandSpec {
+        std::size_t bin0 = 1;
+        std::size_t bin1 = 2;
+        float invCount = 1.0F;
+        float interpFrac = 0.0F;
+        float tiltDb = 0.0F;
+        bool subBin = false;
+    };
+
+    void ensureBandMap(int sampleRate) noexcept;
     void smoothToward(const std::array<float, kBandCount>& target, float dtSeconds) noexcept;
 
     std::array<float, kFftSize> m_window{};
     std::array<std::size_t, kFftSize> m_bitRev{};
+    std::array<float, kFftSize / 2> m_twiddleReal{};
+    std::array<float, kFftSize / 2> m_twiddleImag{};
+    std::array<BandSpec, kBandCount> m_bandMap{};
+    int m_cachedSampleRate = 0;
     std::array<float, kFftSize> m_real{};
     std::array<float, kFftSize> m_imag{};
     std::array<float, kBandCount> m_bands{};

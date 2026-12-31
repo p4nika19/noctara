@@ -100,7 +100,8 @@ public:
 
 Q_SIGNALS:
     void changed();
-    void sourceChanged(qint64 trackId);
+    // `audioChanged` is true when audio bytes were added, replaced or removed; false for metadata-only edits.
+    void sourceChanged(qint64 trackId, bool audioChanged);
     void likesChanged();
     void playlistChanged(qint64 playlistId);
 

@@ -63,6 +63,7 @@ public:
     // Saved credentials exist but the desktop keyring is locked, so they cannot be read until it is unlocked.
     [[nodiscard]] bool keyringLocked() const;
     [[nodiscard]] bool secretsPersistent() const;
+    [[nodiscard]] bool credentialsLoaded() const noexcept { return m_credentialsLoaded; }
     [[nodiscard]] bool dnsTesting() const noexcept { return m_dnsTesting; }
     [[nodiscard]] QVariantList dnsResults() const;
     [[nodiscard]] bool connectionTesting() const noexcept { return m_connectionTesting; }
@@ -86,6 +87,7 @@ public:
 Q_SIGNALS:
     void statusChanged();
     void credentialsChanged();
+    void credentialsLoadedChanged();
     void dnsTestChanged();
     void connectionTestChanged();
     void recentRequestsChanged();
@@ -108,6 +110,7 @@ private:
     // Bumped by every save and forget: the startup read must not bring back what the user changed meanwhile.
     quint64 m_credentialsGeneration = 0;
     bool m_loadingCredentials = false;
+    bool m_credentialsLoaded = false;
     bool m_dnsTesting = false;
     bool m_connectionTesting = false;
     // Kept raw and translated when read, so a language switch needs no new test.

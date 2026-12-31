@@ -90,29 +90,36 @@ FocusScope {
             }
         }
 
-        ListView {
-            id: list
+        // Clips scrolled rows to the drawer panel while giving palette dots, switches and sliders full
+        // left/right room inside the panel borders so their glows never slice at the content edges.
+        Item {
+            id: listClip
+            objectName: "appearanceListClip"
             anchors.top: head.bottom
             anchors.bottom: foot.top
             anchors.left: parent.left
             anchors.right: parent.right
-            // The clip starts left of the content so the glow of the palette dots is not cut off.
-            anchors.leftMargin: Theme.space.lg - leftMargin
-            anchors.rightMargin: Theme.space.sm
             clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            leftMargin: Theme.space.md
-            rightMargin: Theme.space.md
-            bottomMargin: Theme.space.lg
-            model: root.open || panel.opacity > 0 ? SettingsUi.subset(root.keys) : null
-            ScrollBar.vertical: ScrollBar {}
-            header: AppearanceHeader {
-                width: list.width - list.leftMargin - list.rightMargin
-                showReset: false
-            }
-            delegate: SettingsRow {
-                compact: true
-                width: list.width - list.leftMargin - list.rightMargin
+
+            ListView {
+                id: list
+                anchors.fill: parent
+                anchors.leftMargin: Math.max(Theme.space.lg, panel.cornerInset)
+                anchors.rightMargin: Theme.space.sm
+                clip: false
+                boundsBehavior: Flickable.StopAtBounds
+                rightMargin: Theme.space.md
+                bottomMargin: Theme.space.xl
+                model: root.open || panel.opacity > 0 ? SettingsUi.subset(root.keys) : null
+                ScrollBar.vertical: ScrollBar {}
+                header: AppearanceHeader {
+                    width: list.width - list.rightMargin
+                    showReset: false
+                }
+                delegate: SettingsRow {
+                    compact: true
+                    width: list.width - list.rightMargin
+                }
             }
         }
 

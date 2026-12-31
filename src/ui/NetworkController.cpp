@@ -291,11 +291,18 @@ void NetworkController::loadCredentials()
         QString::fromLatin1(kCredentialsKey), this,
         [this, generation = m_credentialsGeneration](Result<std::optional<QByteArray>> secret, bool unlockRefused) {
             m_loadingCredentials = false;
+            const auto markLoaded = [this] {
+                if (!m_credentialsLoaded) {
+                    m_credentialsLoaded = true;
+                    Q_EMIT credentialsLoadedChanged();
+                }
+            };
             if (unlockRefused) {
                 qCInfo(lcNet) << "the desktop keyring is locked; proxy credentials are not restored";
             }
             if (generation != m_credentialsGeneration || !secret || !*secret) {
                 Q_EMIT credentialsChanged();
+                markLoaded();
                 return;
             }
             const QJsonObject object = QJsonDocument::fromJson(**secret).object();
@@ -303,6 +310,7 @@ void NetworkController::loadCredentials()
             m_password = object.value(QStringLiteral("password")).toString();
             m_service.setProxyCredentials(m_username, m_password);
             Q_EMIT credentialsChanged();
+            markLoaded();
         });
 }
 

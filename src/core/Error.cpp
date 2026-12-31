@@ -67,6 +67,8 @@ std::string_view errorCodeName(ErrorCode code) noexcept
     case ErrorCode::CastPlaybackFailed: return "CastPlaybackFailed";
     case ErrorCode::CastDrmSkipped: return "CastDrmSkipped";
     case ErrorCode::BrowserDataBlocked: return "BrowserDataBlocked";
+    case ErrorCode::BrowserAppBoundEncrypted: return "BrowserAppBoundEncrypted";
+    case ErrorCode::BrowserFileLocked: return "BrowserFileLocked";
     }
     return "Unknown";
 }

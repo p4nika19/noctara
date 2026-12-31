@@ -15,7 +15,9 @@
 #include <system_error>
 
 #ifdef _WIN32
+#include <chrono>
 #include <io.h>
+#include <thread>
 #include <windows.h>
 #else
 #include <unistd.h>
@@ -69,6 +71,27 @@ std::wstring toNativeWide(const QString& path)
     return QDir::toNativeSeparators(path).toStdWString();
 }
 
+// Retries a Win32 file rename/publish operation briefly when Windows Defender or another real-time scanner holds a
+// transient scan handle on a freshly closed temp file (ERROR_SHARING_VIOLATION / ERROR_ACCESS_DENIED).
+template <class Fn> DWORD retryWin32Move(Fn&& fn)
+{
+    constexpr int kMaxAttempts = 6;
+    DWORD err = ERROR_SUCCESS;
+    for (int attempt = 0; attempt < kMaxAttempts; ++attempt) {
+        if (fn()) {
+            return ERROR_SUCCESS;
+        }
+        err = ::GetLastError();
+        if (err != ERROR_SHARING_VIOLATION && err != ERROR_ACCESS_DENIED) {
+            return err;
+        }
+        if (attempt + 1 < kMaxAttempts) {
+            std::this_thread::sleep_for(std::chrono::milliseconds((attempt + 1) * 10));
+        }
+    }
+    return err;
+}
+
 // Move `from` over `to`, preserving POSIX replacement semantics when `to` is open for reading
 // (with FILE_SHARE_DELETE): MoveFileExW fails with ERROR_ACCESS_DENIED on an open target, so
 // rename the old file aside first, move the new file into place, and mark the old file delete-on-close.
@@ -76,10 +99,10 @@ DWORD moveReplaceWin32(const QString& from, const QString& to, DWORD flags)
 {
     const std::wstring wideFrom = toNativeWide(from);
     const std::wstring wideTo = toNativeWide(to);
-    if (::MoveFileExW(wideFrom.c_str(), wideTo.c_str(), flags) != 0) {
+    const DWORD firstErr = retryWin32Move([&] { return ::MoveFileExW(wideFrom.c_str(), wideTo.c_str(), flags) != 0; });
+    if (firstErr == ERROR_SUCCESS) {
         return ERROR_SUCCESS;
     }
-    const DWORD firstErr = ::GetLastError();
     if ((firstErr != ERROR_ACCESS_DENIED && firstErr != ERROR_SHARING_VIOLATION) ||
         ::GetFileAttributesW(wideTo.c_str()) == INVALID_FILE_ATTRIBUTES) {
         return firstErr;
@@ -89,11 +112,11 @@ DWORD moveReplaceWin32(const QString& from, const QString& to, DWORD flags)
                                 .arg(targetInfo.absolutePath(), targetInfo.fileName(),
                                      QString::number(QRandomGenerator::system()->generate64(), 16));
     const std::wstring wideRetired = toNativeWide(retired);
-    if (::MoveFileExW(wideTo.c_str(), wideRetired.c_str(), 0) == 0) {
+    if (retryWin32Move([&] { return ::MoveFileExW(wideTo.c_str(), wideRetired.c_str(), 0) != 0; }) != ERROR_SUCCESS) {
         return firstErr;
     }
-    if (::MoveFileExW(wideFrom.c_str(), wideTo.c_str(), flags) == 0) {
-        const DWORD err = ::GetLastError();
+    if (const DWORD err = retryWin32Move([&] { return ::MoveFileExW(wideFrom.c_str(), wideTo.c_str(), flags) != 0; });
+        err != ERROR_SUCCESS) {
         (void)::MoveFileExW(wideRetired.c_str(), wideTo.c_str(), 0);
         return err;
     }
@@ -327,8 +350,8 @@ Result<void> writeViaTemp(const QString& path, QByteArrayView data, mode_t mode,
             return fail(errorCodeFromWin32(err), win32Detail("rename", path, err));
         }
     } else {
-        if (::MoveFileExW(wideTemp.c_str(), wideTarget.c_str(), 0) == 0) {
-            const DWORD err = ::GetLastError();
+        const DWORD err = retryWin32Move([&] { return ::MoveFileExW(wideTemp.c_str(), wideTarget.c_str(), 0) != 0; });
+        if (err != ERROR_SUCCESS) {
             cleanup();
             return fail(errorCodeFromWin32(err), win32Detail("link", path, err));
         }

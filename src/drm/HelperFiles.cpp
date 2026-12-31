@@ -34,6 +34,9 @@ constexpr char kProtocolJson[] = {
 constexpr char kPackage[] = {
 #embed "../../electron/package.json"
 };
+constexpr char kSignIn[] = {
+#embed "../../electron/signin.js"
+};
 constexpr char kRelease[] = {
 #embed "../../electron/helper-release.json"
 };
@@ -61,6 +64,7 @@ constexpr std::array kFiles{
     EmbeddedFile{"protocol.js", QByteArrayView(kProtocolJs, sizeof kProtocolJs)},
     EmbeddedFile{"protocol.json", QByteArrayView(kProtocolJson, sizeof kProtocolJson)},
     EmbeddedFile{"package.json", QByteArrayView(kPackage, sizeof kPackage)},
+    EmbeddedFile{"signin.js", QByteArrayView(kSignIn, sizeof kSignIn)},
 };
 
 Artifact artifactFrom(const QJsonObject& object)
@@ -77,6 +81,11 @@ Artifact artifactFrom(const QJsonObject& object)
 std::span<const EmbeddedFile> helperAppFiles()
 {
     return kFiles;
+}
+
+QByteArrayView helperSignInScript()
+{
+    return {kSignIn, sizeof kSignIn};
 }
 
 QString helperAppId()

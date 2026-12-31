@@ -119,6 +119,12 @@ Result<void> copyFileShared(const QString& source, const QString& target)
     const UniqueFd in = openFileReadOnly(source);
     if (!in) {
         const int err = errno;
+#ifdef _WIN32
+        if (err == EBUSY) {
+            return fail(ErrorCode::BrowserFileLocked,
+                        "Browser holds an exclusive lock on its cookie database while running");
+        }
+#endif
         return fail(errorCodeFromErrno(err),
                     std::format("Could not open browser cookie file: {}", std::generic_category().message(err)));
     }
@@ -239,7 +245,13 @@ private:
 Result<Database> openSnapshot(const QString& path)
 {
     sqlite3* rawDatabase = nullptr;
+#ifdef _WIN32
+    // SQLite always interprets filenames as UTF-8 on Windows; QFile::encodeName() uses the system ANSI code page
+    // (e.g. CP1251), which corrupts non-ASCII Windows user profile paths (C:\Users\<Cyrillic>\...).
+    const QByteArray native = path.toUtf8();
+#else
     const QByteArray native = QFile::encodeName(path);
+#endif
     int rc = sqlite3_open_v2(native.constData(), &rawDatabase, SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOMUTEX, nullptr);
     if (rc != SQLITE_OK) {
         if (rawDatabase != nullptr) {
@@ -429,16 +441,18 @@ std::optional<QByteArray> decryptAesGcm(QByteArrayView payload, const ChromiumGc
 }
 #endif
 
-std::optional<QByteArray> extractChromiumToken(QByteArray& plaintext, QByteArrayView host, int databaseVersion)
+std::optional<QByteArray> extractChromiumToken(QByteArray& plaintext, QByteArrayView host, int databaseVersion,
+                                               bool authenticatedCipher = false)
 {
     const WipeOnExit wipePlaintext(plaintext);
     QByteArrayView value(plaintext);
     if (databaseVersion >= kChromiumDomainHashVersion) {
         const QByteArray expected = QCryptographicHash::hash(host, QCryptographicHash::Sha256);
-        if (value.size() < kDomainHashSize || value.first(kDomainHashSize) != expected) {
+        if (value.size() >= kDomainHashSize && value.first(kDomainHashSize) == expected) {
+            value = value.sliced(kDomainHashSize);
+        } else if (!authenticatedCipher) {
             return std::nullopt;
         }
-        value = value.sliced(kDomainHashSize);
     }
     QByteArray token = value.toByteArray();
     if (!isPlausibleToken(token)) {
@@ -468,7 +482,7 @@ std::optional<QByteArray> chromiumGcmToken(QByteArrayView payload, const Chromiu
     if (!plaintext) {
         return std::nullopt;
     }
-    return extractChromiumToken(*plaintext, host, databaseVersion);
+    return extractChromiumToken(*plaintext, host, databaseVersion, /*authenticatedCipher=*/true);
 }
 #endif
 
@@ -513,6 +527,7 @@ Result<QByteArray> readChromium(const BrowserProfile& profile, const ChromiumPas
     bool askedForSafeStorage = false;
     std::optional<Error> keyError;
     bool undecryptable = false;
+    bool appBound = false;
     bool unsupported = false;
 
     const auto fetchSafeStorageKey = [&] -> const ChromiumKey* {
@@ -569,7 +584,19 @@ Result<QByteArray> readChromium(const BrowserProfile& profile, const ChromiumPas
 #endif
         } else if (encrypted.startsWith("v11")) {
             candidates = {fetchSafeStorageKey(), emptyKey ? &*emptyKey : nullptr, nullptr};
+        } else if (encrypted.startsWith("v20")) {
+            // Windows Chromium 127+ App-Bound Encryption: bound by OS Elevation Service strictly to the browser binary.
+            appBound = true;
+            continue;
         } else {
+#ifdef Q_OS_WIN
+            if (std::optional<QByteArray> legacy = detail::decryptLegacyPlatformCookie(encrypted)) {
+                if (std::optional<QByteArray> token =
+                        extractChromiumToken(*legacy, host, version, /*authenticatedCipher=*/true)) {
+                    return std::move(*token);
+                }
+            }
+#endif
             unsupported = true;  // keep scanning: a later row may still hold a readable value
             continue;
         }
@@ -595,6 +622,10 @@ Result<QByteArray> readChromium(const BrowserProfile& profile, const ChromiumPas
     }
     if (step != SQLITE_DONE) {
         return stepFailure(database->get());
+    }
+    if (appBound) {
+        return fail(ErrorCode::BrowserAppBoundEncrypted,
+                    "Chromium v20 App-Bound Encryption blocks third-party cookie access on Windows");
     }
     if (undecryptable) {
         if (keyError) {
@@ -678,19 +709,18 @@ void addFirefoxRoot(QVector<BrowserProfile>& profiles, QSet<QString>& seen, cons
             profileGroups.append(group);
         }
     }
-    // [Profile2] before [Profile10].
-    std::ranges::sort(profileGroups, {}, [](const QString& group) { return group.mid(7).toInt(); });
-    const auto add = [&](const QString& directory, const QString& database, QString name) {
-        seen.insert(database);
-        profiles.append({QString::fromLatin1(browser.key) + u':' + directory,
-                         QString::fromLatin1(browser.name),
-                         std::move(name),
-                         BrowserFamily::Firefox,
-                         root.install,
-                         database,
-                         {}});
+    // Prefer the default profile (Default=1) and profiles that actually have a cookies.sqlite file, then keep
+    // numeric ProfileN order ([Profile2] before [Profile10]). On Windows Firefox frequently creates an empty
+    // "default" profile alongside the active "default-release" (Default=1) profile.
+    struct FirefoxCandidate {
+        QString directory;
+        QString database;
+        QString name;
+        bool isDefault = false;
+        bool hasCookies = false;
+        int index = 0;
     };
-    bool found = false;
+    QVector<FirefoxCandidate> candidates;
     for (const QString& group : profileGroups) {
         const QHash<QString, QString> values = sections.value(group);
         QString directory = values.value(QStringLiteral("Path"));
@@ -706,7 +736,35 @@ void addFirefoxRoot(QVector<BrowserProfile>& profiles, QSet<QString>& seen, cons
         if (seen.contains(database) || !QFileInfo::exists(QFileInfo(database).absolutePath())) {
             continue;
         }
-        add(directory, database, name.isEmpty() ? QFileInfo(directory).fileName() : name);
+        candidates.append({directory, database, name.isEmpty() ? QFileInfo(directory).fileName() : name,
+                           values.value(QStringLiteral("Default")).toInt() != 0, QFileInfo::exists(database),
+                           group.mid(7).toInt()});
+    }
+    std::ranges::stable_sort(candidates, [](const FirefoxCandidate& a, const FirefoxCandidate& b) {
+        if (a.hasCookies != b.hasCookies) {
+            return a.hasCookies;
+        }
+        if (a.isDefault != b.isDefault) {
+            return a.isDefault;
+        }
+        return a.index < b.index;
+    });
+    const auto add = [&](const QString& directory, const QString& database, QString name) {
+        seen.insert(database);
+        profiles.append({QString::fromLatin1(browser.key) + u':' + directory,
+                         QString::fromLatin1(browser.name),
+                         std::move(name),
+                         BrowserFamily::Firefox,
+                         root.install,
+                         database,
+                         {}});
+    };
+    bool found = false;
+    for (FirefoxCandidate& entry : candidates) {
+        if (seen.contains(entry.database)) {
+            continue;
+        }
+        add(entry.directory, entry.database, std::move(entry.name));
         found = true;
     }
     if (found || !QFileInfo::exists(root.path)) {
@@ -783,9 +841,10 @@ void BrowserCookieSource::importToken(const BrowserProfile& profile, QObject* co
                                   Result<QByteArray> first = attempt();
                                   if (!first && (first.error().code == ErrorCode::IoError ||
                                                  first.error().code == ErrorCode::Corrupt ||
-                                                 first.error().code == ErrorCode::ParseError)) {
+                                                 first.error().code == ErrorCode::ParseError ||
+                                                 first.error().code == ErrorCode::BrowserFileLocked)) {
                                       // A running browser may have been mid-checkpoint while snapshotting: retry once.
-                                      std::this_thread::sleep_for(std::chrono::milliseconds(40));
+                                      std::this_thread::sleep_for(std::chrono::milliseconds(60));
                                       return attempt();
                                   }
                                   return first;

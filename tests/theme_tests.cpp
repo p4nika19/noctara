@@ -261,6 +261,8 @@ TEST_SUITE("theme.object")
         CHECK(theme.glass().requestedSurface == QStringLiteral("liquid"));
         CHECK(theme.glass().quality == 1);
         CHECK_FALSE(theme.glass().backdropAnimated);
+        // Energy saving pauses the drifting backdrop, but leaves the discovery card wave to the user's choice.
+        CHECK(theme.glass().discoveryAnimated);
         theme.setGlassLimits(2, QString(), true);
         CHECK(theme.glass().style == QStringLiteral("gaussian"));
         CHECK(theme.glass().surface == QStringLiteral("liquid"));
@@ -274,6 +276,10 @@ TEST_SUITE("theme.object")
         REQUIRE(store.setUserValue(keys::DiscoveryAnimate, false).has_value());
         CHECK_FALSE(theme.glass().discoveryAnimated);
         REQUIRE(store.setUserValue(keys::DiscoveryAnimate, true).has_value());
+        CHECK(theme.glass().discoveryAnimated);
+        REQUIRE(store.setUserValue(keys::ReduceMotion, true).has_value());
+        CHECK_FALSE(theme.glass().discoveryAnimated);
+        REQUIRE(store.setUserValue(keys::ReduceMotion, false).has_value());
         CHECK(theme.glass().discoveryAnimated);
         REQUIRE(store.setUserValue(keys::ReduceTransparency, true).has_value());
         CHECK(theme.glass().style == QStringLiteral("solid"));

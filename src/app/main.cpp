@@ -56,6 +56,7 @@
 #include "ui/DiscoveryWaveItem.hpp"
 #include "ui/DownloadsController.hpp"
 #include "ui/EffectsController.hpp"
+#include "ui/ElectronSignIn.hpp"
 #include "ui/FocusDismiss.hpp"
 #include "ui/IconProvider.hpp"
 #include "ui/KeyboardController.hpp"
@@ -499,6 +500,11 @@ int main(int argc, char** argv)
     auth::BrowserCookieSource browserCookies;
     // Browser discovery never reads cookies; Account asks for consent before importing the selected profile.
     ui::AccountController account(soundcloud.client(), session, secrets, &browserCookies);
+    if (!networkUi.credentialsLoaded()) {
+        account.setWaitForProxyCredentials(true);
+        QObject::connect(&networkUi, &ui::NetworkController::credentialsLoadedChanged, &account,
+                         [&account] { account.setProxyCredentialsReady(); });
+    }
     // Files kept beside the caches, never in a root another instance holds: there, "Clear all" would delete them.
     const auto besideCaches = [&cache](const QString& name) {
         const QString root = cache.privateRoot();
@@ -527,6 +533,8 @@ int main(int argc, char** argv)
     media::NativeBackend nativePlayback(cache.audio(), audioOutput);
     drm::DrmService protectedPlayback(store, network, besideCaches(QStringLiteral("electron")),
                                       QCoreApplication::applicationDirPath(), paths.dataDir);
+    ui::ElectronSignIn browserSignIn(protectedPlayback);
+    account.setBrowserSignIn(&browserSignIn);
     QObject::connect(&cache, &cache::CacheService::statusChanged, &protectedPlayback,
                      [&snapshots, &protectedPlayback, &besideCaches] {
                          snapshots.setRoot(besideCaches(QStringLiteral("library")));
@@ -576,6 +584,9 @@ int main(int argc, char** argv)
                      &media::PlaybackController::setCastActive);
     QObject::connect(&castService, &cast::CastService::drmFallbackRequested, &player,
                      &media::PlaybackController::fallbackCastDrmToLocal);
+    player.setVisualizerEnergySaving(effects.energySaving());
+    QObject::connect(&effects, &ui::EffectsController::stateChanged, &player,
+                     [&effects, &player] { player.setVisualizerEnergySaving(effects.energySaving()); });
     QObject::connect(&network, &net::NetworkService::configChanged, &player,
                      [&network, &cache, &player, lastProxy = network.config().proxy] mutable {
                          const net::ProxyConfig& current = network.config().proxy;

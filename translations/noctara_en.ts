@@ -141,12 +141,17 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+71"/>
+        <location line="+76"/>
         <source>Sign in to SoundCloud</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
+        <source>Sign in through a temporary SoundCloud window, import your session from a browser, or paste an OAuth token. Noctara verifies every token with SoundCloud before saving it, and never stores it in the configuration file.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Import your existing SoundCloud session from a browser, or paste an OAuth token. Noctara verifies every token with SoundCloud before saving it, and never stores it in the configuration file.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -161,12 +166,28 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
-        <source>Sign in from your browser</source>
+        <location line="+223"/>
+        <source>Browser protects its cookies (v20)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+2"/>
+        <source>%1 uses Windows App-Bound Encryption (v20), which prevents other applications from reading its cookies. Sign in through a temporary SoundCloud window, choose another browser such as Firefox, or paste your oauth_token manually.</source>
+        <extracomment>%1 is the browser and profile, e.g. &quot;Google Chrome — Default&quot;</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>OK</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Paste token manually</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-167"/>
         <source>Scanning only lists installed profiles. Noctara reads the selected profile&apos;s SoundCloud oauth_token cookie only after you confirm.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -186,39 +207,117 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+41"/>
         <source>Or paste an OAuth token</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+52"/>
+        <source>1. Open soundcloud.com in your browser and sign in.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>2. Press F12, open Application (or Storage in Firefox) → Cookies → https://soundcloud.com.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>3. Find the cookie named oauth_token, copy its Value and paste it into the field above.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Open soundcloud.com</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
         <source>Allow browser cookie access?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location line="+6"/>
+        <source>Noctara will make a temporary read-only copy of the cookie database of %1, decrypt it using Windows DPAPI, read only the SoundCloud oauth_token cookie, and delete the copy. The token will be verified with SoundCloud and saved in your secret store. No other cookies are read.</source>
+        <extracomment>%1 is the browser and profile, e.g. &quot;Google Chrome — Default&quot;</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+3"/>
+        <source>Noctara will make a temporary read-only copy of the cookie database of %1, read only the SoundCloud oauth_token cookie, and delete the copy. This browser encrypts its cookies, so Noctara will also read the browser&apos;s cookie password from your macOS Keychain, which may ask for confirmation. The token will be verified with SoundCloud and saved in your secret store. No other cookies are read.</source>
+        <extracomment>%1 is the browser and profile, e.g. &quot;Google Chrome — Default&quot;</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Noctara will make a temporary read-only copy of the cookie database of %1, read only the SoundCloud oauth_token cookie, and delete the copy. This browser encrypts its cookies, so Noctara will also read the browser&apos;s cookie password from your desktop keyring or KWallet, which may ask you to unlock it. The token will be verified with SoundCloud and saved in your secret store. No other cookies are read.</source>
         <extracomment>%1 is the browser and profile, e.g. &quot;Chromium (Flatpak) — Personal&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-8"/>
         <source>Noctara will make a temporary read-only copy of the cookie database of %1, read only the SoundCloud oauth_token cookie, and delete the copy. The token will be verified with SoundCloud and saved in your secret store. No other cookies are read.</source>
         <extracomment>%1 is the browser and profile, e.g. &quot;Firefox — default-release&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+9"/>
         <source>Read cookie and sign in</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-26"/>
+        <location line="-79"/>
         <source>OAuth token</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="-124"/>
+        <source>Sign in with a SoundCloud window</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Opens a temporary SoundCloud sign-in window through your current proxy. Nothing is written to disk — only the session token is kept.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Preparing…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Waiting for sign-in…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+189"/>
+        <source>Open sign-in window</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-182"/>
+        <source>Cancel</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Import from your browser</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+73"/>
+        <source>Hide guide</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>How to find your token?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+16"/>
         <source>Checking…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -600,7 +699,7 @@
 <context>
     <name>CollectionView</name>
     <message>
-        <location filename="../src/qml/components/CollectionView.qml" line="+308"/>
+        <location filename="../src/qml/components/CollectionView.qml" line="+333"/>
         <source>Try again</source>
         <translation type="unfinished"></translation>
     </message>
@@ -639,7 +738,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+73"/>
+        <location line="+1"/>
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1266,12 +1365,12 @@
     <name>Errors</name>
     <message>
         <location filename="../src/i18n/ErrorMessages.cpp" line="+11"/>
-        <location line="+124"/>
+        <location line="+129"/>
         <source>Something went wrong.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-123"/>
+        <location line="-128"/>
         <source>The operation was cancelled.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1566,6 +1665,16 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location line="+2"/>
+        <source>This browser protects its cookies with Windows App-Bound Encryption (v20).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>This browser&apos;s cookie database is locked while it is running.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+11"/>
         <source>%1 (%2 in %3, line %4)</source>
         <extracomment>%1 = explanation, %2 = setting key, %3 = file name, %4 = line number</extracomment>
@@ -1710,7 +1819,7 @@
     </message>
     <message>
         <location line="+23"/>
-        <location line="+82"/>
+        <location line="+88"/>
         <source>Now playing</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1750,7 +1859,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+148"/>
+        <location line="+163"/>
         <source>Shuffle: on</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2188,7 +2297,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="+77"/>
         <location line="+2"/>
         <source>Daily Drops</source>
         <translation type="unfinished"></translation>
@@ -2250,7 +2359,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+424"/>
+        <location line="+339"/>
         <source>Play</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2260,7 +2369,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-555"/>
+        <location line="-482"/>
         <source>Now playing</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2607,12 +2716,12 @@
 <context>
     <name>Main</name>
     <message>
-        <location filename="../src/qml/Main.qml" line="+68"/>
+        <location filename="../src/qml/Main.qml" line="+71"/>
         <source>Noctara</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-41"/>
+        <location line="-44"/>
         <source>Home</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2657,7 +2766,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="+68"/>
         <source>Shuffle and play next</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2763,7 +2872,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+418"/>
+        <location line="+451"/>
         <source>Download protected player directly?</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2836,7 +2945,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-745"/>
+        <location line="-778"/>
         <location line="+158"/>
         <location line="+42"/>
         <location line="+19"/>
@@ -2978,17 +3087,17 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+168"/>
+        <location line="+170"/>
         <source>Got it</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+86"/>
         <source>Back</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+105"/>
+        <location line="+118"/>
         <source>New playlist</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3415,7 +3524,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
 <context>
     <name>PlaylistPage</name>
     <message>
-        <location filename="../src/qml/pages/PlaylistPage.qml" line="+12"/>
+        <location filename="../src/qml/pages/PlaylistPage.qml" line="+14"/>
         <source>EP</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3440,7 +3549,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+16"/>
         <source>No tracks in this playlist match “%1”.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3450,7 +3559,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location line="+67"/>
+        <location line="+68"/>
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n track</numerusform>
@@ -3787,7 +3896,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
 <context>
     <name>Settings</name>
     <message>
-        <location filename="../src/app/main.cpp" line="+268"/>
+        <location filename="../src/app/main.cpp" line="+269"/>
         <source>The installed libcurl was built without HTTP/3.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6664,7 +6773,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
 <context>
     <name>TrackPage</name>
     <message>
-        <location filename="../src/qml/pages/TrackPage.qml" line="+84"/>
+        <location filename="../src/qml/pages/TrackPage.qml" line="+88"/>
         <source>Track</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6816,7 +6925,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+16"/>
         <source>Not in any public playlist.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6826,7 +6935,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+67"/>
+        <location line="+97"/>
         <source>at %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6844,7 +6953,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
 <context>
     <name>UserPage</name>
     <message>
-        <location filename="../src/qml/pages/UserPage.qml" line="+63"/>
+        <location filename="../src/qml/pages/UserPage.qml" line="+65"/>
         <source>No playlists.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6924,7 +7033,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+219"/>
+        <location line="+221"/>
         <source>Verified</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7074,17 +7183,17 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
 <context>
     <name>noctara::ui::AccountController</name>
     <message>
-        <location filename="../src/ui/AccountController.cpp" line="+217"/>
+        <location filename="../src/ui/AccountController.cpp" line="+321"/>
         <source>Paste your SoundCloud OAuth token to sign in.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+52"/>
+        <location line="+55"/>
         <source>Noctara SoundCloud session</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-148"/>
+        <location line="-175"/>
         <source>Could not inspect the installed browser profiles.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7107,27 +7216,43 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
     </message>
     <message>
         <location line="+4"/>
+        <location line="+45"/>
         <source>%1 — %2</source>
         <comment>browser, then the profile name</comment>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="-19"/>
         <source>No supported browser profiles were found. You can still paste your OAuth token.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+28"/>
         <source>No SoundCloud session was found in this browser profile. Sign in to SoundCloud in that browser first, or paste your OAuth token.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+7"/>
+        <source>This browser&apos;s cookie database is locked while it is running. Close the browser completely (including background processes in the tray) and try again, or sign in with a SoundCloud window.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Noctara could not decrypt this browser&apos;s cookies with Windows DPAPI. Try signing in with a SoundCloud window, or paste your OAuth token.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Noctara could not unlock this browser&apos;s cookies. Allow Keychain access and try again, or paste your OAuth token.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Noctara could not unlock this browser&apos;s cookies. Unlock your desktop keyring and try again, or paste your OAuth token.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>The system did not allow Noctara to read this browser&apos;s cookies. Check the browser profile&apos;s file permissions, or paste your OAuth token.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7142,22 +7267,22 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+194"/>
+        <location line="+205"/>
         <source>Free</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-226"/>
+        <location line="-257"/>
         <source>The selected browser profile is no longer available. Scan again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+81"/>
+        <location line="+105"/>
         <source>That does not look like an OAuth token. Copy only the oauth_token value, without spaces.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+55"/>
+        <location line="+58"/>
         <source>Signed in, but no persistent secret store is available, so you will need to sign in again after Noctara quits.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7177,7 +7302,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+78"/>
+        <location line="+82"/>
         <source>Your SoundCloud session has expired. Please sign in again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7359,6 +7484,35 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
     <message>
         <location line="+8"/>
         <source>Created “%1”.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>noctara::ui::ElectronSignIn</name>
+    <message>
+        <location filename="../src/ui/ElectronSignIn.cpp" line="+120"/>
+        <source>Setting up sign-in window: downloading, %1 % of %2 MB…</source>
+        <extracomment>%1 = percent done, %2 = total size in MB</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Setting up sign-in window: unpacking…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Setting up sign-in window…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Complete sign-in in the SoundCloud window. Close it or click Cancel to abort.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+91"/>
+        <source>Sign in to SoundCloud — Noctara</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -7625,13 +7779,13 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
     </message>
     <message>
         <location line="+0"/>
-        <location line="+252"/>
+        <location line="+260"/>
         <location line="+37"/>
         <source>direct</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-273"/>
+        <location line="-281"/>
         <source>With SOCKS4 and SOCKS5 Noctara looks up server names itself, using the DNS settings above, and sends only addresses to the proxy. Choose SOCKS5 with remote DNS to let the proxy look them up.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7686,7 +7840,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+47"/>
         <source>Noctara proxy credentials</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7716,8 +7870,8 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-354"/>
-        <location line="+355"/>
+        <location line="-362"/>
+        <location line="+363"/>
         <source>host override</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7727,13 +7881,13 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-354"/>
-        <location line="+355"/>
+        <location line="-362"/>
+        <location line="+363"/>
         <source>system resolver</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-359"/>
+        <location line="-367"/>
         <source>resolved by the proxy</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7749,12 +7903,12 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
     </message>
     <message>
         <location line="+2"/>
-        <location line="+355"/>
+        <location line="+363"/>
         <source>system resolver (fallback)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-354"/>
+        <location line="-362"/>
         <source>DNS servers</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7764,7 +7918,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+357"/>
+        <location line="+365"/>
         <source>DNS over HTTPS (%1)</source>
         <extracomment>%1 = DoH server host name</extracomment>
         <translation type="unfinished"></translation>

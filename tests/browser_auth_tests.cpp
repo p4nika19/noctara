@@ -493,6 +493,9 @@ TEST_SUITE("auth.browser-cookies")
         CHECK(test::errorOf(importToken(source, chromiumProfile(database))) == ErrorCode::NotFound);
 
         replaceChromiumCookies(database, {.encrypted = QByteArrayLiteral("v20-app-bound-encryption-payload")});
+        CHECK(test::errorOf(importToken(source, chromiumProfile(database))) == ErrorCode::BrowserAppBoundEncrypted);
+
+        replaceChromiumCookies(database, {.encrypted = QByteArrayLiteral("v99-unknown-encryption-payload")});
         CHECK(test::errorOf(importToken(source, chromiumProfile(database))) == ErrorCode::Unsupported);
     }
 
@@ -744,5 +747,69 @@ TEST_SUITE("auth.browser-cookies")
         REQUIRE_MESSAGE(token, test::describe(token));
         CHECK(*token == QByteArrayLiteral("wal-no-shm-token"));
         CHECK_FALSE(QFileInfo::exists(isolatedPath + QStringLiteral("-shm")));
+    }
+
+    TEST_CASE("reads cookie databases from non-ASCII / Cyrillic user profile paths")
+    {
+        QTemporaryDir base;
+        const QString cyrillicHome = base.path() + QStringLiteral("/пользователь_тест");
+        REQUIRE(QDir().mkpath(cyrillicHome));
+        makeFirefoxProfile(cyrillicHome + kFirefoxRootSubpath, QByteArrayLiteral("cyrillic-ff-token"));
+
+        auth::BrowserCookieSource source(cyrillicHome, {});
+        auto profiles = discover(source);
+        REQUIRE(profiles);
+        REQUIRE(profiles->size() == 1);
+        auto token = importToken(source, profiles->constFirst());
+        REQUIRE_MESSAGE(token, test::describe(token));
+        CHECK(*token == QByteArrayLiteral("cyrillic-ff-token"));
+    }
+
+    TEST_CASE("reports Chromium v20 App-Bound Encryption distinctly while still reading fallback v10 rows")
+    {
+        QTemporaryDir home;
+        const QString root = home.path() + QStringLiteral("/.config/chromium");
+        const QString v20Only = makeChromiumProfile(root + QStringLiteral("-v20"),
+                                                    {.encrypted = QByteArrayLiteral("v20opaque-app-bound-blob")});
+        auth::BrowserCookieSource source(home.path(), {});
+        CHECK(test::errorOf(importToken(source, chromiumProfile(v20Only))) == ErrorCode::BrowserAppBoundEncrypted);
+
+        // If a database has both a v20 row and a still-valid v10 row, the readable v10 row succeeds.
+        const QString mixed = makeChromiumProfile(root + QStringLiteral("-mixed"),
+                                                  {.encrypted = QByteArrayLiteral("v20opaque-app-bound-blob")});
+        auto db = openDatabase(mixed);
+        insertChromiumCookie(db.get(),
+                             {.host = ".soundcloud.com",
+                              .encrypted = encryptChromium("mixed-v10-token", "peanuts", "v10", ".soundcloud.com")});
+        auto token = importToken(source, chromiumProfile(mixed));
+        REQUIRE_MESSAGE(token, test::describe(token));
+        CHECK(*token == QByteArrayLiteral("mixed-v10-token"));
+    }
+
+    TEST_CASE("Firefox discovery prioritizes Default=1 and profiles containing cookies.sqlite")
+    {
+        QTemporaryDir home;
+        const QString root = home.path() + kFirefoxRootSubpath;
+        // Profile0 is an empty directory without cookies.sqlite; Profile1 is Default=1 with a real cookie DB.
+        REQUIRE(QDir().mkpath(root + QStringLiteral("/Profiles/empty.default")));
+        makeFirefoxProfile(root, QByteArrayLiteral("default-release-token"));
+        REQUIRE(QDir().mkpath(root + QStringLiteral("/Profiles")));
+        REQUIRE(QDir(root).rename(QStringLiteral("default-profile"), QStringLiteral("Profiles/real.default-release")));
+        QFile ini(root + QStringLiteral("/profiles.ini"));
+        REQUIRE(ini.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        REQUIRE(ini.write("[General]\nStartWithLastProfile=1\n\n"
+                          "[Profile0]\nName=default\nIsRelative=1\nPath=Profiles/empty.default\n\n"
+                          "[Profile1]\nName=default-release\nIsRelative=1\nPath=Profiles/real.default-release\n"
+                          "Default=1\n") > 0);
+        ini.close();
+
+        auth::BrowserCookieSource source(home.path(), {});
+        auto profiles = discover(source);
+        REQUIRE(profiles);
+        REQUIRE(profiles->size() == 2);
+        CHECK(profiles->constFirst().profileName == u"default-release");
+        auto token = importToken(source, profiles->constFirst());
+        REQUIRE_MESSAGE(token, test::describe(token));
+        CHECK(*token == QByteArrayLiteral("default-release-token"));
     }
 }

@@ -112,8 +112,8 @@ public:
     [[nodiscard]] virtual bool unlock() { return true; }
 };
 
-// The Secret Service API through libsecret (GNOME Keyring, KWallet, KeePassXC …).
-std::unique_ptr<IKeyring> makeSecretServiceKeyring();
+// The platform keyring (libsecret on Linux, Keychain on macOS, Windows Credential Manager + DPAPI fallback on Windows).
+std::unique_ptr<IKeyring> makeSecretServiceKeyring(const QString& fallbackDirectory = {});
 
 // The desktop keyring, with EncryptedFileSecretStore (when a directory is supplied) and then memory as fallbacks.
 // Keyring calls run on a private worker thread because they may block on an unlock prompt.
@@ -128,7 +128,7 @@ class SecretServiceStore : public QObject, public ISecretStore {
 
 public:
     explicit SecretServiceStore(QObject* parent = nullptr);
-    explicit SecretServiceStore(QString encryptedDirectory, QObject* parent = nullptr);
+    explicit SecretServiceStore(const QString& encryptedDirectory, QObject* parent = nullptr);
     SecretServiceStore(std::unique_ptr<IKeyring> keyring, QString encryptedDirectory, QObject* parent = nullptr);
     ~SecretServiceStore() override;
     SecretServiceStore(const SecretServiceStore&) = delete;

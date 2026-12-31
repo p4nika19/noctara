@@ -38,5 +38,9 @@ void triggerCancelState(BrowserCookieSource::CancelState& state) noexcept;
 [[nodiscard]] QVector<BrowserProfile> discoverPlatformProfiles(const QString& home, const QString& configDirectory);
 [[nodiscard]] Result<std::optional<QByteArray>>
 platformSafeStoragePassword(const BrowserProfile& profile, const BrowserCookieSource::CancelState* cancel);
+#ifdef Q_OS_WIN
+// Attempts legacy raw Windows DPAPI decryption (pre-v10 Chromium and some forks that omit the v10/v11 prefix).
+[[nodiscard]] std::optional<QByteArray> decryptLegacyPlatformCookie(QByteArrayView encrypted);
+#endif
 
 }  // namespace noctara::auth::detail

@@ -10,6 +10,7 @@ T.Dialog {
 
     property string message
     property string confirmText: qsTr("OK")
+    property string cancelText: qsTr("Cancel")
     property bool destructive: false
     // False while the controls do not allow confirming yet (e.g. an empty name).
     property bool confirmEnabled: true
@@ -82,7 +83,7 @@ T.Dialog {
             topPadding: Theme.space.sm
             spacing: Theme.space.sm
             Button {
-                text: qsTr("Cancel")
+                text: control.cancelText
                 onClicked: control.reject()
             }
             Button {

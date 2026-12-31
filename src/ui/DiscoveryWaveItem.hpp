@@ -4,16 +4,19 @@
 #include <QList>
 #include <QQuickItem>
 
+#include <span>
 #include <vector>
 
 namespace noctara::ui {
 
-// Renders the live audio-reactive twin wave ribbons behind Home's Daily Drops & Weekly Wave panels.
-// Both panels share one continuous coordinate space (`cardIndex`, `totalRowWidth`, `rowSpacing`), so the ribbons
-// flow smoothly across the gap between the two cards. Uses GPU vertex-colour geometry on hardware backends (no
-// custom shaders or per-frame texture uploads) and antialiased QPainter rendering on the software backend.
+// Renders the twin wave ribbons behind Home's Daily Drops & Weekly Wave panels, in either calm decorative ambient
+// mode or live audio-reactive visualizer mode. Both panels share one continuous coordinate space (`cardIndex`,
+// `totalRowWidth`, `rowSpacing`), so the ribbons flow smoothly across the gap between the two cards. Uses GPU
+// vertex-colour geometry with rounded-corner masking on hardware backends (zero custom shaders or per-frame texture
+// uploads) and antialiased QPainter rendering on the software backend.
 class DiscoveryWaveItem : public QQuickItem {
     Q_OBJECT
+    Q_PROPERTY(bool visualizerMode READ visualizerMode WRITE setVisualizerMode NOTIFY appearanceChanged)
     Q_PROPERTY(QList<float> levels READ levels WRITE setLevels NOTIFY levelsChanged)
     Q_PROPERTY(QColor primaryColor READ primaryColor WRITE setPrimaryColor NOTIFY appearanceChanged)
     Q_PROPERTY(QColor secondaryColor READ secondaryColor WRITE setSecondaryColor NOTIFY appearanceChanged)
@@ -26,6 +29,9 @@ class DiscoveryWaveItem : public QQuickItem {
 
 public:
     explicit DiscoveryWaveItem(QQuickItem* parent = nullptr);
+
+    [[nodiscard]] bool visualizerMode() const noexcept { return m_visualizerMode; }
+    void setVisualizerMode(bool enabled);
 
     [[nodiscard]] const QList<float>& levels() const noexcept { return m_levels; }
     void setLevels(const QList<float>& levels);
@@ -73,9 +79,11 @@ protected:
     void geometryChange(const QRectF& now, const QRectF& before) override;
 
 private:
+    void evaluateCurves(std::span<float> xs, std::span<float> y1s, std::span<float> y2s) const noexcept;
     QSGNode* updateHardware(QSGNode* old);
     QSGNode* updateSoftware(QSGNode* old);
 
+    bool m_visualizerMode = true;
     QList<float> m_levels;
     QColor m_primaryColor;
     QColor m_secondaryColor;

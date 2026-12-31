@@ -131,6 +131,11 @@ QString errorMessage(ErrorCode code)
         return QCoreApplication::translate("Errors", "Skipped a protected track while casting.");
     case ErrorCode::BrowserDataBlocked:
         return QCoreApplication::translate("Errors", "The system did not allow Noctara to read this browser's data.");
+    case ErrorCode::BrowserAppBoundEncrypted:
+        return QCoreApplication::translate(
+            "Errors", "This browser protects its cookies with Windows App-Bound Encryption (v20).");
+    case ErrorCode::BrowserFileLocked:
+        return QCoreApplication::translate("Errors", "This browser's cookie database is locked while it is running.");
     }
     return QCoreApplication::translate("Errors", "Something went wrong.");
 }

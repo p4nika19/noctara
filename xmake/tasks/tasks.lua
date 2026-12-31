@@ -390,7 +390,7 @@ task("drm-helper")
         local app = path.join(root, "app")
         os.tryrm(app)
         os.mkdir(path.join(app, "vendor"))
-        for _, file in ipairs({"package.json", "protocol.json", "protocol.js", "main.js", "preload.js", "player.html", "player.js"}) do
+        for _, file in ipairs({"package.json", "protocol.json", "protocol.js", "main.js", "preload.js", "player.html", "player.js", "signin.js"}) do
             os.cp(path.join(os.projectdir(), "electron", file), path.join(app, file))
         end
         os.cp(downloads[2].file, path.join(app, "vendor", "hls.min.js"))

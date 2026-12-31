@@ -12,9 +12,12 @@
 #include "mock/FakeOrigin.hpp"
 #include "mock/MockServers.hpp"
 
+#include "auth/BrowserSignIn.hpp"
 #include "auth/SecretStore.hpp"
 #include "cache/CacheService.hpp"
 #include "core/FileIo.hpp"
+#include "drm/DrmHost.hpp"
+#include "drm/HelperNetwork.hpp"
 #include "i18n/LanguageManager.hpp"
 #include "media/AudioProbe.hpp"
 #include "media/Decoder.hpp"
@@ -26,6 +29,7 @@
 #include "ui/AccountController.hpp"
 #include "ui/CatalogController.hpp"
 #include "ui/DownloadsController.hpp"
+#include "ui/ElectronSignIn.hpp"
 #include "ui/NetworkController.hpp"
 #include "ui/SettingsController.hpp"
 #include "ui/StorageController.hpp"
@@ -174,6 +178,46 @@ public:
             context, [callback = std::move(callback), token = token]() mutable { callback(std::move(token)); },
             Qt::QueuedConnection);
     }
+};
+
+class FakeBrowserSignIn final : public auth::IBrowserSignIn {
+public:
+    [[nodiscard]] bool active() const noexcept override { return m_active; }
+    [[nodiscard]] bool preparing() const noexcept override { return m_preparing; }
+    [[nodiscard]] QString statusText() const override { return m_status; }
+
+    void start() override
+    {
+        ++starts;
+        m_active = true;
+        Q_EMIT stateChanged();
+    }
+    void cancel() override
+    {
+        ++cancels;
+        m_active = false;
+        m_preparing = false;
+        Q_EMIT stateChanged();
+        Q_EMIT cancelled();
+    }
+    void deliverToken(QByteArray token)
+    {
+        m_active = false;
+        Q_EMIT stateChanged();
+        Q_EMIT tokenReceived(std::move(token));
+    }
+    void deliverError(Error err)
+    {
+        m_active = false;
+        Q_EMIT stateChanged();
+        Q_EMIT failed(std::move(err));
+    }
+
+    int starts = 0;
+    int cancels = 0;
+    bool m_active = false;
+    bool m_preparing = false;
+    QString m_status;
 };
 
 }  // namespace
@@ -1401,5 +1445,127 @@ TEST_SUITE("ui.network-credentials")
         INFO(report.toStdString());
         CHECK(report.contains(QStringLiteral("/a%2Fb → 200")));
         CHECK(report.contains(QStringLiteral("[dns literal, 127.0.0.1, 12 B]")));
+    }
+
+    TEST_CASE(
+        "AccountController supports interactive sign-in window, v20 dialog signal, file-lock error and proxy wait")
+    {
+        Harness h("window-token");
+        FakeBrowserSource browsers;
+        FakeBrowserSignIn webSignIn;
+        ui::AccountController account(h.client, h.session, h.secrets, &browsers);
+        account.setBrowserSignIn(&webSignIn);
+
+        CHECK(account.webSignInAvailable());
+        CHECK_FALSE(account.webSignInActive());
+
+        // Interactive sign-in window delivers a token -> verified against /me and saved.
+        account.startWebSignIn();
+        CHECK(webSignIn.starts == 1);
+        CHECK(account.webSignInActive());
+        webSignIn.deliverToken(QByteArrayLiteral("window-token"));
+        REQUIRE(test::waitUntil([&] { return account.signedIn(); }, 3000));
+        CHECK(h.session.token() == QByteArray("window-token"));
+        CHECK(h.stored() == QByteArray("window-token"));
+
+        // Sign out and test cancel + error paths.
+        account.signOut();
+        account.startWebSignIn();
+        CHECK(account.webSignInActive());
+        account.cancelWebSignIn();
+        CHECK(webSignIn.cancels == 1);
+        CHECK_FALSE(account.webSignInActive());
+
+        QSignalSpy noticeSpy(&account, &ui::AccountController::notice);
+        account.startWebSignIn();
+        webSignIn.deliverError(Error{ErrorCode::ProxyConnectFailed, "proxy unreachable"});
+        REQUIRE(noticeSpy.size() == 1);
+        CHECK(noticeSpy.constFirst().constFirst().toString() == u"error");
+
+        // Windows v20 App-Bound Encryption emits browserAppBoundBlocked (not a generic error toast).
+        account.discoverBrowsers();
+        REQUIRE(test::waitUntil([&] { return account.browserProfiles().size() == 1; }));
+        QSignalSpy appBoundSpy(&account, &ui::AccountController::browserAppBoundBlocked);
+        noticeSpy.clear();
+        browsers.token = fail(ErrorCode::BrowserAppBoundEncrypted, "v20");
+        account.importBrowserToken(QStringLiteral("profile-1"));
+        REQUIRE(appBoundSpy.wait(2000));
+        CHECK(appBoundSpy.constFirst().constFirst().toString().contains(QStringLiteral("Fixture Browser")));
+        CHECK(noticeSpy.isEmpty());
+
+        // Windows running-browser exclusive lock reports a clear error notice.
+        browsers.token = fail(ErrorCode::BrowserFileLocked, "locked");
+        account.importBrowserToken(QStringLiteral("profile-1"));
+        REQUIRE(noticeSpy.wait(2000));
+        CHECK(noticeSpy.constFirst().constFirst().toString() == u"error");
+    }
+
+    TEST_CASE("AccountController holds startup /me check until proxy credentials finish loading")
+    {
+        Harness h("saved-token");
+        SlowSecretStore secrets;
+        secrets.inner.write(QString::fromLatin1(kTokenKey), QStringLiteral("test"), "saved-token", &secrets,
+                            [](const Result<void>&) {});
+        ui::AccountController account(h.client, h.session, secrets);
+        account.setWaitForProxyCredentials(true);
+        secrets.release();
+        REQUIRE(test::waitUntil([&] { return account.signedIn(); }, 2000));
+        QTest::qWait(80);
+        CHECK(h.transport.count() == 0);  // /me waits until proxy credentials are applied
+
+        account.setProxyCredentialsReady();
+        REQUIRE(test::waitUntil([&] { return account.username() == u"nightowl"; }, 3000));
+        CHECK(h.transport.count() == 1);
+    }
+
+    TEST_CASE("ElectronSignIn captures oauth_token end-to-end with real Electron when build/drm-helper is present")
+    {
+        const QString helperDir = QDir::currentPath() + QStringLiteral("/build/drm-helper");
+        const std::optional<drm::HelperCommand> cmd = drm::helperIn(helperDir);
+        if (!cmd) {
+            return;  // CI runners without pre-downloaded Electron skip gracefully
+        }
+        test::HttpServer server([](const test::HttpRequest& req) {
+            if (req.target == "/signin") {
+                return test::HttpReply{.status = 200,
+                                       .headers = {{"Content-Type", "text/html"},
+                                                   {"Set-Cookie", "oauth_token=real-electron-e2e-token-99; Path=/"}},
+                                       .body = "<!doctype html><html><body>OK</body></html>"};
+            }
+            return test::HttpReply{.status = 200, .headers = {{"Content-Type", "text/html"}}, .body = "<html></html>"};
+        });
+        drm::HelperNetwork net;
+        net.switches << QStringLiteral("--no-proxy-server");
+        net.configure =
+            QJsonObject{{QStringLiteral("type"), QStringLiteral("configure")},
+                        {QStringLiteral("proxy"), QJsonObject{{QStringLiteral("mode"), QStringLiteral("direct")}}},
+                        {QStringLiteral("dns"), QJsonObject{{QStringLiteral("mode"), QStringLiteral("system")}}}};
+
+        // 1. Happy path: Set-Cookie delivers oauth_token and closes cleanly.
+        ui::ElectronSignIn signIn(*cmd, net, QUrl(QStringLiteral("http://127.0.0.1:%1/signin").arg(server.port())),
+                                  QStringLiteral("127.0.0.1"), /*headless=*/true);
+        QSignalSpy tokenSpy(&signIn, &ui::ElectronSignIn::tokenReceived);
+        QSignalSpy failSpy(&signIn, &ui::ElectronSignIn::failed);
+        signIn.start();
+        CHECK(signIn.active());
+        REQUIRE(test::waitUntil([&] { return !tokenSpy.isEmpty() || !failSpy.isEmpty(); }, 15000));
+        const std::string failMsg =
+            failSpy.isEmpty() ? std::string{} : failSpy.constFirst().constFirst().value<Error>().describe();
+        REQUIRE_MESSAGE(failSpy.isEmpty(), failMsg);
+        REQUIRE(tokenSpy.size() == 1);
+        CHECK(tokenSpy.constFirst().constFirst().toByteArray() == QByteArrayLiteral("real-electron-e2e-token-99"));
+        CHECK_FALSE(signIn.active());
+
+        // 2. Cancel path: page without oauth_token stays open until cancel() cleanly terminates Electron.
+        ui::ElectronSignIn cancelSignIn(*cmd, net,
+                                        QUrl(QStringLiteral("http://127.0.0.1:%1/waiting").arg(server.port())),
+                                        QStringLiteral("127.0.0.1"), /*headless=*/true);
+        QSignalSpy cancelSpy(&cancelSignIn, &ui::ElectronSignIn::cancelled);
+        cancelSignIn.start();
+        CHECK(cancelSignIn.active());
+        QTest::qWait(400);
+        cancelSignIn.cancel();
+        CHECK_FALSE(cancelSignIn.active());
+        CHECK(cancelSpy.size() == 1);
     }
 }

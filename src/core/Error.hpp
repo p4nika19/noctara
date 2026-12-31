@@ -88,7 +88,9 @@ enum class ErrorCode : std::uint16_t {
     CastDrmSkipped,        // protected track skipped while casting (by user setting)
 
     // browser sign-in
-    BrowserDataBlocked,  // the OS refused to let Noctara read another app's data (e.g. macOS Full Disk Access)
+    BrowserDataBlocked,        // the OS refused to let Noctara read another app's data (e.g. macOS Full Disk Access)
+    BrowserAppBoundEncrypted,  // Windows Chromium v20 App-Bound Encryption blocks third-party cookie decryption
+    BrowserFileLocked,         // the running browser holds an exclusive lock on its cookie database (Windows)
 };
 
 // Stable English identifier, used in logs and diagnostics.

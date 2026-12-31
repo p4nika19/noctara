@@ -346,8 +346,9 @@ void Theme::updateGlass()
     glass.backdrop = m_settings.stringValue(keys::BackdropStyle);
     glass.backdropAnimated = m_settings.boolValue(keys::BackdropAnimate) && m_blurAvailable &&
                              !m_settings.boolValue(keys::ReduceMotion) && m_backdropAnimationAllowed;
-    glass.discoveryAnimated = m_settings.boolValue(keys::DiscoveryAnimate) &&
-                              !m_settings.boolValue(keys::ReduceMotion) && m_backdropAnimationAllowed;
+    // Discovery card wave / visualizer is controlled by the user's motion settings alone; energy saving throttles
+    // its update cadence to 30 FPS rather than freezing it.
+    glass.discoveryAnimated = m_settings.boolValue(keys::DiscoveryAnimate) && !m_settings.boolValue(keys::ReduceMotion);
     glass.discoveryWaveMode = m_settings.stringValue(keys::DiscoveryWaveMode);
     glass.glow = m_settings.realValue(keys::GlowIntensity);
     glass.glowCover = m_settings.boolValue(keys::GlowCover);

@@ -145,7 +145,7 @@ Item {
 
         header: Item {
             id: listHeader
-            width: ListView.view ? ListView.view.width : 0
+            width: parent ? parent.width : 0
             height: headerColumn.implicitHeight + Theme.space.md
 
             readonly property var audioSegments: [

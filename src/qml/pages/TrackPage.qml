@@ -10,6 +10,9 @@ Item {
 
     required property TrackDetail detail
     property string tab: "related"
+    property real topInset: 0
+    property real topOverhang: 0
+    readonly property real headerSideBleed: 140 * Theme.scale
     readonly property bool current: detail !== null && Player.hasTrack && Player.trackId === String(detail.trackId)
     readonly property bool liked: detail !== null && Catalog.likedRevision >= 0 && Catalog.isLiked(detail.trackId)
 
@@ -54,6 +57,7 @@ Item {
                     spacing: Theme.space.xl
                     Item {
                         id: coverBox
+                        objectName: "trackCoverBox"
                         width: Math.min(220 * Theme.scale, parent.width * 0.3)
                         height: width
                         Shadow {
@@ -301,8 +305,11 @@ Item {
     }
 
     CollectionView {
+        id: collectionView
         anchors.fill: parent
         visible: root.tab !== "comments"
+        topInset: root.topInset
+        topOverhang: root.topOverhang
         model: root.detail ? (root.tab === "playlists" ? root.detail.playlists : root.detail.related) : null
         mode: root.tab === "playlists" ? "grid" : "list"
         context: root.detail ? root.detail.title : ""
@@ -310,26 +317,65 @@ Item {
         header: root.tab !== "comments" ? header : null
     }
 
+    Component {
+        id: commentsHeaderSpacer
+        Item {
+            width: ListView.view ? ListView.view.width : 0
+            height: commentsHeaderLoader.height
+        }
+    }
+
     ListView {
         id: comments
-        // Runs on under the player bar, like the CollectionView beside it.
+        // Runs on under the player bar and up to the top edge, like the CollectionView beside it.
         readonly property real overhang: Window.window && Window.window.contentOverhang !== undefined
                                          ? Window.window.contentOverhang : 0
         anchors.fill: parent
+        anchors.topMargin: -root.topOverhang
         anchors.bottomMargin: -overhang
+        topMargin: root.topOverhang + root.topInset
         bottomMargin: overhang
         visible: root.tab === "comments"
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         // Bound by tab, not by visibility, like CollectionView.
         model: root.tab === "comments" && root.detail ? root.detail.commentList : null
-        header: root.tab === "comments" ? header : null
+        header: root.tab === "comments" ? commentsHeaderSpacer : null
         spacing: Theme.space.md
         property bool atStart: true
+        property bool repositioning: false
+        property real lastHeaderExtent: 0
+        property real lastOriginY: 0
+        property real lastTopMargin: 0
+        property int lastCount: 0
         readonly property real headerExtent: headerItem ? headerItem.height : 0
-        onContentYChanged: atStart = atYBeginning
-        onHeaderExtentChanged: if (atStart) positionViewAtBeginning()
-        ScrollBar.vertical: ScrollBar { endInset: comments.overhang }
+        function keepAtStart() {
+            lastHeaderExtent = headerExtent
+            lastOriginY = originY
+            lastTopMargin = topMargin
+            lastCount = count
+            if (!atStart || repositioning)
+                return
+            repositioning = true
+            positionViewAtBeginning()
+            const startY = originY - topMargin
+            if (Math.abs(contentY - startY) > 0.5)
+                contentY = startY
+            lastOriginY = originY
+            repositioning = false
+        }
+        onContentYChanged: {
+            if (!repositioning && headerExtent === lastHeaderExtent && originY === lastOriginY
+                && topMargin === lastTopMargin && count === lastCount)
+                atStart = atYBeginning
+        }
+        onHeaderExtentChanged: keepAtStart()
+        onOriginYChanged: keepAtStart()
+        onTopMarginChanged: keepAtStart()
+        onCountChanged: keepAtStart()
+        onModelChanged: keepAtStart()
+        Component.onCompleted: keepAtStart()
+        ScrollBar.vertical: ScrollBar { startInset: root.topOverhang; endInset: comments.overhang }
         delegate: Item {
             id: comment
             required property string body
@@ -414,6 +460,27 @@ Item {
                 font: Theme.font.body
                 color: Theme.colors.textTertiary
             }
+        }
+    }
+
+    Item {
+        id: commentsHeaderClip
+        objectName: "commentsHeaderClip"
+        anchors.fill: parent
+        anchors.topMargin: -root.topOverhang
+        anchors.bottomMargin: -comments.overhang
+        anchors.leftMargin: -root.headerSideBleed
+        anchors.rightMargin: -root.headerSideBleed
+        clip: true
+        visible: root.tab === "comments"
+
+        Loader {
+            id: commentsHeaderLoader
+            x: root.headerSideBleed
+            width: root.width
+            y: comments.headerItem ? comments.headerItem.y - comments.contentY
+                                   : -(comments.contentY - comments.originY)
+            sourceComponent: root.tab === "comments" ? header : null
         }
     }
 }

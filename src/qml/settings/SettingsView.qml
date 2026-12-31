@@ -12,9 +12,10 @@ Item {
     signal categoryRequested(string id)
     readonly property bool searching: SettingsUi.searchText.trim().length > 0
     readonly property var currentCategory: SettingsUi.categories.find(c => c.id === root.category) || null
-    // Clipped lists start this far left of their content, so glows at the left edge (palette dots,
-    // selected segments, accent buttons) are not cut off by the clip.
-    readonly property real glowGutter: Theme.space.lg
+    // Clip margins inside `content` keep the scrollbar at the same place while giving panels and glowing controls
+    // room to fade cleanly toward the glass borders instead of clipping against the pane's content edge.
+    readonly property real paneLeft: Math.max(Theme.space.xl, content.cornerInset)
+    readonly property real paneRight: Math.max(Theme.space.lg, content.cornerInset)
     // Controls that belong to a particular setting and are shown right under its row.
     readonly property var rowExtensions: ({
         "network.dns.mode": dnsTools,
@@ -79,98 +80,108 @@ Item {
             }
         }
 
-        ListView {
-            id: categories
+        // Vertical clip only: horizontal bleed lets the selected category's accent glow fade naturally past the
+        // sidebar border (matching NavRail) while keeping wheel/click hit-testing inside the sidebar.
+        Item {
+            id: categoriesClip
+            objectName: "settingsCategoriesClip"
             anchors.top: search.bottom
-            anchors.topMargin: Theme.space.sm
             anchors.bottom: advanced.top
-            anchors.bottomMargin: Theme.space.sm
             anchors.left: parent.left
             anchors.right: parent.right
-            topMargin: Theme.space.xs
-            bottomMargin: Theme.space.sm
+            anchors.leftMargin: -Theme.space.xl
+            anchors.rightMargin: -Theme.space.xl
             clip: true
-            model: SettingsUi.categories
-            spacing: Theme.space.xxs
-            keyNavigationEnabled: true
-            activeFocusOnTab: true
-            Accessible.role: Accessible.List
-            Accessible.name: qsTr("Settings categories")
 
-            delegate: Item {
-                id: entry
-                required property var modelData
-                readonly property bool selected: !root.searching && root.category === modelData.id
-                width: ListView.view ? ListView.view.width : 0
-                height: Theme.space.controlHeight + Theme.space.xxs
-                Accessible.role: Accessible.ListItem
-                Accessible.name: modelData.label
-                Accessible.selected: selected
+            ListView {
+                id: categories
+                anchors.fill: parent
+                anchors.leftMargin: Theme.space.xl
+                anchors.rightMargin: Theme.space.xl
+                topMargin: Theme.space.sm + Theme.space.xs
+                bottomMargin: Theme.space.xl
+                clip: false
+                model: SettingsUi.categories
+                spacing: Theme.space.xxs
+                keyNavigationEnabled: true
+                activeFocusOnTab: true
+                Accessible.role: Accessible.List
+                Accessible.name: qsTr("Settings categories")
 
-                // Keep horizontal breathing room inside the clipped ListView so the selected glow is not cut off.
-                Item {
-                    id: inner
-                    anchors.fill: parent
-                    anchors.leftMargin: Theme.space.sm
-                    anchors.rightMargin: Theme.space.sm
+                delegate: Item {
+                    id: entry
+                    required property var modelData
+                    readonly property bool selected: !root.searching && root.category === modelData.id
+                    width: ListView.view ? ListView.view.width : 0
+                    height: Theme.space.controlHeight + Theme.space.xxs
+                    Accessible.role: Accessible.ListItem
+                    Accessible.name: modelData.label
+                    Accessible.selected: selected
 
-                    // Same lit-glass treatment as the active navigation item.
-                    Shadow {
+                    Item {
+                        id: inner
                         anchors.fill: parent
-                        z: -1
-                        radius: highlight.radius
-                        blur: 30 * Theme.scale
-                        spread: -10 * Theme.scale
-                        offsetY: 8 * Theme.scale
-                        color: Qt.rgba(Theme.colors.accent.r, Theme.colors.accent.g, Theme.colors.accent.b,
-                                       entry.selected && Theme.glass.glowControls && !Theme.glass.flat
-                                           ? Theme.glass.glow * 0.9 : 0)
-                    }
-                    Rectangle {
-                        id: highlight
-                        anchors.fill: parent
-                        radius: Math.min(Theme.radius.button, height / 2)
-                        visible: entry.selected
-                        border.width: Theme.space.hairline
-                        border.color: Theme.dark ? Qt.rgba(1, 1, 1, 0.15)
-                                                 : Qt.rgba(Theme.colors.accent.r, Theme.colors.accent.g, Theme.colors.accent.b, 0.3)
-                        gradient: Gradient {
-                            GradientStop { position: 0.0; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(1, 1, 1, 0.95) }
-                            GradientStop { position: 1.0; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.04) : Qt.rgba(1, 1, 1, 0.6) }
+                        anchors.leftMargin: Theme.space.sm
+                        anchors.rightMargin: Theme.space.sm
+
+                        // Same lit-glass treatment as the active navigation item.
+                        Shadow {
+                            anchors.fill: parent
+                            z: -1
+                            radius: highlight.radius
+                            blur: 30 * Theme.scale
+                            spread: -10 * Theme.scale
+                            offsetY: 8 * Theme.scale
+                            color: Qt.rgba(Theme.colors.accent.r, Theme.colors.accent.g, Theme.colors.accent.b,
+                                           entry.selected && Theme.glass.glowControls && !Theme.glass.flat
+                                               ? Theme.glass.glow * 0.9 : 0)
                         }
-                    }
-                    StateLayer {
-                        radius: Math.min(Theme.radius.button, height / 2)
-                        hovered: area.containsMouse && !entry.selected
-                        pressed: area.pressed
-                    }
-                    Row {
-                        anchors.verticalCenter: parent.verticalCenter
-                        x: Theme.space.md
-                        spacing: Theme.space.md
-                        Icon {
+                        Rectangle {
+                            id: highlight
+                            anchors.fill: parent
+                            radius: Math.min(Theme.radius.button, height / 2)
+                            visible: entry.selected
+                            border.width: Theme.space.hairline
+                            border.color: Theme.dark ? Qt.rgba(1, 1, 1, 0.15)
+                                                     : Qt.rgba(Theme.colors.accent.r, Theme.colors.accent.g, Theme.colors.accent.b, 0.3)
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(1, 1, 1, 0.95) }
+                                GradientStop { position: 1.0; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.04) : Qt.rgba(1, 1, 1, 0.6) }
+                            }
+                        }
+                        StateLayer {
+                            radius: Math.min(Theme.radius.button, height / 2)
+                            hovered: area.containsMouse && !entry.selected
+                            pressed: area.pressed
+                        }
+                        Row {
                             anchors.verticalCenter: parent.verticalCenter
-                            name: entry.modelData.icon
-                            size: Theme.space.iconSizeSmall
-                            color: entry.selected ? Theme.targetColors.accent : Theme.targetColors.iconSecondary
+                            x: Theme.space.md
+                            spacing: Theme.space.md
+                            Icon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                name: entry.modelData.icon
+                                size: Theme.space.iconSizeSmall
+                                color: entry.selected ? Theme.targetColors.accent : Theme.targetColors.iconSecondary
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: inner.width - Theme.space.iconSizeSmall - Theme.space.md * 3
+                                text: entry.modelData.label
+                                font: Theme.font.bodyStrong
+                                color: entry.selected ? Theme.colors.textPrimary : Theme.colors.textSecondary
+                                elide: Text.ElideRight
+                            }
                         }
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: inner.width - Theme.space.iconSizeSmall - Theme.space.md * 3
-                            text: entry.modelData.label
-                            font: Theme.font.bodyStrong
-                            color: entry.selected ? Theme.colors.textPrimary : Theme.colors.textSecondary
-                            elide: Text.ElideRight
-                        }
-                    }
-                    MouseArea {
-                        id: area
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            SettingsUi.searchText = ""
-                            root.categoryRequested(entry.modelData.id)
+                        MouseArea {
+                            id: area
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                SettingsUi.searchText = ""
+                                root.categoryRequested(entry.modelData.id)
+                            }
                         }
                     }
                 }
@@ -279,36 +290,45 @@ Item {
             }
         }
 
-        Loader {
+        // Clips scrolled panes cleanly to the content panel while letting panel shadows and control glows fade
+        // into the full left/right padding inside `content` instead of cutting off at the pane's content edge.
+        Item {
+            id: paneClip
+            objectName: "settingsPaneClip"
             anchors.top: restartBanner.visible ? restartBanner.bottom : header.bottom
-            anchors.topMargin: Theme.space.md
+            anchors.topMargin: Theme.space.xs
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            anchors.leftMargin: Theme.space.xl - root.glowGutter
-            anchors.rightMargin: Math.max(Theme.space.lg, content.cornerInset)
             anchors.bottomMargin: content.cornerInset
-            sourceComponent: root.searching ? rows
-                           : root.category === "about" ? about
-                           : root.category === "accounts" ? accounts : rows
+            clip: true
+
+            Loader {
+                anchors.fill: parent
+                anchors.leftMargin: root.paneLeft
+                anchors.rightMargin: root.paneRight
+                sourceComponent: root.searching ? rows
+                               : root.category === "about" ? about
+                               : root.category === "accounts" ? accounts : rows
+            }
         }
 
         Component {
             id: rows
             ListView {
                 id: list
-                clip: true
+                clip: false
                 reuseItems: true
                 cacheBuffer: 400
                 boundsBehavior: Flickable.StopAtBounds
-                leftMargin: root.glowGutter
+                topMargin: Theme.space.sm
                 rightMargin: Theme.space.md
                 bottomMargin: Theme.space.xl
                 model: root.searching ? SettingsUi.searchResults : SettingsUi.page(root.category)
                 ScrollBar.vertical: ScrollBar {}
                 header: Loader {
                     property real previousHeight: 0
-                    width: list.width - list.leftMargin - list.rightMargin
+                    width: list.width - list.rightMargin
                     // Explicit: an unloaded Loader keeps the size of its last item, which left the Appearance
                     // header's height as an empty band at the top of the next page.
                     height: item ? item.implicitHeight : 0
@@ -327,7 +347,7 @@ Item {
                                    : root.category === "storage" ? storageHeader : performanceHeader
                 }
                 footer: Loader {
-                    width: list.width - list.leftMargin - list.rightMargin
+                    width: list.width - list.rightMargin
                     height: item ? item.implicitHeight : 0
                     active: !root.searching && root.category === "network"
                     sourceComponent: networkDiagnostics
@@ -336,7 +356,7 @@ Item {
                     showCategory: root.searching
                     extension: root.rowExtensions[key] || null
                     headerShownAbove: !root.searching && root.category === "appearance" ? "appearance.theme" : ""
-                    width: list.width - list.leftMargin - list.rightMargin
+                    width: list.width - list.rightMargin
                 }
                 Text {
                     anchors.centerIn: parent
@@ -349,21 +369,11 @@ Item {
         }
         Component {
             id: about
-            Item {
-                AboutPane {
-                    anchors.fill: parent
-                    anchors.leftMargin: root.glowGutter
-                }
-            }
+            AboutPane {}
         }
         Component {
             id: accounts
-            Item {
-                AccountsPane {
-                    anchors.fill: parent
-                    anchors.leftMargin: root.glowGutter
-                }
-            }
+            AccountsPane {}
         }
         Component {
             id: appearanceHeader
