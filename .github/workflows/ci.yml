@@ -19,7 +19,7 @@ jobs:
     steps:
       - name: Install dependencies
         run: |
-          pacman -Syu --noconfirm --needed git clang lld mold xmake pkgconf unzip \
+          pacman -Syu --noconfirm --needed git clang lld mold xmake libatomic pkgconf unzip \
             qt6-base qt6-declarative qt6-svg qt6-shadertools qt6-tools qt6-translations \
             qt6-multimedia tomlplusplus vulkan-headers vulkan-icd-loader mesa xorg-server-xvfb fontconfig noto-fonts \
             curl libarchive libproxy libpulse libsecret openssl sqlite simdjson taglib xxhash ffmpeg
@@ -53,7 +53,7 @@ jobs:
       DEBUGINFOD_URLS: https://debuginfod.archlinux.org
     steps:
       - run: |
-          pacman -Syu --noconfirm --needed git clang llvm mold xmake pkgconf \
+          pacman -Syu --noconfirm --needed git clang llvm mold xmake libatomic pkgconf \
             qt6-base qt6-declarative qt6-svg qt6-shadertools qt6-tools qt6-multimedia tomlplusplus vulkan-headers \
             curl libarchive libproxy libpulse libsecret openssl sqlite simdjson taglib xxhash ffmpeg
       - uses: actions/checkout@v7

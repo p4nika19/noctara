@@ -10,6 +10,7 @@
 
 #include <array>
 #include <atomic>
+#include <cstring>
 // clang-format off
 #include <windows.h>
 #include <wincrypt.h>
@@ -150,6 +151,7 @@ Result<std::optional<QByteArray>> platformSafeStoragePassword(const BrowserProfi
     if (!file.open(QIODevice::ReadOnly)) {
         return fail(ErrorCode::PermissionDenied, "Could not read browser Local State");
     }
+    const QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
     const QJsonObject osCrypt = root.value(u"os_crypt").toObject();
     const QString encoded = osCrypt.value(u"encrypted_key").toString();
     if (encoded.isEmpty()) {

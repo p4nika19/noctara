@@ -37,7 +37,7 @@ Database openDatabase(const QString& path)
 {
     QDir().mkpath(QFileInfo(path).absolutePath());
     sqlite3* database = nullptr;
-    REQUIRE(sqlite3_open(QFile::encodeName(path).constData(), &database) == SQLITE_OK);
+    REQUIRE(sqlite3_open(path.toUtf8().constData(), &database) == SQLITE_OK);
     return Database(database);
 }
 
@@ -771,7 +771,8 @@ TEST_SUITE("auth.browser-cookies")
         const QString root = home.path() + QStringLiteral("/.config/chromium");
         const QString v20Only = makeChromiumProfile(root + QStringLiteral("-v20"),
                                                     {.encrypted = QByteArrayLiteral("v20opaque-app-bound-blob")});
-        auth::BrowserCookieSource source(home.path(), {});
+        FakeKeyring keyring{.answer = std::optional<QByteArray>("peanuts")};
+        auth::BrowserCookieSource source(home.path(), keyring.provider());
         CHECK(test::errorOf(importToken(source, chromiumProfile(v20Only))) == ErrorCode::BrowserAppBoundEncrypted);
 
         // If a database has both a v20 row and a still-valid v10 row, the readable v10 row succeeds.

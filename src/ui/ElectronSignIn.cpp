@@ -14,8 +14,8 @@
 #include <QPointer>
 #include <QTimer>
 
-#include <csignal>
 #ifdef __linux__
+#include <csignal>
 #include <sys/prctl.h>
 #endif
 #ifndef NOCTARA_OS_WINDOWS
