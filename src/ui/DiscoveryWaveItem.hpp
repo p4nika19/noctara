@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QColor>
+#include <QImage>
 #include <QList>
 #include <QQuickItem>
 
@@ -77,8 +78,10 @@ Q_SIGNALS:
 protected:
     QSGNode* updatePaintNode(QSGNode* old, UpdatePaintNodeData* data) override;
     void geometryChange(const QRectF& now, const QRectF& before) override;
+    void itemChange(ItemChange change, const ItemChangeData& value) override;
 
 private:
+    void requestUpdate();
     void evaluateCurves(std::span<float> xs, std::span<float> y1s, std::span<float> y2s) const noexcept;
     QSGNode* updateHardware(QSGNode* old);
     QSGNode* updateSoftware(QSGNode* old);
@@ -93,6 +96,8 @@ private:
     qreal m_cornerRadius = 20;
     qreal m_uiScale = 1;
     qreal m_phase = 0;
+    bool m_pendingUpdate = false;
+    QImage m_softwareBuffer;
 };
 
 }  // namespace noctara::ui

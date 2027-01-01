@@ -129,6 +129,8 @@ class AudioCache : public QObject {
 
 public:
     using OpenCallback = std::function<void(Result<AudioReaderPtr>)>;
+    // Optional cache-thread lookup for already-cached encoded cover bytes (avoids duplicate downloads with ImageCache).
+    using CoverLookup = std::function<std::optional<QByteArray>(const QUrl&)>;
 
     AudioCache(net::INetworkTransport& transport, MemoryTier& memory, FileOps& ops, QObject* parent = nullptr);
     ~AudioCache() override;
@@ -140,6 +142,7 @@ public:
     // Cache thread. nullopt keeps entries in RAM only (no disk, no sidecars).
     void setLayout(std::optional<CacheLayout> layout);
     void setConfig(const AudioCacheConfig& config);
+    void setCoverLookup(CoverLookup lookup) { m_coverLookup = std::move(lookup); }
     // Loads the disk index (or rebuilds it); called once, after startup. Eviction waits for it.
     void loadIndex();
 
@@ -190,6 +193,7 @@ private:
     void onProgressiveResponse(const QByteArray& name, std::uint64_t fetchId, const net::Response& response);
     void onProgressiveData(const QByteArray& name, std::uint64_t fetchId, const QByteArray& data);
     void onFetchFinished(const QByteArray& name, std::uint64_t fetchId, Result<net::Response> result);
+    void onHlsSegmentFinished(const QByteArray& name, std::uint64_t fetchId, Result<net::Response> result);
     void continueFill(Live& live);
     void retryOrFail(Live& live, const Error& error);
     void failWaiters(Live& live, const Error& error);
@@ -202,15 +206,17 @@ private:
     void onTagged(const QByteArray& name, const std::weak_ptr<Live>& token, std::uint32_t generation,
                   Result<PieceMap> map);
     void fetchCovers(Live& live);
+    bool ingestCoverBytes(Live& live, bool thumb, const QByteArray& body, const QString& mime);
     void storeCover(const QByteArray& name, const std::weak_ptr<Live>& token, bool thumb, Result<net::Response> result);
     void waitTagJobs();
 
     void writeSidecar(EntryState& entry);
     void persistMap(EntryState& entry);
-    void scheduleFlush(const QByteArray& name);
+    void scheduleFlush(const QByteArray& name, bool structural = true);
     void removeEntryFiles(const QByteArray& name);
     void evictFor(std::int64_t bytes, const QByteArray& keep);
     void collectCovers();
+    [[nodiscard]] std::optional<TrackInfo> cachedTrackInfo(const QByteArray& name) const;
     [[nodiscard]] QString entryDir(const QByteArray& name) const;
     [[nodiscard]] Live* live(const QByteArray& name);
 
@@ -218,6 +224,7 @@ private:
     MemoryTier& m_memory;
     FileOps& m_ops;
     MailboxPtr m_mailbox;
+    CoverLookup m_coverLookup;
     std::optional<CacheLayout> m_layout;
     QString m_audioDir;  // of m_layout, empty without one
     QString m_coversDir;
@@ -232,6 +239,8 @@ private:
     };
     QHash<QByteArray, Covers> m_entryCovers;
     QHash<QByteArray, bool> m_entryComplete;
+    mutable QHash<QByteArray, TrackInfo> m_trackInfos;  // lazy cache of parsed meta.json summaries
+    std::int64_t m_coverBytes = 0;
     // Recently closed entries: reopening one keeps its generation, so its pieces in RAM still match.
     struct Retired {
         std::shared_ptr<Generation> generation;

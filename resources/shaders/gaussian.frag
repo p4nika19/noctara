@@ -19,20 +19,52 @@ void main()
 {
     float s = max(sigma, 0.5);
     float spacing = max(1.0, 3.0 * s / float(kTaps));
-    float invTwoSigma2 = -0.5 / (s * s);
-    vec2 stepDir = direction * spacing;
     int taps = min(kTaps, int(ceil(4.0 * s / spacing)));
-    vec4 sum = texture(source, qt_TexCoord0);
+    // Gaussian recurrence: g(i) = r^(i^2), where r = exp(-spacing^2 / (2 * s^2)) (1 exp2 total instead of 12).
+    float r = exp2((-0.5 * 1.44269504) * (spacing * spacing) / (s * s));
+    float inc = r;
+    float incStep = r * r;
+    float w = 1.0;
+
+    vec3 sum = texture(source, qt_TexCoord0).rgb;
     float total = 1.0;
-    for (int i = 1; i <= kTaps; ++i) {
-        if (i > taps) {
-            break;
+
+    if (spacing <= 1.001) {
+        // Adjacent texels: pair taps (i, i + 1) using hardware bilinear filtering (13 fetches instead of 25).
+        for (int i = 1; i <= kTaps; i += 2) {
+            if (i > taps) {
+                break;
+            }
+            w *= inc;
+            inc *= incStep;
+            float w1 = w;
+            if (i + 1 <= taps) {
+                w *= inc;
+                inc *= incStep;
+                float w2 = w;
+                float wPair = w1 + w2;
+                float offset = (float(i) * w1 + float(i + 1) * w2) / max(wPair, 1e-6);
+                vec2 d = direction * offset;
+                sum += (texture(source, qt_TexCoord0 + d).rgb + texture(source, qt_TexCoord0 - d).rgb) * wPair;
+                total += 2.0 * wPair;
+            } else {
+                vec2 d = direction * float(i);
+                sum += (texture(source, qt_TexCoord0 + d).rgb + texture(source, qt_TexCoord0 - d).rgb) * w1;
+                total += 2.0 * w1;
+            }
         }
-        float x = float(i) * spacing;
-        float w = exp(x * x * invTwoSigma2);
-        vec2 d = stepDir * float(i);
-        sum += (texture(source, qt_TexCoord0 + d) + texture(source, qt_TexCoord0 - d)) * w;
-        total += 2.0 * w;
+    } else {
+        vec2 stepDir = direction * spacing;
+        for (int i = 1; i <= kTaps; ++i) {
+            if (i > taps) {
+                break;
+            }
+            w *= inc;
+            inc *= incStep;
+            vec2 d = stepDir * float(i);
+            sum += (texture(source, qt_TexCoord0 + d).rgb + texture(source, qt_TexCoord0 - d).rgb) * w;
+            total += 2.0 * w;
+        }
     }
-    fragColor = sum / total;
+    fragColor = vec4(sum / total, 1.0);
 }

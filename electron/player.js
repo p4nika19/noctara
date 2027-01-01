@@ -150,17 +150,34 @@ audio.addEventListener('playing', () => {
   startPositionTimer();
   state('playing');
 });
-audio.addEventListener('pause', () => { stopPositionTimer(); if (!audio.ended) state('paused'); });
-audio.addEventListener('waiting', () => state('buffering'));
+audio.addEventListener('pause', () => {
+  stopPositionTimer();
+  if (hls && !wantPlay) hls.stopLoad();
+  if (!audio.ended) state('paused');
+});
+audio.addEventListener('waiting', () => {
+  stopPositionTimer();
+  state('buffering');
+});
 audio.addEventListener('waitingforkey', () => {
   if (current) log('warning', 'audio waitingforkey: waiting for Widevine decryption key');
 });
 audio.addEventListener('stalled', () => {
+  stopPositionTimer();
   if (current) log('warning', `audio stalled at ${Math.round(audio.currentTime * 1000)} ms (readyState=${audio.readyState})`);
 });
-audio.addEventListener('ended', () => { stopPositionTimer(); position(); state('ended'); });
+audio.addEventListener('ended', () => {
+  stopPositionTimer();
+  position();
+  state('ended');
+  unload();
+});
 audio.addEventListener('durationchange', position);
-audio.addEventListener('seeked', () => { pendingSeekSec = null; position(); });
+audio.addEventListener('seeked', () => {
+  pendingSeekSec = null;
+  position();
+  if (hls && !wantPlay) hls.stopLoad();
+});
 audio.addEventListener('error', () => {
   if (!current) return;
   fail('media', audio.error ? audio.error.message || audio.error.code : 'error');
@@ -178,10 +195,18 @@ window.noctara.onCommand((command) => {
     case 'play':
       wantPlay = true;
       // Also before any media data (a paused load whose manifest is parsed): play() then waits for it.
-      if (current && hls) playNow();
+      if (current && hls) {
+        hls.startLoad();
+        playNow();
+      }
       break;
-    case 'pause': wantPlay = false; audio.pause(); break;
+    case 'pause':
+      wantPlay = false;
+      audio.pause();
+      if (hls) hls.stopLoad();
+      break;
     case 'seek':
+      if (hls) hls.startLoad();
       if (audio.readyState >= 1) {
         pendingSeekSec = null;
         audio.currentTime = command.ms / 1000;

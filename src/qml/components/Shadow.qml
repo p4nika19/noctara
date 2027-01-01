@@ -17,17 +17,19 @@ Loader {
     // The Loader resizes its item to itself, so the (larger) shader quad lives inside a plain Item.
     sourceComponent: Item {
         ShaderEffect {
-            readonly property real margin: Math.max(0, root.blur * 1.5 - root.spread) + Math.abs(root.offsetY)
-            x: -margin
-            y: -margin
-            width: root.width + margin * 2
-            height: root.height + margin * 2
+            readonly property real pad: Math.max(0, root.blur * 1.5)
+            readonly property real boxW: Math.max(1, root.width + root.spread * 2)
+            readonly property real boxH: Math.max(1, root.height + root.spread * 2)
+            readonly property real boxX: (root.width - boxW) * 0.5
+            readonly property real boxY: (root.height - boxH) * 0.5 + root.offsetY
+            x: boxX - pad
+            y: boxY - pad
+            width: boxW + pad * 2
+            height: boxH + pad * 2
             visible: root.color.a > 0.004
             property color color: root.color
             property vector2d itemSize: Qt.vector2d(width, height)
-            property vector4d box: Qt.vector4d(margin - root.spread, margin - root.spread + root.offsetY,
-                                               Math.max(1, root.width + root.spread * 2),
-                                               Math.max(1, root.height + root.spread * 2))
+            property vector4d box: Qt.vector4d(pad, pad, boxW, boxH)
             property real radius: Math.max(0, root.radius + root.spread)
             property real softness: root.blur
             fragmentShader: "qrc:/shaders/shadow.frag.qsb"

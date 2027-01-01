@@ -59,20 +59,28 @@ public:
     void clear();
     void flush();
     [[nodiscard]] ImageUsage usage() const;
+    // Cache thread only: returns already-cached encoded bytes for `url` without hitting the network.
+    [[nodiscard]] std::optional<QByteArray> encodedFromDisk(const QUrl& url);
 
     // Any thread.
     void setMemoryBudget(std::int64_t bytes);
     [[nodiscard]] std::int64_t memoryBudget() const;
     void trimMemory(std::int64_t bytes);
     // Decodes to fit within `size` (keeping the aspect ratio, never enlarging); an invalid size keeps the original.
-    void request(const QUrl& url, QSize size, QObject* context, Callback done);
+    net::RequestHandle request(const QUrl& url, QSize size, QObject* context, Callback done);
     [[nodiscard]] std::optional<QImage> cached(const QUrl& url, QSize size);
 
 private:
     struct Waiter {
         QSize size;
+        std::shared_ptr<net::RequestHandle::State> state;
         std::shared_ptr<net::ChannelPtr> channel;
         std::shared_ptr<Callback> done;
+    };
+
+    struct PendingDownload {
+        net::RequestHandle handle;
+        std::vector<Waiter> waiters;
     };
 
     // Where decoded bytes came from: only a download is stored, and only once it decodes.
@@ -84,6 +92,7 @@ private:
     };
 
     void requestOnThread(const QUrl& url, Waiter waiter, bool useDisk = true);
+    void onWaiterCancelled(const QByteArray& key);
     void onDownloaded(const QByteArray& key, const QUrl& url, Result<net::Response> result);
     void decode(const QUrl& url, const QByteArray& data, std::vector<Waiter> waiters, Source source);
     void waitDecodeJobs();
@@ -97,7 +106,7 @@ private:
     MailboxPtr m_mailbox;
     std::unique_ptr<DiskLru> m_disk;
     Fallback m_fallback;
-    QHash<QByteArray, std::vector<Waiter>> m_pending;  // URL -> waiting requests (one download each)
+    QHash<QByteArray, PendingDownload> m_pending;      // URL -> waiting requests (one download each)
     QHash<std::uint64_t, DecodeJob> m_decoding;        // cache-thread ownership of Waiters during QtConcurrent decode
     QHash<QByteArray, std::uint64_t> m_decodingByKey;  // disk key -> active decode id (coalesces disk hits)
     QList<QFuture<void>> m_decodeJobs;

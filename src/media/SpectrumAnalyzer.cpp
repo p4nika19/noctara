@@ -26,16 +26,16 @@ SpectrumAnalyzer::SpectrumAnalyzer()
         m_window[i] =
             static_cast<float>(0.5 * (1.0 - std::cos(kTwoPi * static_cast<double>(i) / static_cast<double>(kFftSize))));
     }
-    constexpr std::size_t kBits = 10;  // log2(1024)
-    for (std::size_t i = 0; i < kFftSize; ++i) {
+    constexpr std::size_t kBits = 9;  // log2(512) for packed real-to-complex FFT
+    for (std::size_t i = 0; i < kHalfFft; ++i) {
         std::size_t rev = 0;
         for (std::size_t b = 0; b < kBits; ++b) {
             rev = (rev << 1U) | ((i >> b) & 1U);
         }
         m_bitRev[i] = rev;
     }
-    // Precompute exact radix-2 twiddle factors once so FFT stages do zero per-frame trig and suffer zero drift.
-    for (std::size_t k = 0; k < kFftSize / 2; ++k) {
+    // Precompute exact 1024-point radix-2 twiddle factors once (used by both the 512-point FFT and real unpack).
+    for (std::size_t k = 0; k < kHalfFft; ++k) {
         const double angle = -kTwoPi * static_cast<double>(k) / static_cast<double>(kFftSize);
         m_twiddleReal[k] = static_cast<float>(std::cos(angle));
         m_twiddleImag[k] = static_cast<float>(std::sin(angle));
@@ -110,36 +110,46 @@ void SpectrumAnalyzer::analyze(std::span<const float> monoSamples, int sampleRat
     const std::size_t count = std::min(monoSamples.size(), kFftSize);
     const std::size_t offset = kFftSize - count;
 
-    // Remove DC offset from the active sample window so constant bias cannot bleed into low bass bins via the
-    // Hann window sidelobes.
+    // Remove DC offset from the active sample window and detect pure silence before running the FFT.
     float dc = 0.0F;
+    float maxAbs = 0.0F;
     if (count > 0) {
         float sum = 0.0F;
         for (std::size_t i = 0; i < count; ++i) {
             const float raw = monoSamples[i];
             if (std::isfinite(raw)) {
                 sum += raw;
+                maxAbs = std::max(maxAbs, std::abs(raw));
             }
         }
         dc = sum / static_cast<float>(count);
     }
-
-    for (std::size_t i = 0; i < kFftSize; ++i) {
-        float sample = 0.0F;
-        if (i >= offset) {
-            const float raw = monoSamples[i - offset];
-            sample = std::isfinite(raw) ? (raw - dc) : 0.0F;
-        }
-        const std::size_t rev = m_bitRev[i];
-        m_real[rev] = sample * m_window[i];
-        m_imag[rev] = 0.0F;
+    if (maxAbs <= 1e-6F) {
+        (void)decay(dtSeconds);
+        return;
     }
 
-    // Iterative radix-2 Cooley-Tukey FFT using precomputed twiddle factors.
-    for (std::size_t len = 2; len <= kFftSize; len <<= 1U) {
+    // Pack the 1024 real windowed samples into 512 complex samples z[n] = x[2n] + i*x[2n+1] in bit-reversed order.
+    const auto sampleAt = [&](std::size_t idx) noexcept -> float {
+        if (idx < offset) {
+            return 0.0F;
+        }
+        const float raw = monoSamples[idx - offset];
+        return std::isfinite(raw) ? (raw - dc) : 0.0F;
+    };
+    for (std::size_t n = 0; n < kHalfFft; ++n) {
+        const std::size_t rev = m_bitRev[n];
+        const std::size_t evenIdx = n << 1U;
+        const std::size_t oddIdx = evenIdx | 1U;
+        m_real[rev] = sampleAt(evenIdx) * m_window[evenIdx];
+        m_imag[rev] = sampleAt(oddIdx) * m_window[oddIdx];
+    }
+
+    // 512-point iterative radix-2 Cooley-Tukey FFT using even entries of the 1024-point twiddle table.
+    for (std::size_t len = 2; len <= kHalfFft; len <<= 1U) {
         const std::size_t half = len >> 1U;
         const std::size_t step = kFftSize / len;
-        for (std::size_t i = 0; i < kFftSize; i += len) {
+        for (std::size_t i = 0; i < kHalfFft; i += len) {
             for (std::size_t j = 0; j < half; ++j) {
                 const std::size_t tw = j * step;
                 const float wr = m_twiddleReal[tw];
@@ -156,6 +166,25 @@ void SpectrumAnalyzer::analyze(std::span<const float> monoSamples, int sampleRat
         }
     }
 
+    // Unpack 1024-point real-spectrum squared magnitudes for bins 1..511 directly from Z[k] and Z[512-k].
+    m_magSq[0] = 0.0F;
+    for (std::size_t k = 1; k < kHalfFft; ++k) {
+        const std::size_t nk = kHalfFft - k;
+        const float rk = m_real[k];
+        const float ik = m_imag[k];
+        const float rnk = m_real[nk];
+        const float ink = m_imag[nk];
+        const float ar = 0.5F * (rk + rnk);
+        const float ai = 0.5F * (ik - ink);
+        const float br = 0.5F * (ik + ink);
+        const float bi = 0.5F * (rnk - rk);
+        const float wr = m_twiddleReal[k];
+        const float wi = m_twiddleImag[k];
+        const float xr = ar + (wr * br) - (wi * bi);
+        const float xi = ai + (wr * bi) + (wi * br);
+        m_magSq[k] = (xr * xr) + (xi * xi);
+    }
+
     ensureBandMap(sampleRate);
     constexpr float kNormScale = 2.0F / (static_cast<float>(kFftSize) * 0.5F);  // compensate Hann coherent gain
 
@@ -164,16 +193,14 @@ void SpectrumAnalyzer::analyze(std::span<const float> monoSamples, int sampleRat
         const BandSpec& spec = m_bandMap[b];
         float combined = 0.0F;
         if (spec.subBin) {
-            const float m0 =
-                std::sqrt((m_real[spec.bin0] * m_real[spec.bin0]) + (m_imag[spec.bin0] * m_imag[spec.bin0]));
-            const float m1 =
-                std::sqrt((m_real[spec.bin1] * m_real[spec.bin1]) + (m_imag[spec.bin1] * m_imag[spec.bin1]));
+            const float m0 = std::sqrt(m_magSq[spec.bin0]);
+            const float m1 = std::sqrt(m_magSq[spec.bin1]);
             combined = (((1.0F - spec.interpFrac) * m0) + (spec.interpFrac * m1)) * kNormScale;
         } else {
             float sumSq = 0.0F;
             float peakSq = 0.0F;
             for (std::size_t k = spec.bin0; k < spec.bin1; ++k) {
-                const float magSq = (m_real[k] * m_real[k]) + (m_imag[k] * m_imag[k]);
+                const float magSq = m_magSq[k];
                 sumSq += magSq;
                 peakSq = std::max(peakSq, magSq);
             }

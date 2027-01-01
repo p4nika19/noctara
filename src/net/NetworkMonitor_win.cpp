@@ -2,7 +2,10 @@
 #include "net/NetworkMonitor.hpp"
 
 #include <QPointer>
+#include <QThreadPool>
+#include <QTimer>
 
+#include <atomic>
 #include <mutex>
 
 // clang-format off
@@ -73,6 +76,8 @@ struct NetworkMonitor::Impl {
     std::mutex mutex;
     NetworkMonitor* owner = nullptr;
     QPointer<NetworkMonitor> guard;
+    QTimer debounce;
+    std::atomic<bool> probeQueued{false};
 
     static void WINAPI onInterfaceChange(PVOID context, PMIB_IPINTERFACE_ROW /*row*/, MIB_NOTIFICATION_TYPE /*type*/)
     {
@@ -80,21 +85,14 @@ struct NetworkMonitor::Impl {
         if (impl == nullptr) {
             return;
         }
-        {
-            const std::scoped_lock lock(impl->mutex);
-            if (impl->owner == nullptr) {
-                return;
-            }
-        }
-        const NetSnapshot snap = probeNetwork();
         const std::scoped_lock lock(impl->mutex);
         if (impl->owner == nullptr) {
             return;
         }
         const QPointer<NetworkMonitor> ownerGuard = impl->guard;
-        handoff::post(impl->owner, [ownerGuard, snap] {
+        handoff::post(impl->owner, [ownerGuard, impl] {
             if (!ownerGuard.isNull()) {
-                ownerGuard->updateState(snap.connectivity, snap.metered);
+                impl->debounce.start();
             }
         });
     }
@@ -106,6 +104,27 @@ NetworkMonitor::NetworkMonitor(QObject* parent)
 {
     m_impl->owner = this;
     m_impl->guard = this;
+    // Debounce bursts of IP interface notifications during Wi-Fi/VPN switches into a single COM probe.
+    m_impl->debounce.setSingleShot(true);
+    m_impl->debounce.setTimerType(Qt::CoarseTimer);
+    m_impl->debounce.setInterval(250);
+    connect(&m_impl->debounce, &QTimer::timeout, this, [this] {
+        if (m_impl->probeQueued.exchange(true, std::memory_order_acq_rel)) {
+            return;
+        }
+        const QPointer<NetworkMonitor> guard(this);
+        QThreadPool::globalInstance()->start([guard, impl = m_impl.get()] {
+            const NetSnapshot snap = probeNetwork();
+            if (!guard.isNull()) {
+                handoff::post(guard.data(), [guard, impl, snap] {
+                    if (!guard.isNull()) {
+                        impl->probeQueued.store(false, std::memory_order_release);
+                        guard->updateState(snap.connectivity, snap.metered);
+                    }
+                });
+            }
+        });
+    });
     const NetSnapshot initial = probeNetwork();
     updateState(initial.connectivity, initial.metered);
 

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import Noctara
 
 // Placeholder with a single shimmering highlight band (no spinners). The band only moves while `loading` is
@@ -31,7 +32,7 @@ Rectangle {
             to: root.width
             duration: Math.max(1, Theme.motion.shimmer)
             loops: Animation.Infinite
-            running: band.visible && root.visible
+            running: band.visible && root.visible && (!root.Window.window || root.Window.window.windowPresented !== false)
         }
     }
 }

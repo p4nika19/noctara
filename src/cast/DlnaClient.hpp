@@ -66,6 +66,7 @@ public:
     void stopMedia();
     void setVolume(double level);
     void setMuted(bool muted);
+    void setUiVisible(bool visible);
 
 Q_SIGNALS:
     void connectedChanged();
@@ -85,6 +86,7 @@ private:
     void setTransportUri(const CastMediaLoad& media, bool rangeSeekable, std::uint64_t loadSerial, bool allowStopRetry);
     void pollStatus();
     void pollVolume();
+    void updateTimers();
     void setMediaState(MediaPlayerState state);
     void cleanup(const QString& reason, bool emitDisconnected);
 
@@ -105,6 +107,7 @@ private:
     std::int64_t m_pendingStartSeekMs = 0;
     bool m_expectingEnd = false;
     bool m_pollInFlight = false;
+    bool m_uiVisible = true;
     int m_consecutivePollFailures = 0;
 
     QTimer m_pollTimer;

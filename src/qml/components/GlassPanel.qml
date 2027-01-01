@@ -31,6 +31,9 @@ Item {
                                        ? Window.window.backdropTexture : null
     readonly property bool liquidActive: liquid && Theme.glass.surface === "liquid"
     readonly property bool flat: Theme.glass.flat
+    // Defer GPU ShaderEffect / Shadow creation on never-opened popups and drawers until first shown.
+    property bool everVisible: visible
+    onVisibleChanged: if (visible) everVisible = true
     readonly property color rawFillColor: translucent
         ? (level === 2 ? Theme.colors.surfaceOverlay : level === 1 ? Theme.colors.surfaceRaised : Theme.colors.surfaceBase)
         : (level === 2 ? Theme.colors.solidOverlay : level === 1 ? Theme.colors.solidRaised : Theme.colors.solidBase)
@@ -49,7 +52,7 @@ Item {
     Shadow {
         anchors.fill: parent
         z: -1
-        active: root.shadowed && Graphics.hardware && !root.flat
+        active: root.everVisible && root.shadowed && Graphics.hardware && !root.flat
         radius: root.radius
         color: Theme.colors.shadow
         blur: (root.level === 2 ? 72 : 48) * Theme.scale
@@ -58,7 +61,7 @@ Item {
     }
     Loader {
         anchors.fill: parent
-        active: root.blurSource !== null
+        active: root.everVisible && root.blurSource !== null
         sourceComponent: ShaderEffect {
             readonly property real lightAngle: Theme.glass.lightAngle * Math.PI / 180
             property Item source: root.blurSource
@@ -102,11 +105,13 @@ Item {
         }
     }
     // The top of the edge catches the light, following the rounded corners (Liquid Glass lights its own rim).
-    RimLight {
+    Loader {
         anchors.fill: parent
-        radius: root.radius
-        color: Theme.dark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(1, 1, 1, 0.90)
-        visible: root.translucent && !root.liquidActive && !root.flat
+        active: root.everVisible && root.translucent && !root.liquidActive && !root.flat
+        sourceComponent: RimLight {
+            radius: root.radius
+            color: Theme.dark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(1, 1, 1, 0.90)
+        }
     }
     Item {
         id: contentItem

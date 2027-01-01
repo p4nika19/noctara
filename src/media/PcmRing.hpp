@@ -29,16 +29,24 @@ public:
     // Consumer: copies up to out.size() / channels frames; returns the number of frames copied.
     std::int64_t read(std::span<float> out);
 
+    struct Snapshot {
+        bool held = false;
+        std::int64_t origin = 0;
+        std::int64_t position = 0;
+    };
+
     [[nodiscard]] std::int64_t available() const;
     [[nodiscard]] bool finished() const;
     [[nodiscard]] bool drained() const;  // finished and nothing left
     [[nodiscard]] bool held() const;
     [[nodiscard]] std::int64_t position() const;  // stream frame of the next frame read
     [[nodiscard]] std::int64_t origin() const;    // the frame of the last reset()
+    [[nodiscard]] Snapshot snapshot() const;
 
 private:
     const int m_channels;
     const std::int64_t m_capacity;  // frames
+    const std::int64_t m_lowWater;  // refill wake threshold (frames)
     mutable std::mutex m_mutex;
     std::condition_variable_any m_space;
     std::vector<float> m_data;
@@ -48,6 +56,7 @@ private:
     std::int64_t m_origin = 0;
     bool m_finished = false;
     bool m_held = false;
+    bool m_waitingForRefill = false;
 };
 
 }  // namespace noctara::media

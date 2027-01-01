@@ -14,6 +14,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QTimer>
 #include <QVariantList>
 
 namespace noctara::cast {
@@ -63,6 +64,8 @@ public:
     [[nodiscard]] QVariantList devices() const;
     [[nodiscard]] QString statusText() const;
 
+    Q_INVOKABLE void beginDiscovery();
+    Q_INVOKABLE void endDiscovery();
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void connectDevice(const QString& id);
     Q_INVOKABLE void connectManual(const QString& hostOrIp);
@@ -82,6 +85,8 @@ Q_SIGNALS:
 
 private:
     void applyEnabledSetting();
+    void startDiscoveryBurst();
+    void syncDiscoveryScanning();
     void onConnectionStateChanged();
     [[nodiscard]] const std::optional<CastDevice>& activeDevice() const noexcept;
 
@@ -92,7 +97,9 @@ private:
     DlnaClient m_dlnaClient;
     CastMediaServer m_mediaServer;
     CastBackend m_backend;
-    bool m_enabled = true;
+    QTimer m_burstTimer;
+    int m_discoveryWatchers = 0;
+    bool m_enabled = false;
     bool m_wasConnected = false;
     bool m_userDisconnect = false;
 };

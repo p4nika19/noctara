@@ -136,17 +136,20 @@ void PlaybackController::connectBackend(IPlaybackBackend& backend)
         if (!active()) {
             return;
         }
-        // Every update repaints the window; a few per second keep the waveform and the clock exact to the pixel
-        // and the second. Seeks and track changes notify at once.
-        if (!m_positionAge.isValid() || m_positionAge.elapsed() >= kPositionIntervalMs ||
-            std::abs(position() - m_lastPosition) > 2 * kPositionIntervalMs) {
-            m_positionAge.restart();
-            m_lastPosition = position();
-            Q_EMIT positionChanged();
+        const qint64 pos = position();
+        if (m_uiVisible) {
+            // Every update repaints the window; a few per second keep the waveform and the clock exact to the pixel
+            // and the second. Seeks and track changes notify at once.
+            if (!m_positionAge.isValid() || m_positionAge.elapsed() >= kPositionIntervalMs ||
+                std::abs(pos - m_lastPosition) > 2 * kPositionIntervalMs) {
+                m_positionAge.restart();
+                m_lastPosition = pos;
+                emitPositionSignals();
+            }
+            updateCachedRanges(false);
         }
-        updateCachedRanges(false);
         const qint64 lead = kPrepareLeadMs + (m_settings.intValue(keys::Crossfade) * 1000);
-        if (!m_nextPrepared && m_started && m_duration > 0 && m_duration - position() <= lead) {
+        if (!m_nextPrepared && m_started && m_duration > 0 && m_duration - pos <= lead) {
             prepareFollowing();
         }
     });
@@ -705,10 +708,13 @@ void PlaybackController::publishCurrent()
     m_duration = track != nullptr ? track->durationMs : 0;
     Q_EMIT trackChanged();
     Q_EMIT durationChanged();
-    Q_EMIT positionChanged();
+    m_lastPosition = position();
+    emitPositionSignals();
     Q_EMIT queueChanged();
     loadWaveform();
-    updateCachedRanges(true);
+    if (m_uiVisible) {
+        updateCachedRanges(true);
+    }
 }
 
 void PlaybackController::prepareFollowing()
@@ -1016,7 +1022,8 @@ void PlaybackController::stop()
     m_pendingPlay = false;
     updateVisualizerTimer();
     Q_EMIT stateChanged();
-    Q_EMIT positionChanged();
+    m_lastPosition = position();
+    emitPositionSignals();
 }
 
 void PlaybackController::next()
@@ -1063,7 +1070,8 @@ void PlaybackController::seek(qint64 ms)
     } else {
         m_active->seek(ms);
     }
-    Q_EMIT positionChanged();
+    m_lastPosition = position();
+    emitPositionSignals();
     Q_EMIT seeked(ms);
 }
 
@@ -1255,7 +1263,6 @@ void PlaybackController::setShuffle(bool shuffle)
     queueEdited();
     m_queueModel.currentMoved(previous);
     Q_EMIT modesChanged();
-    saveSession();
 }
 
 void PlaybackController::toggleShuffle()
@@ -1383,6 +1390,38 @@ qint64 PlaybackController::position() const
         return m_duration;
     }
     return m_started ? m_active->position() : m_resumeAt;
+}
+
+void PlaybackController::emitPositionSignals()
+{
+    Q_EMIT positionChanged();
+    const qint64 sec = position() / 1000;
+    if (sec != m_lastPositionSeconds) {
+        m_lastPositionSeconds = sec;
+        Q_EMIT positionSecondsChanged();
+    }
+}
+
+void PlaybackController::setUiVisible(bool visible)
+{
+    if (m_uiVisible == visible) {
+        return;
+    }
+    m_uiVisible = visible;
+    m_native.setUiVisible(visible);
+    if (m_protected != nullptr) {
+        m_protected->setUiVisible(visible);
+    }
+    if (m_cast != nullptr) {
+        m_cast->setUiVisible(visible);
+    }
+    Q_EMIT uiVisibleChanged();
+    if (m_uiVisible) {
+        m_positionAge.restart();
+        m_lastPosition = position();
+        emitPositionSignals();
+        updateCachedRanges(true);
+    }
 }
 
 bool PlaybackController::playing() const noexcept
@@ -1530,6 +1569,10 @@ void PlaybackController::updateVisualizerTimer()
     // playback flows with a soft, calm idle wave instead of freezing (~30 Hz when idle or energy saving, ~60 Hz
     // while music is playing on AC power). Stopped completely when off-screen or inactive.
     const int interval = desiredVisualizerIntervalMs();
+    const Qt::TimerType timerType = interval >= 33 ? Qt::CoarseTimer : Qt::PreciseTimer;
+    if (m_visualizerTimer.timerType() != timerType) {
+        m_visualizerTimer.setTimerType(timerType);
+    }
     if (m_visualizerTimer.interval() != interval) {
         m_visualizerTimer.setInterval(interval);
     }
@@ -1598,6 +1641,10 @@ void PlaybackController::tickVisualizer()
     Q_EMIT visualizerPhaseChanged();
 
     const int interval = desiredVisualizerIntervalMs();
+    const Qt::TimerType timerType = interval >= 33 ? Qt::CoarseTimer : Qt::PreciseTimer;
+    if (m_visualizerTimer.timerType() != timerType) {
+        m_visualizerTimer.setTimerType(timerType);
+    }
     if (m_visualizerTimer.interval() != interval) {
         m_visualizerTimer.setInterval(interval);
     }

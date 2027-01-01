@@ -34,6 +34,7 @@ public:
         , images(network, ops, 64 * kMiB, this)
     {
         images.setFallback([this](const QUrl& url) { return audio.coverFor(url); });
+        audio.setCoverLookup([this](const QUrl& url) { return images.encodedFromDisk(url); });
         indexTimer.setSingleShot(true);
         // The disk index loads once the app is up, never during startup.
         indexTimer.setInterval(500);

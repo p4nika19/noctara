@@ -20,21 +20,87 @@ Item {
     readonly property bool animate: Theme.glass.backdropAnimated && Window.window !== null && Window.window.active
                                     && Window.window.visibility !== Window.Minimized
                                     && Window.window.fullPlayer !== true
+    // On GPU backends, aurora and dark styles collapse all 7 layers into 1 opaque ShaderEffect (blending: false).
+    // Cover mode and the software renderer retain the layered QML tree.
+    readonly property bool gpuSinglePass: Graphics.hardware && !cover
+    readonly property bool drivenByWave: Window.window !== null && Window.window.discoveryWaveTicking === true
 
     function tone(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
     // 0 -> amplitude -> 0 over twice `halfPeriod` ms, eased like InOutSine.
     function wave(amplitude, halfPeriod) { return amplitude * (1 - Math.cos(Math.PI * clock.elapsed / halfPeriod)) / 2 }
 
     // The drift moves a few pixels per second, so 12 updates per second look exactly like display-rate
-    // animation while redrawing (and re-blurring) the window an order of magnitude less often. A declarative
-    // NumberAnimation would tick at the display refresh rate (up to 175 Hz here) for an imperceptible motion.
+    // animation while redrawing (and re-blurring) the window an order of magnitude less often. When HomePage's
+    // discovery wave timer is already ticking, step drift on every 3rd wave tick instead of running a second
+    // unsynchronised timer.
     Timer {
         id: clock
         property real elapsed: 0
         interval: 83
         repeat: true
-        running: root.animate && (root.aurora || root.cover)
+        running: root.animate && (root.aurora || root.cover) && !root.drivenByWave
         onTriggered: elapsed += interval
+    }
+    Connections {
+        target: root.Window.window
+        ignoreUnknownSignals: true
+        function onDiscoveryWaveClockMsChanged() {
+            if (root.animate && (root.aurora || root.cover))
+                clock.elapsed += 99
+        }
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: root.gpuSinglePass
+        sourceComponent: ShaderEffect {
+            readonly property real u: root.unit
+            readonly property real maxDim: Math.max(1, Math.max(root.width, root.height))
+            readonly property real d0x: root.aurora ? root.wave(120 * u, 28000) : 0
+            readonly property real d0y: root.aurora ? root.wave(90 * u, 28000) : 0
+            readonly property real d1x: root.aurora ? root.wave(-110 * u, 34000) : 0
+            readonly property real d3y: root.aurora ? root.wave(-70 * u, 22000) : 0
+            blending: false
+            property vector2d itemSize: Qt.vector2d(width, height)
+            property vector4d baseColor: Qt.vector4d(Theme.colors.backdrop.r, Theme.colors.backdrop.g,
+                                                     Theme.colors.backdrop.b, 1.0)
+            property vector4d c0: root.aurora
+                ? Qt.vector4d(Theme.colors.accent.r, Theme.colors.accent.g, Theme.colors.accent.b,
+                              (Theme.dark ? 0.6 : 0.22) * root.strength)
+                : Qt.vector4d(Theme.colors.accentDeep.r, Theme.colors.accentDeep.g, Theme.colors.accentDeep.b,
+                              Theme.dark ? 0.8 : 0.6)
+            property vector4d c1: root.aurora
+                ? Qt.vector4d(Theme.colors.accentLight.r, Theme.colors.accentLight.g, Theme.colors.accentLight.b,
+                              (Theme.dark ? 0.46 : 0.18) * root.strength)
+                : Qt.vector4d(0, 0, 0, 0)
+            property vector4d c2: root.aurora
+                ? Qt.vector4d(Theme.colors.accentDeep.r, Theme.colors.accentDeep.g, Theme.colors.accentDeep.b,
+                              Theme.dark ? 0.9 : 0.8)
+                : Qt.vector4d(0, 0, 0, 0)
+            property vector4d c3: root.aurora
+                ? Qt.vector4d(Theme.colors.accent.r, Theme.colors.accent.g, Theme.colors.accent.b,
+                              (Theme.dark ? 0.2 : 0.08) * root.strength)
+                : Qt.vector4d(0, 0, 0, 0)
+            property vector4d p0: root.aurora
+                ? Qt.vector4d((-340 + 450) * u + d0x, (-420 + 450) * u + d0y, 1.0 / Math.max(1, 450 * u), 1.0)
+                : Qt.vector4d(root.width * 0.2, 0.0, 1.0 / Math.max(1, maxDim * 0.8), 1.0)
+            property vector4d p1: Qt.vector4d(root.width + (-640 + 500) * u + d1x,
+                                              root.height * 0.16 + (-300 + 500) * u,
+                                              1.0 / Math.max(1, 500 * u), 1.0)
+            property vector4d p2: Qt.vector4d(root.width * 0.2 + (-160 + 650) * u,
+                                              root.height + (-560 + 650) * u,
+                                              1.0 / Math.max(1, 650 * u), 1.0 / 0.65)
+            property vector4d p3: Qt.vector4d(root.width * 0.34 + (-100 + 310) * u,
+                                              root.height * 0.2 + (-100 + 310) * u + d3y,
+                                              1.0 / Math.max(1, 310 * u), 1.0)
+            property real poolMidWeight: root.aurora ? 0.45 : 0.5
+            property vector4d vignetteColor: Theme.dark ? Qt.vector4d(0.012, 0.016, 0.04, 0.6)
+                                                        : Qt.vector4d(1.0, 1.0, 1.0, 0.35)
+            property vector4d vignetteParams: Qt.vector4d(root.width * 0.5, 0.0,
+                                                          1.0 / Math.max(1, maxDim * 1.15),
+                                                          Math.max(0.02, Theme.glass.grain * (Theme.dark ? 0.16 : 0.1)))
+            fragmentShader: "qrc:/shaders/backdrop.frag.qsb"
+        }
     }
 
     component Pool: Item {
@@ -70,12 +136,13 @@ Item {
 
     Rectangle {
         anchors.fill: parent
+        visible: !root.gpuSinglePass
         color: Theme.colors.backdrop
     }
 
     Item {
         anchors.fill: parent
-        visible: root.aurora
+        visible: !root.gpuSinglePass && root.aurora
 
         Pool {
             id: first
@@ -85,8 +152,8 @@ Item {
             baseY: -420 * root.unit
             tone: Theme.colors.accent
             alpha: (Theme.dark ? 0.6 : 0.22) * root.strength
-            driftX: root.aurora ? root.wave(120 * root.unit, 28000) : 0
-            driftY: root.aurora ? root.wave(90 * root.unit, 28000) : 0
+            driftX: !root.gpuSinglePass && root.aurora ? root.wave(120 * root.unit, 28000) : 0
+            driftY: !root.gpuSinglePass && root.aurora ? root.wave(90 * root.unit, 28000) : 0
         }
         Pool {
             width: 1000 * root.unit
@@ -95,7 +162,7 @@ Item {
             baseY: root.height * 0.16 - 300 * root.unit
             tone: Theme.colors.accentLight
             alpha: (Theme.dark ? 0.46 : 0.18) * root.strength
-            driftX: root.aurora ? root.wave(-110 * root.unit, 34000) : 0
+            driftX: !root.gpuSinglePass && root.aurora ? root.wave(-110 * root.unit, 34000) : 0
         }
         Pool {
             width: 1300 * root.unit
@@ -113,7 +180,7 @@ Item {
             baseY: root.height * 0.2 - 100 * root.unit
             tone: Theme.colors.accent
             alpha: (Theme.dark ? 0.2 : 0.08) * root.strength
-            driftY: root.aurora ? root.wave(-70 * root.unit, 22000) : 0
+            driftY: !root.gpuSinglePass && root.aurora ? root.wave(-70 * root.unit, 22000) : 0
         }
     }
 
@@ -151,10 +218,10 @@ Item {
         Layer { id: coverB; opacity: artwork.front ? 0 : 1 }
     }
 
-    // Dark style: a faint shade of the palette from the top-left.
+    // Dark style: a faint shade of the palette from the top-left (software / cover-tint fallback).
     Shape {
         anchors.fill: parent
-        visible: !root.aurora
+        visible: !root.gpuSinglePass && !root.aurora
         ShapePath {
             strokeWidth: -1
             fillGradient: RadialGradient {
@@ -170,9 +237,10 @@ Item {
         }
     }
 
-    // Vignette: edges recede so the centre and the glass carry the light.
+    // Vignette: edges recede so the centre and the glass carry the light (software / cover fallback).
     Shape {
         anchors.fill: parent
+        visible: !root.gpuSinglePass
         ShapePath {
             strokeWidth: -1
             fillGradient: RadialGradient {
@@ -188,13 +256,11 @@ Item {
         }
     }
 
-    // Grain texture over the backdrop only, so text and controls stay clean (glass panels add their own fainter
-    // grain in the glass shader). Even at Grain 0 % a dithering floor remains (one to two 8-bit steps), invisible as
-    // texture, but it removes the banding rings that wide 8-bit radial gradients otherwise show. Static: no
-    // per-frame cost.
+    // Grain texture over the backdrop only, so text and controls stay clean (software / cover fallback).
     Image {
         anchors.fill: parent
-        source: "image://noise/128"
+        visible: !root.gpuSinglePass
+        source: visible ? "image://noise/128" : ""
         fillMode: Image.Tile
         smooth: false
         opacity: Math.max(0.02, Theme.glass.grain * (Theme.dark ? 0.16 : 0.1))

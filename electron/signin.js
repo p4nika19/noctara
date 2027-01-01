@@ -147,6 +147,11 @@ async function checkExistingCookies() {
   } catch {}
 }
 
+app.on('session-created', (created) => {
+  created.setSpellCheckerEnabled(false);
+  created.setSpellCheckerDictionaryDownloadURL('http://127.0.0.1:9/');
+});
+
 app.on('login', (event, _webContents, _details, authInfo, callback) => {
   if (!authInfo || !authInfo.isProxy) return;
   event.preventDefault();
@@ -195,7 +200,7 @@ rl.on('close', () => {
 
 app.whenReady().then(async () => {
   // Ephemeral in-memory partition (no "persist:" prefix): never writes cookies or passwords to disk.
-  signinSession = session.fromPartition('noctara-signin');
+  signinSession = session.fromPartition('noctara-signin', { cache: false });
   // Strip Electron branding from User-Agent so SoundCloud renders the modern sign-in page cleanly.
   const baseUa = signinSession.getUserAgent().replace(/\s*Electron\/\S+/g, '').replace(/\s*noctara\S*/gi, '');
   signinSession.setUserAgent(baseUa);
@@ -208,7 +213,12 @@ app.whenReady().then(async () => {
   });
 
   // Wait up to 3 s for Noctara's initial "configure" message so proxy settings apply before the first navigation.
-  await Promise.race([configured, new Promise((resolve) => setTimeout(resolve, 3000))]);
+  let configTimeout = null;
+  await Promise.race([
+    configured,
+    new Promise((resolve) => { configTimeout = setTimeout(resolve, 3000); }),
+  ]);
+  if (configTimeout !== null) clearTimeout(configTimeout);
   if (finished) return;
 
   signinWindow = new BrowserWindow({

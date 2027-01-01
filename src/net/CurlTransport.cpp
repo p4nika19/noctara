@@ -22,6 +22,7 @@ namespace noctara::net {
 namespace {
 
 constexpr std::chrono::milliseconds kDohTimeout{5000};
+constexpr std::chrono::milliseconds kIdlePoolExpiry{120'000};  // matches libcurl's 118 s CURLOPT_MAXAGE_CONN
 
 bool isRedirect(int status)
 {
@@ -254,12 +255,14 @@ private:
 #ifdef _WIN32
     void updateConnectPoll()
     {
-        const bool anyWrite = std::ranges::any_of(m_watches, [](const auto& entry) {
-            return entry.second.write != nullptr && entry.second.write->isEnabled();
+        // Non-blocking connect() polls CURL_POLL_OUT exclusively; active bidirectional HTTP/2 sockets poll IN/INOUT.
+        const bool anyConnecting = std::ranges::any_of(m_watches, [](const auto& entry) {
+            const Watch& w = entry.second;
+            return w.write != nullptr && w.write->isEnabled() && (w.read == nullptr || !w.read->isEnabled());
         });
-        if (anyWrite && !m_connectPoll.isActive()) {
+        if (anyConnecting && !m_connectPoll.isActive()) {
             m_connectPoll.start();
-        } else if (!anyWrite && m_connectPoll.isActive()) {
+        } else if (!anyConnecting && m_connectPoll.isActive()) {
             m_connectPoll.stop();
         }
     }
@@ -268,12 +271,13 @@ private:
     {
         // QEventDispatcherWin32 uses WSAAsyncSelect, which does not surface failed non-blocking connect()
         // attempts (WSAECONNREFUSED) on sockets where libcurl already called connect(). Polling Winsock's
-        // exceptfds while write notifiers are armed catches those failures immediately instead of waiting
-        // for libcurl's connect timeout.
+        // exceptfds while write-only connect notifiers are armed catches those failures immediately instead of
+        // waiting for libcurl's connect timeout.
         std::vector<curl_socket_t> writers;
         writers.reserve(m_watches.size());
         for (const auto& [fd, watch] : m_watches) {
-            if (watch.write != nullptr && watch.write->isEnabled()) {
+            if (watch.write != nullptr && watch.write->isEnabled() &&
+                (watch.read == nullptr || !watch.read->isEnabled())) {
                 writers.push_back(fd);
             }
         }
@@ -339,19 +343,37 @@ CurlTransport::CurlTransport(IDnsResolver& resolver, IProxyRouter& router, QObje
     : QObject(parent)
     , m_resolver(resolver)
     , m_router(router)
+    , m_cancelGate(std::make_shared<CancelGate>())
 {
+    m_cancelGate->owner = this;
     if (auto init = initialiseCurl(); !init) {
         qCCritical(lcNet).noquote() << QString::fromStdString(init.error().describe());
     }
     qRegisterMetaType<RequestRecord>();
     m_refill.setSingleShot(true);
     connect(&m_refill, &QTimer::timeout, this, &CurlTransport::resumePaused);
+    // Close expired pooled connections after 120 s of total idle so sockets never linger across sleep/mobile idle.
+    m_idlePoolTimer.setSingleShot(true);
+    m_idlePoolTimer.setTimerType(Qt::VeryCoarseTimer);
+    m_idlePoolTimer.setInterval(kIdlePoolExpiry);
+    connect(&m_idlePoolTimer, &QTimer::timeout, this, [this] {
+        if (m_transfers.empty() && m_sessionUsed) {
+            m_session = std::make_unique<CurlSession>(*this, m_config);
+            m_sessionUsed = false;
+        }
+    });
     m_session = std::make_unique<CurlSession>(*this, m_config);
 }
 
 CurlTransport::~CurlTransport()
 {
+    m_idlePoolTimer.stop();
+    {
+        const std::scoped_lock lock(m_cancelGate->mutex);
+        m_cancelGate->owner = nullptr;
+    }
     for (auto& [id, transfer] : m_transfers) {
+        transfer->state->clearOnCancel();
         if (transfer->session != nullptr) {
             transfer->session->remove(*transfer);
         }
@@ -375,16 +397,14 @@ void CurlTransport::setConfig(const TransportConfig& config, bool forceDrain)
         resumePaused();
     }
     if (config.offline) {
-        std::vector<std::uint64_t> waitingRetry;
+        std::vector<std::uint64_t> activeIds;
+        activeIds.reserve(m_transfers.size());
         for (auto& [id, transfer] : m_transfers) {
             transfer->abortReason = ErrorCode::Offline;
-            transfer->state->cancelled.store(true, std::memory_order_relaxed);
-            if (transfer->retryTimer && transfer->retryTimer->isActive()) {
-                waitingRetry.push_back(id);
-            }
+            activeIds.push_back(id);
         }
-        for (const std::uint64_t id : waitingRetry) {
-            finish(id, fail(ErrorCode::Offline));
+        for (const std::uint64_t id : activeIds) {
+            cancelTransfer(id);
         }
         resumePaused();
     }
@@ -393,14 +413,29 @@ void CurlTransport::setConfig(const TransportConfig& config, bool forceDrain)
 void CurlTransport::setMetered(bool metered)
 {
     m_metered = metered;
+    if (!metered) {
+        return;
+    }
+    std::vector<std::uint64_t> backgroundIds;
+    for (auto& [id, transfer] : m_transfers) {
+        if (transfer->request.background) {
+            transfer->abortReason = ErrorCode::MeteredDeferred;
+            backgroundIds.push_back(id);
+        }
+    }
+    for (const std::uint64_t id : backgroundIds) {
+        cancelTransfer(id);
+    }
 }
 
 void CurlTransport::drainConnections()
 {
+    m_idlePoolTimer.stop();
     if (m_session && m_session->transfers() > 0) {
         m_draining.push_back(std::move(m_session));
     }
     m_session = std::make_unique<CurlSession>(*this, m_config);
+    m_sessionUsed = false;
 }
 
 RequestHandle CurlTransport::send(Request request, QObject* context, Callbacks callbacks)
@@ -411,7 +446,7 @@ RequestHandle CurlTransport::send(Request request, QObject* context, Callbacks c
     transfer->request = std::move(request);
     transfer->callbacks = std::move(callbacks);
     transfer->state = state;
-    transfer->channel = makeChannel(context, std::shared_ptr<std::atomic<bool>>(state, &state->cancelled), thread());
+    transfer->channel = makeChannel(context, state, thread());
     handoff::post(this, [this, transfer = std::move(transfer)] mutable { begin(std::move(transfer)); });
     return RequestHandle(state);
 }
@@ -461,11 +496,32 @@ Transfer* CurlTransport::find(std::uint64_t id)
 
 void CurlTransport::begin(std::unique_ptr<Transfer> transfer)
 {
+    m_idlePoolTimer.stop();
     const std::uint64_t id = m_nextId++;
     transfer->id = id;
     transfer->owner = this;
+    const auto state = transfer->state;
     m_transfers.emplace(id, std::move(transfer));
+    state->setOnCancel([gate = m_cancelGate, id] {
+        const std::scoped_lock lock(gate->mutex);
+        if (gate->owner != nullptr) {
+            handoff::post(gate->owner, [owner = gate->owner, id] { owner->cancelTransfer(id); });
+        }
+    });
     startAttempt(id);
+}
+
+void CurlTransport::cancelTransfer(std::uint64_t id)
+{
+    const Transfer* transfer = find(id);
+    if (transfer == nullptr) {
+        return;
+    }
+    transfer->state->cancelled.store(true, std::memory_order_release);
+    const ErrorCode code = transfer->abortReason.value_or(ErrorCode::Cancelled);
+    finish(id, fail(code, code == ErrorCode::Offline           ? "offline mode"
+                          : code == ErrorCode::MeteredDeferred ? "background request on a metered connection"
+                                                               : "cancelled"));
 }
 
 void CurlTransport::startAttempt(std::uint64_t id)
@@ -634,7 +690,9 @@ void CurlTransport::launch(std::uint64_t id, const std::vector<QByteArray>& reso
     setopt(easy, CURLOPT_PROTOCOLS_STR, "http,https");
     setopt(easy, CURLOPT_FOLLOWLOCATION, 0L);
     setopt(easy, CURLOPT_NOSIGNAL, 1L);
-    setopt(easy, CURLOPT_TCP_KEEPALIVE, 1L);
+    // Keep TCP keepalive off so idle pooled sockets never wake cellular/Wi-Fi radios every 60 s; active transfer
+    // stalls are already caught by CURLOPT_LOW_SPEED_TIME.
+    setopt(easy, CURLOPT_TCP_KEEPALIVE, 0L);
     setopt(easy, CURLOPT_PIPEWAIT, 1L);
     transfer->errorBuffer[0] = '\0';
     setopt(easy, CURLOPT_ERRORBUFFER, transfer->errorBuffer.data());
@@ -741,10 +799,13 @@ void CurlTransport::launch(std::uint64_t id, const std::vector<QByteArray>& reso
     setopt(easy, CURLOPT_WRITEDATA, transfer);
     setopt(easy, CURLOPT_HEADERFUNCTION, &CurlTransport::onHeader);
     setopt(easy, CURLOPT_HEADERDATA, transfer);
-    setopt(easy, CURLOPT_NOPROGRESS, 0L);
-    setopt(easy, CURLOPT_XFERINFOFUNCTION, &CurlTransport::onProgress);
-    setopt(easy, CURLOPT_XFERINFODATA, transfer);
+    if (transfer->callbacks.onData) {
+        // Larger receive chunks cut cross-thread handoff events by 4x during progressive audio streaming.
+        setopt(easy, CURLOPT_BUFFERSIZE, 65536L);
+    }
+    setopt(easy, CURLOPT_NOPROGRESS, 1L);
 
+    m_sessionUsed = true;
     if (!m_session->add(*transfer)) {
         finish(id, fail(ErrorCode::Unknown, "curl_multi_add_handle failed"));
     }
@@ -816,12 +877,6 @@ std::size_t CurlTransport::onHeader(char* data, std::size_t size, std::size_t co
         transfer->post([onResponse = transfer->callbacks.onResponse, head = response] { onResponse(head); });
     }
     return bytes;
-}
-
-int CurlTransport::onProgress(void* user, std::int64_t /*dlTotal*/, std::int64_t /*dlNow*/, std::int64_t /*ulTotal*/,
-                              std::int64_t /*ulNow*/)
-{
-    return static_cast<Transfer*>(user)->cancelled() ? 1 : 0;
 }
 
 int CurlTransport::onResolverStart(void* /*resolverState*/, void* /*reserved*/, void* user)
@@ -1026,7 +1081,11 @@ void CurlTransport::record(const Transfer& transfer, const Result<Response>& res
         entry.timings.dnsMs = transfer.dnsMs;
         entry.timings.totalMs = static_cast<double>(transfer.clock.nsecsElapsed()) / 1e6;
     }
-    handoff::send([&] { Q_EMIT requestFinished(entry); });  // received on the GUI thread
+    if (m_recordSink) {
+        m_recordSink(std::move(entry));
+    } else {
+        handoff::send([&] { Q_EMIT requestFinished(entry); });  // received on the GUI thread
+    }
 }
 
 void CurlTransport::finish(std::uint64_t id, Result<Response> result)
@@ -1037,7 +1096,11 @@ void CurlTransport::finish(std::uint64_t id, Result<Response> result)
     }
     std::unique_ptr<Transfer> transfer = std::move(it->second);
     m_transfers.erase(it);
+    transfer->state->clearOnCancel();
     detach(*transfer);
+    if (m_transfers.empty() && m_sessionUsed) {
+        m_idlePoolTimer.start();
+    }
     if (!result) {
         qCDebug(lcNet).noquote() << methodName(transfer->request.method) << redactUrl(transfer->request.url)
                                  << "failed:" << QString::fromStdString(result.error().describe());

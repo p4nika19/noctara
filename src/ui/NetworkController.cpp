@@ -86,6 +86,7 @@ NetworkController::NetworkController(net::NetworkService& service, net::NetworkM
     if (m_monitor != nullptr) {
         connect(m_monitor, &net::NetworkMonitor::changed, this, [this] {
             m_service.setSystemMetered(m_monitor->metered());
+            m_service.onNetworkPathChanged();
             refresh();
         });
         m_service.setSystemMetered(m_monitor->metered());
@@ -94,13 +95,16 @@ NetworkController::NetworkController(net::NetworkService& service, net::NetworkM
         refresh();
         Q_EMIT dnsTestChanged();
         Q_EMIT connectionTestChanged();
-        Q_EMIT recentRequestsChanged();
+        if (m_diagnosticsWatchers > 0) {
+            Q_EMIT recentRequestsChanged();
+        }
     });
     m_recentThrottle.setSingleShot(true);
+    m_recentThrottle.setTimerType(Qt::CoarseTimer);
     m_recentThrottle.setInterval(500);
     connect(&m_recentThrottle, &QTimer::timeout, this, &NetworkController::recentRequestsChanged);
     connect(&m_service, &net::NetworkService::requestRecorded, this, [this] {
-        if (!m_recentThrottle.isActive()) {
+        if (m_diagnosticsWatchers > 0 && !m_recentThrottle.isActive()) {
             m_recentThrottle.start();
         }
     });
@@ -112,6 +116,25 @@ NetworkController::NetworkController(net::NetworkService& service, net::NetworkM
     });
     loadCredentials();
     refresh();
+}
+
+void NetworkController::beginDiagnostics()
+{
+    if (++m_diagnosticsWatchers == 1) {
+        m_service.setDiagnosticsActive(true);
+        Q_EMIT recentRequestsChanged();
+    }
+}
+
+void NetworkController::endDiagnostics()
+{
+    if (m_diagnosticsWatchers <= 0) {
+        return;
+    }
+    if (--m_diagnosticsWatchers == 0) {
+        m_service.setDiagnosticsActive(false);
+        m_recentThrottle.stop();
+    }
 }
 
 QString NetworkController::connectivity() const

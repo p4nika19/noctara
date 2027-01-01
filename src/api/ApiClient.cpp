@@ -33,11 +33,6 @@ bool cancelled(const StatePtr& state)
     return state->cancelled.load(std::memory_order_relaxed);
 }
 
-std::shared_ptr<std::atomic<bool>> cancelFlag(const StatePtr& state)
-{
-    return {state, &state->cancelled};
-}
-
 // Media hosts (waveforms) get neither the token nor the client_id, but still only over https.
 bool allowed(const ApiRequest& request)
 {
@@ -62,12 +57,14 @@ struct ApiClient::Subscriber {
     Decoder decode;
     StatePtr state = std::make_shared<net::RequestHandle::State>();
     net::ChannelPtr channel;  // null for the client's own requests: the closure runs on the API thread
+    std::weak_ptr<Flight> flight;
 };
 
 struct ApiClient::Flight {
     QByteArray key;  // empty: not shared with later identical requests
     ApiRequest request;
     std::vector<std::shared_ptr<Subscriber>> subscribers;
+    net::RequestHandle transportHandle;
     int attempts = 0;
     bool anonymous = false;  // the token was refused; the endpoint is repeated without it
     QByteArray token;        // captured with the flight key so account changes cannot retarget it
@@ -101,17 +98,51 @@ ApiClient::ApiClient(net::INetworkTransport& transport, Session& session, Client
 ApiClient::~ApiClient()
 {
     m_mailbox->close();
+    for (auto it = m_flights.begin(); it != m_flights.end(); ++it) {
+        it.value()->transportHandle.cancel();
+    }
+    m_flights.clear();
 }
 
 net::RequestHandle ApiClient::send(ApiRequest request, QObject* context, Decoder decode)
 {
     const auto subscriber = std::make_shared<Subscriber>();
     subscriber->decode = std::move(decode);
-    subscriber->channel = net::makeChannel(context, cancelFlag(subscriber->state), thread());
+    subscriber->channel = net::makeChannel(context, subscriber->state, thread());
+    subscriber->state->setOnCancel([mailbox = m_mailbox, this, weakSub = std::weak_ptr(subscriber)] {
+        mailbox->post([this, weakSub] {
+            if (const auto sub = weakSub.lock()) {
+                cancelSubscriber(sub);
+            }
+        });
+    });
     net::RequestHandle handle(subscriber->state);
     m_mailbox->post(
         [this, request = std::move(request), subscriber] mutable { admit(std::move(request), subscriber); });
     return handle;
+}
+
+void ApiClient::cancelSubscriber(const std::shared_ptr<Subscriber>& subscriber)
+{
+    const auto flight = subscriber->flight.lock();
+    if (!flight) {
+        return;
+    }
+    const auto it = std::ranges::find(flight->subscribers, subscriber);
+    if (it == flight->subscribers.end()) {
+        return;
+    }
+    flight->subscribers.erase(it);
+    finish(subscriber, fail(ErrorCode::Cancelled, "cancelled"));
+    if (flight->subscribers.empty()) {
+        if (!flight->key.isEmpty()) {
+            if (const auto fit = m_flights.constFind(flight->key); fit != m_flights.cend() && fit.value() == flight) {
+                m_flights.erase(fit);
+            }
+        }
+        flight->transportHandle.cancel();
+        flight->transportHandle = {};
+    }
 }
 
 void ApiClient::admit(ApiRequest request, const std::shared_ptr<Subscriber>& subscriber)
@@ -138,6 +169,7 @@ void ApiClient::admit(ApiRequest request, const std::shared_ptr<Subscriber>& sub
               QByteArray::number(static_cast<int>(request.auth)) + ' ' + (request.clientId ? "1" : "0") +
               (request.candidateToken.isEmpty() ? "0" : "1");
         if (const auto existing = m_flights.value(key)) {
+            subscriber->flight = existing;
             existing->subscribers.push_back(subscriber);
             return;
         }
@@ -146,6 +178,7 @@ void ApiClient::admit(ApiRequest request, const std::shared_ptr<Subscriber>& sub
     flight->key = key;
     flight->token = token;
     flight->request = std::move(request);
+    subscriber->flight = flight;
     flight->subscribers.push_back(subscriber);
     if (!key.isEmpty()) {
         m_flights.insert(key, flight);
@@ -228,9 +261,9 @@ void ApiClient::transmit(const std::shared_ptr<Flight>& flight)
         }
     }
     ++flight->attempts;
-    m_transport.send(std::move(request), this, net::whenFinished([this, flight](Result<net::Response> result) {
-                         onFinished(flight, std::move(result));
-                     }));
+    flight->transportHandle = m_transport.send(
+        std::move(request), this,
+        net::whenFinished([this, flight](Result<net::Response> result) { onFinished(flight, std::move(result)); }));
 }
 
 void ApiClient::onFinished(const std::shared_ptr<Flight>& flight, Result<net::Response> result)
@@ -296,6 +329,7 @@ void ApiClient::onFinished(const std::shared_ptr<Flight>& flight, Result<net::Re
 
 void ApiClient::complete(const std::shared_ptr<Flight>& flight, const Result<Payload>& result)
 {
+    flight->transportHandle = {};
     if (!flight->key.isEmpty()) {
         if (const auto it = m_flights.constFind(flight->key); it != m_flights.cend() && it.value() == flight) {
             m_flights.erase(it);
@@ -308,6 +342,7 @@ void ApiClient::complete(const std::shared_ptr<Flight>& flight, const Result<Pay
 
 void ApiClient::finish(const std::shared_ptr<Subscriber>& subscriber, Result<Payload> result)
 {
+    subscriber->state->clearOnCancel();
     if (cancelled(subscriber->state)) {
         result = fail(ErrorCode::Cancelled, "cancelled");
     }
@@ -326,7 +361,7 @@ net::RequestHandle ApiClient::lookupTracks(std::vector<Id> ids, QObject* context
     const auto lookup = std::make_shared<Lookup>();
     lookup->ids = std::move(ids);
     lookup->done = std::move(done);
-    lookup->channel = net::makeChannel(context, cancelFlag(lookup->state), thread());
+    lookup->channel = net::makeChannel(context, lookup->state, thread());
     net::RequestHandle handle(lookup->state);
     m_mailbox->post([this, lookup] {
         m_lookups.push_back(lookup);

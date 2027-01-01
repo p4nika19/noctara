@@ -262,6 +262,12 @@ void CastBackend::setGain(double /*gain*/)
 
 void CastBackend::setCrossfade(std::int64_t /*ms*/) {}
 
+void CastBackend::setUiVisible(bool visible)
+{
+    m_client.setUiVisible(visible);
+    m_dlnaClient.setUiVisible(visible);
+}
+
 std::int64_t CastBackend::position() const
 {
     const MediaPlayerState remoteState = isDlnaActive() ? m_dlnaClient.mediaState() : m_client.mediaState();

@@ -17,13 +17,13 @@ void main()
 {
     vec2 o = texel * offset;
     vec2 uv = qt_TexCoord0;
-    vec4 sum = texture(source, uv + vec2(-2.0 * o.x, 0.0));
-    sum += texture(source, uv + vec2(-o.x, o.y)) * 2.0;
-    sum += texture(source, uv + vec2(0.0, 2.0 * o.y));
-    sum += texture(source, uv + vec2(o.x, o.y)) * 2.0;
-    sum += texture(source, uv + vec2(2.0 * o.x, 0.0));
-    sum += texture(source, uv + vec2(o.x, -o.y)) * 2.0;
-    sum += texture(source, uv + vec2(0.0, -2.0 * o.y));
-    sum += texture(source, uv + vec2(-o.x, -o.y)) * 2.0;
-    fragColor = sum / 12.0;
+    vec3 sum = texture(source, uv + vec2(-2.0 * o.x, 0.0)).rgb;
+    sum += texture(source, uv + vec2(-o.x, o.y)).rgb * 2.0;
+    sum += texture(source, uv + vec2(0.0, 2.0 * o.y)).rgb;
+    sum += texture(source, uv + vec2(o.x, o.y)).rgb * 2.0;
+    sum += texture(source, uv + vec2(2.0 * o.x, 0.0)).rgb;
+    sum += texture(source, uv + vec2(o.x, -o.y)).rgb * 2.0;
+    sum += texture(source, uv + vec2(0.0, -2.0 * o.y)).rgb;
+    sum += texture(source, uv + vec2(-o.x, -o.y)).rgb * 2.0;
+    fragColor = vec4(sum * (1.0 / 12.0), 1.0);
 }

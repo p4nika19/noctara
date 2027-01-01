@@ -151,4 +151,14 @@ void ThemesController::openFolder()
     QDesktopServices::openUrl(QUrl::fromLocalFile(m_library.directory()));
 }
 
+void ThemesController::beginWatching()
+{
+    m_library.beginDirectoryWatch();
+}
+
+void ThemesController::endWatching()
+{
+    m_library.endDirectoryWatch();
+}
+
 }  // namespace noctara::ui

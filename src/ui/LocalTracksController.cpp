@@ -153,6 +153,7 @@ void LocalTracksController::installYtDlp(bool direct)
 
 void LocalTracksController::refreshTool()
 {
+    m_ytDlp.invalidatePathCache();
     Q_EMIT toolChanged();
 }
 

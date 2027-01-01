@@ -10,6 +10,7 @@ NativeBackend::NativeBackend(cache::AudioCache& cache, IAudioOutput& output, QOb
     , m_cache(cache)
     , m_output(output)
 {
+    m_ticker.setTimerType(Qt::CoarseTimer);
     m_ticker.setInterval(kTick);
     connect(&m_ticker, &QTimer::timeout, this, &NativeBackend::tick);
     m_output.setLostHandler([this] { restartOutput(); });
@@ -311,6 +312,7 @@ void NativeBackend::load(const PlaybackSource& source, std::int64_t startMs, boo
         open(m_current, source);
     }
     Q_EMIT positionChanged();
+    updateTickerInterval();
     m_ticker.start();
 }
 
@@ -364,6 +366,7 @@ void NativeBackend::play()
     if (m_state == BackendState::Paused) {
         setState(m_current.voice && m_current.voice->isReady() ? BackendState::Playing : BackendState::Loading);
     }
+    updateTickerInterval();
     m_ticker.start();
 }
 
@@ -378,6 +381,7 @@ void NativeBackend::pause()
     }
     setState(BackendState::Paused);
     setBuffering(false);
+    updateTickerInterval();
 }
 
 void NativeBackend::stop()
@@ -431,6 +435,7 @@ void NativeBackend::seek(std::int64_t ms)
         }
     }
     Q_EMIT positionChanged();
+    updateTickerInterval();
     m_ticker.start();
 }
 
@@ -455,6 +460,21 @@ void NativeBackend::setNormalization(NormalizationConfig config)
     m_normalization = config;
     if (m_mixer) {
         m_mixer->setNormalization(config);
+    }
+}
+
+void NativeBackend::setUiVisible(bool visible)
+{
+    if (m_uiVisible == visible) {
+        return;
+    }
+    m_uiVisible = visible;
+    updateTickerInterval();
+    if (m_uiVisible && m_state == BackendState::Playing) {
+        if (const std::int64_t now = position(); now != m_lastPosition) {
+            m_lastPosition = now;
+            Q_EMIT positionChanged();
+        }
     }
 }
 
@@ -486,12 +506,12 @@ std::int64_t NativeBackend::position() const
     if (!m_current.voice) {
         return m_startMs;
     }
-    const PcmRing& ring = *m_current.voice->ring();
-    if (ring.held()) {
+    const PcmRing::Snapshot snap = m_current.voice->ring()->snapshot();
+    if (snap.held) {
         return m_startMs;
     }
     const std::int64_t latency = m_output.running() ? m_output.latencyFrames() : 0;
-    return m_current.voice->toMs(std::max(ring.origin(), ring.position() - latency));
+    return m_current.voice->toMs(std::max(snap.origin, snap.position - latency));
 }
 
 std::vector<std::pair<double, double>> NativeBackend::cachedRanges() const
@@ -537,6 +557,18 @@ void NativeBackend::tick()
                       m_state == BackendState::Failed || (m_state == BackendState::Paused && m_suspended);
     if (idle) {
         m_ticker.stop();
+    } else {
+        updateTickerInterval();
+    }
+}
+
+void NativeBackend::updateTickerInterval()
+{
+    const bool needsFastTick =
+        m_state == BackendState::Loading || m_seekMs >= 0 || (m_paused && !m_suspended) || m_buffering;
+    const auto desired = needsFastTick ? kTick : (m_uiVisible ? kSteadyTick : kBackgroundTick);
+    if (m_ticker.interval() != static_cast<int>(desired.count())) {
+        m_ticker.setInterval(desired);
     }
 }
 
@@ -545,6 +577,7 @@ void NativeBackend::setState(BackendState state)
     if (m_state != state) {
         qCDebug(lcMedia) << "backend state" << static_cast<int>(m_state) << "->" << static_cast<int>(state);
         m_state = state;
+        updateTickerInterval();
         Q_EMIT stateChanged();
     }
 }
@@ -553,6 +586,7 @@ void NativeBackend::setBuffering(bool buffering)
 {
     if (m_buffering != buffering) {
         m_buffering = buffering;
+        updateTickerInterval();
         Q_EMIT bufferingChanged();
     }
 }
@@ -562,6 +596,10 @@ void NativeBackend::fail(const Error& error)
     setBuffering(false);
     setState(BackendState::Failed);
     m_ticker.stop();
+    if (m_output.running() && !m_suspended) {
+        m_output.suspend();
+        m_suspended = true;
+    }
     Q_EMIT failed(error);
 }
 

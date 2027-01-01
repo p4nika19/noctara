@@ -11,16 +11,17 @@ namespace noctara::settings {
 
 namespace {
 
-constexpr auto kDefaultSaveDelay = std::chrono::milliseconds(400);
+constexpr auto kDefaultSaveDelay = std::chrono::milliseconds(1000);
 constexpr auto kReloadDebounce = std::chrono::milliseconds(150);
 
 struct LoadedFile {
     QByteArray content;
     ParsedConfig parsed;
     bool exists = false;
+    bool unchanged = false;
 };
 
-LoadedFile loadFile(const QString& path, const Schema& schema)
+LoadedFile loadFile(const QString& path, const Schema& schema, const QByteArray* expectedContent = nullptr)
 {
     LoadedFile loaded;
     auto content = readWholeFile(path);
@@ -40,6 +41,11 @@ LoadedFile loadFile(const QString& path, const Schema& schema)
     }
     loaded.exists = true;
     loaded.content = std::move(*content);
+    // Skip full TOML parsing, migration and validation when the file matches what we last saved or loaded.
+    if (expectedContent != nullptr && loaded.content == *expectedContent) {
+        loaded.unchanged = true;
+        return loaded;
+    }
     loaded.parsed = parseConfig(
         std::string_view(loaded.content.constData(), static_cast<std::size_t>(loaded.content.size())), path, schema);
     return loaded;
@@ -71,7 +77,7 @@ ConfigFile::ConfigFile(SettingsStore& store, QString userPath, QString systemPat
     , m_systemPath(std::move(systemPath))
 {
     m_io.setMaxThreadCount(1);
-    m_io.setExpiryTimeout(-1);  // one long-lived I/O thread instead of churning threads per save
+    m_io.setExpiryTimeout(15'000);  // keeps the thread warm during edit bursts, releases it during idle playback
     m_io.setObjectName(QStringLiteral("config-io"));
     m_saveTimer.setSingleShot(true);
     m_saveTimer.setInterval(kDefaultSaveDelay);
@@ -160,13 +166,13 @@ void ConfigFile::onWatchedPathChanged()
 void ConfigFile::reloadFromDisk()
 {
     const quint64 generation = m_ioGeneration;
-    QtConcurrent::run(&m_io, [path = m_userPath, schema = &m_store.schema()] {
-        return loadFile(path, *schema);
+    QtConcurrent::run(&m_io, [path = m_userPath, schema = &m_store.schema(), expected = m_lastContent] {
+        return loadFile(path, *schema, &expected);
     }).then(this, [this, generation](const LoadedFile& loaded) {
         if (generation != m_ioGeneration) {
             return;  // a save, import or reset superseded the contents this reload read
         }
-        if (!loaded.exists || loaded.content == m_lastContent) {
+        if (!loaded.exists || loaded.unchanged || loaded.content == m_lastContent) {
             return;  // deleted (keep state) or our own write
         }
         m_lastContent = loaded.content;

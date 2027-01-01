@@ -5,7 +5,7 @@
 
 layout(location = 0) in vec4 qt_Vertex;
 layout(location = 1) in vec2 qt_MultiTexCoord0;
-layout(location = 0) out vec2 qt_TexCoord0;
+layout(location = 0) out vec2 localPos;
 layout(location = 1) out vec2 windowUv;
 
 layout(std140, binding = 0) uniform buf {
@@ -30,7 +30,7 @@ layout(std140, binding = 0) uniform buf {
 
 void main()
 {
-    qt_TexCoord0 = qt_MultiTexCoord0;
+    localPos = qt_MultiTexCoord0 * itemSize;
     gl_Position = qt_Matrix * qt_Vertex;
     vec2 ndc = gl_Position.xy / gl_Position.w;
     windowUv = vec2(ndc.x * 0.5 + 0.5, ndcYSign * ndc.y * 0.5 + 0.5);

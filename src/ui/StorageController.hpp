@@ -70,6 +70,8 @@ public:
     [[nodiscard]] bool clearing() const noexcept { return m_clearing > 0; }
 
     Q_INVOKABLE void refresh();
+    Q_INVOKABLE void beginWatching();
+    Q_INVOKABLE void endWatching();
     // part: "audio" | "images" | "metadata" | "all"
     Q_INVOKABLE void clear(const QString& part);
 
@@ -89,7 +91,13 @@ private:
     SettingsController& m_settingsUi;
     cache::CacheUsage m_usage;
     QTimer m_throttle;  // usage is re-read at most once a second
+    int m_watchers = 0;
+    bool m_loaded = false;
+    bool m_dirty = true;
     bool m_refreshPending = false;
+    qint64 m_lastBudget = -1;
+    bool m_lastDiskEnabled = false;
+    bool m_lastClearOnExit = false;
     int m_clearing = 0;
 };
 

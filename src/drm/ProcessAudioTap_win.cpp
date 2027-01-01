@@ -321,7 +321,7 @@ struct ProcessAudioTap::Impl {
         ring.reset(kCaptureSampleRate);
         const std::array<HANDLE, 2> loopHandles{sampleEvent, stopEvent};
         while (!stopToken.stop_requested() && active.load(std::memory_order_acquire)) {
-            const DWORD res = ::WaitForMultipleObjects(2, loopHandles.data(), FALSE, 100);
+            const DWORD res = ::WaitForMultipleObjects(2, loopHandles.data(), FALSE, INFINITE);
             if (res == static_cast<DWORD>(WAIT_OBJECT_0 + 1) || stopToken.stop_requested()) {
                 break;
             }

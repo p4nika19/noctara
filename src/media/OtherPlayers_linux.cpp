@@ -48,15 +48,16 @@ void OtherPlayers::setEnabled(bool enabled)
     }
     const auto propertiesChanged = QStringLiteral("PropertiesChanged");
     const auto nameOwnerChanged = QStringLiteral("NameOwnerChanged");
+    const QStringList playerMatch{QString(kPlayerInterface)};
     if (!enabled) {
-        m_bus.disconnect(QString(), kObjectPath, kPropertiesInterface, propertiesChanged, this,
+        m_bus.disconnect(QString(), kObjectPath, kPropertiesInterface, propertiesChanged, playerMatch, QString(), this,
                          SLOT(onPropertiesChanged(QString, QVariantMap, QStringList)));
         m_bus.disconnect(kBusService, kBusPath, kBusService, nameOwnerChanged, this,
                          SLOT(onNameOwnerChanged(QString, QString, QString)));
         return;
     }
-    // Any sender: players are told apart by the names their connection owns.
-    m_bus.connect(QString(), kObjectPath, kPropertiesInterface, propertiesChanged, this,
+    // Any sender on /org/mpris/MediaPlayer2 with arg0 == org.mpris.MediaPlayer2.Player.
+    m_bus.connect(QString(), kObjectPath, kPropertiesInterface, propertiesChanged, playerMatch, QString(), this,
                   SLOT(onPropertiesChanged(QString, QVariantMap, QStringList)));
     m_bus.connect(kBusService, kBusPath, kBusService, nameOwnerChanged, this,
                   SLOT(onNameOwnerChanged(QString, QString, QString)));

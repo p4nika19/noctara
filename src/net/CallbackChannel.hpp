@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/Handoff.hpp"
+#include "net/Transport.hpp"
 
 #include <QMetaType>
 #include <QObject>
@@ -41,6 +42,8 @@ using ChannelPtr = std::unique_ptr<CallbackChannel, ChannelDeleter>;
 // A channel to `context` for a request of a transport living on `owner`: destroying `context` sets `cancelled`
 // (held weakly), and the channel is moved to `owner`, where it must be destroyed.
 [[nodiscard]] ChannelPtr makeChannel(QObject* context, const std::shared_ptr<std::atomic<bool>>& cancelled,
+                                     QThread* owner);
+[[nodiscard]] ChannelPtr makeChannel(QObject* context, const std::shared_ptr<RequestHandle::State>& state,
                                      QThread* owner);
 
 }  // namespace noctara::net

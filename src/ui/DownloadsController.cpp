@@ -28,6 +28,7 @@ DownloadsController::DownloadsController(cache::CacheService& cache, api::IApiCl
     m_likedTracks.setLocalSources(m_localSources);
     m_customTracks.setLocalSources(m_localSources);
     m_follow.setSingleShot(true);
+    m_follow.setTimerType(Qt::CoarseTimer);
     m_follow.setInterval(kFollowInterval);
     connect(&m_follow, &QTimer::timeout, this, &DownloadsController::refresh);
     // Fires for every stored piece while something downloads: re-read at most once per interval.
@@ -45,6 +46,15 @@ DownloadsController::DownloadsController(cache::CacheService& cache, api::IApiCl
     });
     if (m_catalog != nullptr) {
         connect(m_catalog, &CatalogController::likedChanged, this, [this] {
+            if (!m_watching) {
+                if (m_loaded) {
+                    m_likedDirty = true;
+                    return;
+                }
+                if (m_localSources == nullptr || m_localSources->count() == 0) {
+                    return;  // neither cached nor custom tracks exist yet
+                }
+            }
             if (m_localSources != nullptr && m_localSources->count() > 0) {
                 rebuildAll();
             } else {
@@ -65,14 +75,28 @@ void DownloadsController::setWatching(bool watching)
     }
     m_watching = watching;
     Q_EMIT watchingChanged();
-    if (m_watching && (!m_loaded || m_dirty)) {
+    if (!m_watching) {
+        if (m_follow.isActive()) {
+            m_follow.stop();
+            m_dirty = true;
+        }
+        return;
+    }
+    if (!m_loaded || m_dirty) {
         refresh();
+    } else if (std::exchange(m_likedDirty, false)) {
+        if (m_localSources != nullptr && m_localSources->count() > 0) {
+            rebuildAll();
+        } else {
+            rebuildLiked();
+        }
     }
 }
 
 void DownloadsController::refresh()
 {
     m_dirty = false;
+    m_likedDirty = false;
     m_follow.stop();
     const int request = ++m_pending;
     m_cache.completeTracks(this, [this, request](const std::vector<cache::TrackInfo>& infos) {

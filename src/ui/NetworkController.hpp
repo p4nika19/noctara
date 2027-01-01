@@ -80,6 +80,8 @@ public:
     Q_INVOKABLE void unlockKeyring();
     // Copies the redacted diagnostics report to the clipboard.
     Q_INVOKABLE void copyReport();
+    Q_INVOKABLE void beginDiagnostics();
+    Q_INVOKABLE void endDiagnostics();
     [[nodiscard]] QString report() const;
 
     static constexpr auto kCredentialsKey = "network.proxy.credentials";
@@ -116,6 +118,7 @@ private:
     // Kept raw and translated when read, so a language switch needs no new test.
     std::vector<net::DnsTestResult> m_dnsResults;
     std::vector<net::ConnectionTestResult> m_connectionResults;
+    int m_diagnosticsWatchers = 0;
     QTimer m_recentThrottle;  // the request list updates at most twice a second
 };
 

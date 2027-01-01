@@ -192,6 +192,13 @@ Schema::Schema(std::vector<Section> sections, std::vector<Definition> definition
 {
     static const QRegularExpression keyPattern(QStringLiteral("^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"));
     m_index.reserve(m_definitions.size());
+    m_sectionIndex.reserve(m_sections.size());
+    m_sectionDefinitions.resize(m_sections.size());
+    for (std::size_t s = 0; s < m_sections.size(); ++s) {
+        if (!m_sectionIndex.emplace(m_sections[s].id, s).second) {
+            schemaDefect(std::format("duplicate section '{}'", m_sections[s].id));
+        }
+    }
     for (std::size_t i = 0; i < m_definitions.size(); ++i) {
         const Definition& def = m_definitions[i];
         if (!keyPattern.match(latin(def.key)).hasMatch()) {
@@ -200,13 +207,15 @@ Schema::Schema(std::vector<Section> sections, std::vector<Definition> definition
         if (!m_index.emplace(def.key, i).second) {
             schemaDefect(std::format("duplicate key '{}'", def.key));
         }
-        const Section* sec = section(def.sectionId());
-        if (sec == nullptr) {
+        const auto secIt = m_sectionIndex.find(def.sectionId());
+        if (secIt == m_sectionIndex.end()) {
             schemaDefect(std::format("key '{}' has no declared section '{}'", def.key, def.sectionId()));
         }
+        const Section* sec = &m_sections[secIt->second];
         if (sec->category != def.category) {
             schemaDefect(std::format("key '{}' category differs from its section", def.key));
         }
+        m_sectionDefinitions[secIt->second].push_back(i);
         // Shortcut rows are explained once by their section (the label says what the keys do).
         if (def.label == nullptr || (def.description == nullptr && def.type != Type::Shortcut)) {
             schemaDefect(std::format("key '{}' lacks a label or description", def.key));
@@ -252,8 +261,8 @@ const Definition* Schema::find(std::string_view key) const noexcept
 
 const Section* Schema::section(std::string_view id) const noexcept
 {
-    const auto it = std::ranges::find(m_sections, id, &Section::id);
-    return it == m_sections.end() ? nullptr : &*it;
+    const auto it = m_sectionIndex.find(id);
+    return it == m_sectionIndex.end() ? nullptr : &m_sections[it->second];
 }
 
 QString Schema::environmentVariable(const Definition& def)

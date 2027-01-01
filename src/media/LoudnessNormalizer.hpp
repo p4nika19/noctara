@@ -5,7 +5,6 @@
 #include <array>
 #include <cstdint>
 #include <span>
-#include <vector>
 
 namespace noctara::media {
 
@@ -73,12 +72,14 @@ private:
     void updateBlock(double blockEnergy) noexcept;
     void recomputeTarget() noexcept;
 
+    static constexpr std::size_t kMaxChannels = 8;
+
     AudioFormat m_format;
     NormalizationConfig m_config;
     BiquadCoeffs m_shelf;
     BiquadCoeffs m_highpass;
-    std::vector<BiquadState> m_shelfState;
-    std::vector<BiquadState> m_hpState;
+    std::array<BiquadState, kMaxChannels> m_shelfState{};
+    std::array<BiquadState, kMaxChannels> m_hpState{};
 
     // 4 × 100 ms sliding ring = 400 ms momentary EBU R128 loudness window.
     static constexpr std::size_t kWindowBlocks = 4;

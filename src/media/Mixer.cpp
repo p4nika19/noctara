@@ -172,9 +172,12 @@ std::size_t Mixer::copyVisualizerSamples(std::span<float> out, std::int64_t late
 
 void Mixer::render(std::span<float> out)
 {
-    std::ranges::fill(out, 0.0F);
     const auto channels = static_cast<std::size_t>(m_format.channels);
     const auto frames = static_cast<std::int64_t>(out.size() / channels);
+    const std::size_t trailing = out.size() - (static_cast<std::size_t>(frames) * channels);
+    if (trailing > 0) {
+        std::fill_n(out.data() + (static_cast<std::size_t>(frames) * channels), trailing, 0.0F);
+    }
     const bool captureVis = m_visualizerEnabled.load(std::memory_order_acquire);
     std::uint64_t visTotal = captureVis ? m_visWriteTotal.load(std::memory_order_relaxed) : 0;
     const std::uint64_t visStart = visTotal;
@@ -195,41 +198,58 @@ void Mixer::render(std::span<float> out)
 void Mixer::renderBlock(float* out, std::int64_t frames, bool captureVis, std::uint64_t& visWriteTotal)
 {
     constexpr std::size_t kVisMask = kVisualizerBufferSize - 1;
+    const auto channels = static_cast<std::size_t>(m_format.channels);
     if (m_paused && m_pauseGain <= 0.0F) {
+        std::fill_n(out, static_cast<std::size_t>(frames) * channels, 0.0F);
         m_silent = true;
         return;  // nothing is consumed while paused
     }
     const std::int64_t got = pull(out, frames);
-    const float step = 1.0F / static_cast<float>(m_rampFrames);
-    const auto channels = static_cast<std::size_t>(m_format.channels);
-    const float invChannels = channels > 0 ? (1.0F / static_cast<float>(channels)) : 1.0F;
-    for (std::int64_t i = 0; i < got; ++i) {
-        m_gain = approach(m_gain, m_targetGain, step);
-        m_pauseGain = approach(m_pauseGain, m_paused ? 0.0F : 1.0F, step);
-        m_fadeIn = approach(m_fadeIn, 1.0F, step);
-        const float envGain = m_pauseGain * m_fadeIn;
-        const float gain = m_gain * envGain;
-        float* frame = out + (static_cast<std::size_t>(i) * channels);
-        if (captureVis) {
-            float mono = 0.0F;
-            for (std::size_t c = 0; c < channels; ++c) {
-                mono += frame[c];
+    const float targetPause = m_paused ? 0.0F : 1.0F;
+    const bool steady = m_gain == m_targetGain && m_pauseGain == targetPause && m_fadeIn == 1.0F;
+    if (steady && !captureVis) {
+        const float gain = m_gain * m_pauseGain;
+        const std::size_t sampleCount = static_cast<std::size_t>(got) * channels;
+        if (gain == 0.0F) {
+            std::fill_n(out, sampleCount, 0.0F);
+        } else if (gain != 1.0F) {
+            for (std::size_t s = 0; s < sampleCount; ++s) {
+                out[s] *= gain;
             }
-            m_visRing[visWriteTotal & kVisMask].store(mono * invChannels * envGain, std::memory_order_relaxed);
-            ++visWriteTotal;
         }
-        for (std::size_t c = 0; c < channels; ++c) {
-            frame[c] *= gain;
-        }
-    }
-    if (captureVis && got < frames) {
-        const auto silentFrames = static_cast<std::size_t>(frames - got);
-        for (std::size_t i = 0; i < silentFrames; ++i) {
-            m_visRing[visWriteTotal & kVisMask].store(0.0F, std::memory_order_relaxed);
-            ++visWriteTotal;
+    } else {
+        const float step = 1.0F / static_cast<float>(m_rampFrames);
+        const float invChannels = channels > 0 ? (1.0F / static_cast<float>(channels)) : 1.0F;
+        for (std::int64_t i = 0; i < got; ++i) {
+            m_gain = approach(m_gain, m_targetGain, step);
+            m_pauseGain = approach(m_pauseGain, targetPause, step);
+            m_fadeIn = approach(m_fadeIn, 1.0F, step);
+            const float envGain = m_pauseGain * m_fadeIn;
+            const float gain = m_gain * envGain;
+            float* frame = out + (static_cast<std::size_t>(i) * channels);
+            if (captureVis) {
+                float mono = 0.0F;
+                for (std::size_t c = 0; c < channels; ++c) {
+                    mono += frame[c];
+                }
+                m_visRing[visWriteTotal & kVisMask].store(mono * invChannels * envGain, std::memory_order_relaxed);
+                ++visWriteTotal;
+            }
+            for (std::size_t c = 0; c < channels; ++c) {
+                frame[c] *= gain;
+            }
         }
     }
     if (got < frames) {
+        std::fill_n(out + (static_cast<std::size_t>(got) * channels), static_cast<std::size_t>(frames - got) * channels,
+                    0.0F);
+        if (captureVis) {
+            const auto silentFrames = static_cast<std::size_t>(frames - got);
+            for (std::size_t i = 0; i < silentFrames; ++i) {
+                m_visRing[visWriteTotal & kVisMask].store(0.0F, std::memory_order_relaxed);
+                ++visWriteTotal;
+            }
+        }
         m_fadeIn = 0.0F;  // whatever comes after the gap fades in
         if (m_paused) {
             m_pauseGain = 0.0F;
@@ -262,10 +282,13 @@ std::int64_t Mixer::pull(float* out, std::int64_t frames)
             if (a > 0) {
                 m_currentNorm.process(std::span(at(done), static_cast<std::size_t>(a) * channels));
             }
-            std::fill_n(m_b.begin(), static_cast<std::ptrdiff_t>(a) * m_format.channels, 0.0F);
             const std::int64_t bRead = m_next->read(std::span(m_b.data(), static_cast<std::size_t>(a) * channels));
             if (bRead > 0) {
                 m_nextNorm.process(std::span(m_b.data(), static_cast<std::size_t>(bRead) * channels));
+            }
+            if (bRead < a) {
+                std::fill_n(m_b.data() + (static_cast<std::size_t>(bRead) * channels),
+                            static_cast<std::size_t>(a - bRead) * channels, 0.0F);
             }
             const auto length = static_cast<double>(m_fadeLength);
             const double startAngle =

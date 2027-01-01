@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 
 namespace noctara::net {
@@ -102,6 +103,48 @@ class RequestHandle {
 public:
     struct State {
         std::atomic<bool> cancelled{false};
+        std::mutex mutex;
+        std::function<void()> onCancel;
+
+        void triggerCancel() noexcept
+        {
+            if (cancelled.exchange(true, std::memory_order_acq_rel)) {
+                return;
+            }
+            std::function<void()> hook;
+            {
+                const std::scoped_lock lock(mutex);
+                hook = std::move(onCancel);
+            }
+            if (hook) {
+                try {
+                    hook();
+                } catch (...) {
+                }
+            }
+        }
+
+        void setOnCancel(std::function<void()> hook)
+        {
+            std::function<void()> fireNow;
+            {
+                const std::scoped_lock lock(mutex);
+                if (cancelled.load(std::memory_order_acquire)) {
+                    fireNow = std::move(hook);
+                } else {
+                    onCancel = std::move(hook);
+                }
+            }
+            if (fireNow) {
+                fireNow();
+            }
+        }
+
+        void clearOnCancel() noexcept
+        {
+            const std::scoped_lock lock(mutex);
+            onCancel = nullptr;
+        }
     };
 
     RequestHandle() = default;
@@ -113,7 +156,7 @@ public:
     void cancel() const noexcept
     {
         if (m_state) {
-            m_state->cancelled.store(true, std::memory_order_relaxed);
+            m_state->triggerCancel();
         }
     }
     [[nodiscard]] bool valid() const noexcept { return m_state != nullptr; }

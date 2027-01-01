@@ -9,6 +9,8 @@
 #include <QList>
 #include <QObject>
 #include <QString>
+#include <QThreadPool>
+#include <QTimer>
 
 #include <cstdint>
 #include <optional>
@@ -44,6 +46,7 @@ class LocalSourceStore : public QObject {
 
 public:
     explicit LocalSourceStore(QString root, QObject* parent = nullptr);
+    ~LocalSourceStore() override;
 
     [[nodiscard]] const QString& root() const noexcept { return m_root; }
     [[nodiscard]] QString filesDir() const;
@@ -112,17 +115,24 @@ private:
     };
 
     void load();
-    Result<void> save() const;
+    Result<void> save();
+    void scheduleSave();
+    void flushAsyncSave();
+    [[nodiscard]] QByteArray serializeIndex() const;
     [[nodiscard]] QString indexPath() const;
     [[nodiscard]] static bool isSafeFileName(const QString& name);
 
     QString m_root;
     Id m_nextLocalId = -1;
     QHash<Id, LocalSource> m_sources;
+    QHash<Id, bool> m_hasCover;                  // cached cover file existence to avoid per-row stat()
     QHash<Id, QList<LikedLocal>> m_likedLocals;  // accountId (0 when signed out) -> liked local tracks
     QHash<Id, QList<Id>> m_playlistLocals;       // playlistId -> local track ids
     QString m_ytDlpCookiesBrowser;               // "", "firefox", "chrome", ..., or "file"
     QString m_ytDlpCookiesFile;                  // user-selected cookies.txt path when browser == "file"
+    QTimer m_saveTimer;
+    QThreadPool m_io;
+    bool m_dirty = false;
 };
 
 }  // namespace noctara::api

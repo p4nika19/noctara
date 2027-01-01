@@ -112,7 +112,8 @@ void FrameMonitor::setFrameCap(int fps, int interactiveFps) noexcept
 
 bool FrameMonitor::eventFilter(QObject* watched, QEvent* event)
 {
-    if (isUserInput(event->type())) {
+    if (isUserInput(event->type()) &&
+        m_frameCapFps.load(std::memory_order_relaxed) != m_interactiveCapFps.load(std::memory_order_relaxed)) {
         {
             const std::scoped_lock lock(m_inputMutex);
             m_lastInput = Clock::now();
@@ -173,6 +174,9 @@ void FrameMonitor::pace(Clock::time_point presented)
 {
     const int idleFps = m_frameCapFps.load(std::memory_order_relaxed);
     const int interactiveFps = m_interactiveCapFps.load(std::memory_order_relaxed);
+    if (idleFps == 0 && interactiveFps == 0) {
+        return;
+    }
     std::unique_lock lock(m_inputMutex);
     const Clock::time_point seen = m_lastInput;
     const auto deadline = m_pacer.wakeUp(presented, FramePacer::capFor(idleFps, interactiveFps, presented - seen));

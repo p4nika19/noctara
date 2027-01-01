@@ -32,9 +32,14 @@ public:
     CoverResponse() { m_mailbox->target = this; }
     ~CoverResponse() override
     {
-        const std::scoped_lock lock(m_mailbox->mutex);
-        m_mailbox->target = nullptr;
-        m_mailbox->cancelled.store(true, std::memory_order_relaxed);
+        net::RequestHandle handle;
+        {
+            const std::scoped_lock lock(m_mailbox->mutex);
+            m_mailbox->target = nullptr;
+            m_mailbox->cancelled.store(true, std::memory_order_relaxed);
+            handle = std::move(m_handle);
+        }
+        handle.cancel();
     }
     CoverResponse(const CoverResponse&) = delete;
     CoverResponse& operator=(const CoverResponse&) = delete;
@@ -42,6 +47,20 @@ public:
     CoverResponse& operator=(CoverResponse&&) = delete;
 
     [[nodiscard]] std::shared_ptr<Mailbox> mailbox() const { return m_mailbox; }
+
+    void setHandle(net::RequestHandle handle)
+    {
+        net::RequestHandle toCancel;
+        {
+            const std::scoped_lock lock(m_mailbox->mutex);
+            if (m_mailbox->cancelled.load(std::memory_order_relaxed)) {
+                toCancel = std::move(handle);
+            } else {
+                m_handle = std::move(handle);
+            }
+        }
+        toCancel.cancel();
+    }
 
     void deliver(QImage image)
     {
@@ -62,7 +81,13 @@ public:
     // it leaks and the cache's answer later targets an object whose image-loader thread is gone.
     void cancel() override
     {
-        m_mailbox->cancelled.store(true, std::memory_order_relaxed);
+        net::RequestHandle handle;
+        {
+            const std::scoped_lock lock(m_mailbox->mutex);
+            m_mailbox->cancelled.store(true, std::memory_order_relaxed);
+            handle = std::move(m_handle);
+        }
+        handle.cancel();
         if (claim()) {
             m_error = QStringLiteral("cancelled");  // never shown: the engine ignores a cancelled response
             Q_EMIT finished();
@@ -78,6 +103,7 @@ private:
     bool claim() noexcept { return !m_finished.exchange(true); }
 
     std::shared_ptr<Mailbox> m_mailbox = std::make_shared<Mailbox>();
+    net::RequestHandle m_handle;
     std::atomic<bool> m_finished{false};  // deliver()/failed() and cancel() may run on different threads
     QImage m_image;
     QString m_error;
@@ -225,22 +251,23 @@ QQuickImageResponse* CoverImageProvider::requestImageResponse(const QString& id,
         return response;
     }
     const auto mailbox = response->mailbox();
-    m_cache.request(url, requestedSize, response, [response, mailbox, fraction, maskBox](Result<QImage> image) {
-        if (!image) {
-            response->failed(QString::fromStdString(image.error().describe()));
-            return;
-        }
-        if (fraction <= 0.0) {
-            response->deliver(std::move(*image));
-            return;
-        }
-        QThreadPool::globalInstance()->start([mailbox, source = std::move(*image), fraction, maskBox] {
-            if (mailbox->cancelled.load(std::memory_order_relaxed)) {
+    response->setHandle(
+        m_cache.request(url, requestedSize, response, [response, mailbox, fraction, maskBox](Result<QImage> image) {
+            if (!image) {
+                response->failed(QString::fromStdString(image.error().describe()));
                 return;
             }
-            postDeliver(mailbox, maskedCover(source, fraction, maskBox));
-        });
-    });
+            if (fraction <= 0.0) {
+                response->deliver(std::move(*image));
+                return;
+            }
+            QThreadPool::globalInstance()->start([mailbox, source = std::move(*image), fraction, maskBox] {
+                if (mailbox->cancelled.load(std::memory_order_relaxed)) {
+                    return;
+                }
+                postDeliver(mailbox, maskedCover(source, fraction, maskBox));
+            });
+        }));
     return response;
 }
 

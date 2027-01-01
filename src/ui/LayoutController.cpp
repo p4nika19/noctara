@@ -52,6 +52,7 @@ LayoutController::LayoutController(settings::SettingsStore& settings, QString st
     , m_customDecorations(settings.stringValue(keys::WindowDecorations) == u"custom")
 {
     m_writer.setMaxThreadCount(1);
+    m_writer.setExpiryTimeout(15'000);
     if (!m_statePath.isEmpty()) {
         if (const Result<QByteArray> data = readWholeFile(m_statePath)) {
             m_state = WindowState::fromJson(*data);
@@ -237,11 +238,7 @@ void LayoutController::remember(const QQuickWindow& window, const QString& page)
     }
     m_state = state;
     m_writer.start([path = m_statePath, data = state.toJson()] {
-        Result<void> written = ensureDirectory(path.section(u'/', 0, -2));
-        if (written) {
-            written = writeFileAtomic(path, data, 0600, Durability::Atomic);
-        }
-        if (!written) {
+        if (const Result<void> written = writeFileAtomic(path, data, 0600, Durability::Atomic); !written) {
             qCWarning(lcUi).noquote() << "could not save the window state:"
                                       << QString::fromStdString(written.error().describe());
         }

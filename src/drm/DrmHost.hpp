@@ -132,6 +132,8 @@ private:
     void killGroup() const;
     void setStatus(Status status);
     void updateIdleTimer();
+    void updateHeartbeatTimer();
+    [[nodiscard]] std::chrono::milliseconds desiredHeartbeatInterval() const noexcept;
     [[nodiscard]] QStringList arguments() const;
 
     Options m_options;

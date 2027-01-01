@@ -10,6 +10,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <format>
 
 namespace noctara::i18n {
 
@@ -18,11 +19,6 @@ namespace {
 QString translateFormat(const char* text)
 {
     return QCoreApplication::translate("Format", text);
-}
-
-QString twoDigits(qint64 value)
-{
-    return QStringLiteral("%1").arg(value, 2, 10, QChar(u'0'));
 }
 
 // One decimal, dropped when it is zero ("1.2" / "12"), with the locale's decimal separator. From 100 on the
@@ -46,16 +42,32 @@ Formatter::Formatter(settings::SettingsStore& settings, LanguageManager& languag
     , m_settings(settings)
     , m_languages(languages)
 {
+    refreshFormattingCache();
     connect(&m_languages, &LanguageManager::languageChanged, this, [this] {
+        refreshFormattingCache();
         ++m_revision;
         Q_EMIT changed();
     });
     connect(&m_settings, &settings::SettingsStore::valueChanged, this, [this](const QString& key) {
         if (key.startsWith(u"general.formatting.")) {
+            refreshFormattingCache();
             ++m_revision;
             Q_EMIT changed();
         }
     });
+}
+
+void Formatter::refreshFormattingCache()
+{
+    m_compactNumbers = m_settings.boolValue(settings::keys::CompactNumbers);
+    const QString mode = m_settings.stringValue(settings::keys::TimeFormat);
+    if (mode == u"24h") {
+        m_use24Hour = true;
+    } else if (mode == u"12h") {
+        m_use24Hour = false;
+    } else {
+        m_use24Hour = !m_languages.locale().timeFormat(QLocale::ShortFormat).contains(u'A', Qt::CaseInsensitive);
+    }
 }
 
 QString Formatter::duration(qint64 milliseconds) const
@@ -67,10 +79,10 @@ QString Formatter::duration(qint64 milliseconds) const
     const qint64 hours = totalSeconds / 3600;
     const qint64 minutes = (totalSeconds / 60) % 60;
     const qint64 seconds = totalSeconds % 60;
-    if (hours > 0) {
-        return QStringLiteral("%1:%2:%3").arg(hours).arg(twoDigits(minutes), twoDigits(seconds));
-    }
-    return QStringLiteral("%1:%2").arg(minutes).arg(twoDigits(seconds));
+    std::array<char, 32> buf{};
+    const auto result = hours > 0 ? std::format_to_n(buf.data(), buf.size(), "{}:{:02}:{:02}", hours, minutes, seconds)
+                                  : std::format_to_n(buf.data(), buf.size(), "{}:{:02}", minutes, seconds);
+    return QString::fromLatin1(buf.data(), static_cast<qsizetype>(result.out - buf.data()));
 }
 
 QString Formatter::number(qint64 value) const
@@ -82,7 +94,7 @@ QString Formatter::count(qint64 value) const
 {
     const QLocale& locale = m_languages.locale();
     const quint64 magnitude = value < 0 ? static_cast<quint64>(-(value + 1)) + 1ULL : static_cast<quint64>(value);
-    if (!m_settings.boolValue(settings::keys::CompactNumbers) || magnitude < 1000) {
+    if (!m_compactNumbers || magnitude < 1000) {
         return locale.toString(value);
     }
     const auto v = static_cast<double>(value);
@@ -152,23 +164,11 @@ QString Formatter::relativeTime(const QDateTime& when, const QDateTime& now) con
     return QCoreApplication::translate("Format", "%n year(s) ago", nullptr, n(seconds / kYear));
 }
 
-bool Formatter::use24Hour() const
-{
-    const QString mode = m_settings.stringValue(settings::keys::TimeFormat);
-    if (mode == u"24h") {
-        return true;
-    }
-    if (mode == u"12h") {
-        return false;
-    }
-    return !m_languages.locale().timeFormat(QLocale::ShortFormat).contains(u'A', Qt::CaseInsensitive);
-}
-
 QString Formatter::time(const QDateTime& when) const
 {
     const QDateTime local = when.toLocalTime();
     return m_languages.locale().toString(local.time(),
-                                         use24Hour() ? QStringLiteral("HH:mm") : QStringLiteral("h:mm AP"));
+                                         m_use24Hour ? QStringLiteral("HH:mm") : QStringLiteral("h:mm AP"));
 }
 
 QString Formatter::date(const QDateTime& when) const

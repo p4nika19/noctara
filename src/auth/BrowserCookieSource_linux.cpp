@@ -4,13 +4,17 @@
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
+#include <QEventLoop>
+#include <QMetaObject>
+#include <QPointer>
 #include <QSet>
-#include <QThread>
 
 #include <array>
 #include <atomic>
 #include <libsecret/secret.h>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <utility>
 
@@ -19,6 +23,8 @@ namespace noctara::auth {
 struct BrowserCookieSource::CancelState {
     std::atomic<bool> cancelled{false};
     GCancellable* cancellable = g_cancellable_new();
+    mutable std::mutex loopMutex;
+    mutable QPointer<QEventLoop> activeLoop;
 
     CancelState() = default;
     ~CancelState()
@@ -32,11 +38,25 @@ struct BrowserCookieSource::CancelState {
     CancelState(CancelState&&) = delete;
     CancelState& operator=(CancelState&&) = delete;
 
+    void setLoop(QEventLoop* loop) const
+    {
+        const std::scoped_lock lock(loopMutex);
+        activeLoop = loop;
+    }
+
     void cancel() noexcept
     {
         cancelled.store(true, std::memory_order_release);
         if (cancellable != nullptr) {
             g_cancellable_cancel(cancellable);
+        }
+        QPointer<QEventLoop> loop;
+        {
+            const std::scoped_lock lock(loopMutex);
+            loop = activeLoop;
+        }
+        if (loop) {
+            QMetaObject::invokeMethod(loop, &QEventLoop::quit, Qt::QueuedConnection);
         }
     }
     [[nodiscard]] bool isCancelled() const noexcept { return cancelled.load(std::memory_order_acquire); }
@@ -248,11 +268,18 @@ Result<std::optional<QByteArray>> kwalletPassword(const QString& keyringName,
                 return reply.type() == QDBusMessage::ReplyMessage ? reply.arguments().value(0) : QVariant();
             }
             const QDBusPendingCall pending = bus.asyncCall(message, timeout);
-            while (!pending.isFinished()) {
-                if (cancel->isCancelled()) {
-                    return QVariant();
+            if (!pending.isFinished()) {
+                QEventLoop loop;
+                const QDBusPendingCallWatcher watcher(pending);
+                QObject::connect(&watcher, &QDBusPendingCallWatcher::finished, &loop, &QEventLoop::quit);
+                cancel->setLoop(&loop);
+                if (!cancel->isCancelled() && !pending.isFinished()) {
+                    loop.exec(QEventLoop::ExcludeUserInputEvents);
                 }
-                QThread::msleep(20);
+                cancel->setLoop(nullptr);
+            }
+            if (cancel->isCancelled()) {
+                return QVariant();
             }
             const QDBusMessage reply = pending.reply();
             return reply.type() == QDBusMessage::ReplyMessage ? reply.arguments().value(0) : QVariant();

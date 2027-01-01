@@ -28,7 +28,9 @@ GlassPanel {
     readonly property bool showTimes: scrubRoom - elapsed.implicitWidth - total.implicitWidth - Theme.space.md * 2
                                       >= 96 * Theme.scale
     readonly property bool fullPlayerOpen: bar.Window.window && bar.Window.window.fullPlayer === true
-    readonly property real progress: !fullPlayerOpen && Player.duration > 0 ? Math.min(1, Player.position / Player.duration) : 0
+    readonly property bool presented: bar.visible && !fullPlayerOpen
+                                      && (!bar.Window.window || bar.Window.window.windowPresented !== false)
+    readonly property real progress: presented && Player.duration > 0 ? Math.min(1, Player.position / Player.duration) : 0
     readonly property real currentTrackId: Player.hasTrack ? Number(Player.trackId) : 0
     readonly property bool canLike: Player.hasTrack && (currentTrackId < 0 || (Account.signedIn && currentTrackId > 0))
     readonly property bool liked: canLike && Catalog.likedRevision >= 0 && Catalog.isLiked(currentTrackId)
@@ -242,8 +244,7 @@ GlassPanel {
                 visible: Player.loading && Player.playing
                 opacity: 0.6
                 SequentialAnimation on opacity {
-                    running: Player.loading && Player.playing && !Theme.motion.reduced && bar.visible
-                             && !bar.fullPlayerOpen && (!bar.Window.window || bar.Window.window.visible)
+                    running: Player.loading && Player.playing && !Theme.motion.reduced && bar.presented
                     loops: Animation.Infinite
                     NumberAnimation { to: 0.15; duration: Theme.motion.shimmer / 2 }
                     NumberAnimation { to: 0.6; duration: Theme.motion.shimmer / 2 }
@@ -277,9 +278,11 @@ GlassPanel {
         anchors.verticalCenter: parent.verticalCenter
         visible: bar.showTimes
         width: bar.showTimes ? implicitWidth : 0
-        text: !bar.fullPlayerOpen && Layout.playerTime && Format.revision >= 0
-              ? Format.duration(waveform.dragging ? waveform.shownProgress * Player.duration
-                                                  : Player.position) : ""
+        text: bar.presented && Layout.playerTime && Format.revision >= 0
+              ? Format.duration(waveform.dragging
+                                ? waveform.shownProgress * Player.duration
+                                : (Player.positionSeconds !== undefined ? Player.positionSeconds * 1000 : Player.position))
+              : ""
         font: Theme.font.numeric
         color: Theme.colors.textSecondary
     }
@@ -294,9 +297,9 @@ GlassPanel {
         implicitHeight: (Layout.playerWaveform ? 32 : 10) * Theme.scale
         barWidth: (Layout.playerWaveform ? 2.5 : 1) * Theme.scale
         barGap: (Layout.playerWaveform ? 1.5 : 0) * Theme.scale
-        samples: Layout.playerWaveform ? Player.waveform : []
+        samples: bar.presented && Layout.playerWaveform ? Player.waveform : []
         progress: bar.progress
-        storedRanges: Player.cachedRanges
+        storedRanges: bar.presented ? Player.cachedRanges : []
         duration: Player.duration
         enabled: Player.hasTrack
         onSeekRequested: fraction => Player.seek(fraction * Player.duration)

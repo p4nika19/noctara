@@ -84,23 +84,35 @@ public:
         // std140: mat4 (64) · opacity, progress, hover, pad (16) · four vec4 colours (64).
         QByteArray* buffer = state.uniformData();
         char* data = buffer->data();
+        bool changed = false;
         if (state.isMatrixDirty()) {
             const QMatrix4x4 matrix = state.combinedMatrix();
             std::memcpy(data, matrix.constData(), 64);
+            changed = true;
         }
         if (state.isOpacityDirty()) {
             const float opacity = state.opacity();
             std::memcpy(data + 64, &opacity, sizeof(float));
+            changed = true;
         }
         const Uniforms& u = static_cast<WaveformMaterial*>(material)->uniforms;
-        std::memcpy(data + 68, &u.progress, sizeof(float));
-        std::memcpy(data + 72, &u.hover, sizeof(float));
-        std::memcpy(data + 80, u.played.data(), 16);
-        std::memcpy(data + 96, u.unplayed.data(), 16);
-        std::memcpy(data + 112, u.stored.data(), 16);
-        std::memcpy(data + 128, u.hoverColor.data(), 16);
-        return true;
+        if (!m_initialized || !(u == m_cached)) {
+            std::memcpy(data + 68, &u.progress, sizeof(float));
+            std::memcpy(data + 72, &u.hover, sizeof(float));
+            std::memcpy(data + 80, u.played.data(), 16);
+            std::memcpy(data + 96, u.unplayed.data(), 16);
+            std::memcpy(data + 112, u.stored.data(), 16);
+            std::memcpy(data + 128, u.hoverColor.data(), 16);
+            m_cached = u;
+            m_initialized = true;
+            changed = true;
+        }
+        return changed;
     }
+
+private:
+    Uniforms m_cached;
+    bool m_initialized = false;
 };
 
 QSGMaterialShader* WaveformMaterial::createShader(QSGRendererInterface::RenderMode /*mode*/) const
@@ -164,9 +176,40 @@ int WaveformItem::barCount() const
     return pitch > 0 && width() > m_barWidth ? static_cast<int>((width() + m_barGap) / pitch) : 0;
 }
 
+int WaveformItem::progressBucket(qreal progress) const
+{
+    if (window() != nullptr && window()->rendererInterface()->graphicsApi() == QSGRendererInterface::Software) {
+        const qreal dpr = window()->effectiveDevicePixelRatio();
+        return static_cast<int>(std::lround(progress * width() * dpr));
+    }
+    const int count = barCount();
+    if (count <= 0) {
+        return -1;
+    }
+    // Bar i has centre (i + 0.5) / count, so the count of played bars changes only at (k + 0.5) / count.
+    return static_cast<int>(std::floor((progress * static_cast<qreal>(count)) + 0.5));
+}
+
+int WaveformItem::hoverBucket(qreal progress) const
+{
+    if (progress < 0) {
+        return -1;
+    }
+    if (window() != nullptr && window()->rendererInterface()->graphicsApi() == QSGRendererInterface::Software) {
+        return -1;  // software path has no hover highlight
+    }
+    const int count = barCount();
+    if (count <= 0) {
+        return -1;
+    }
+    return static_cast<int>(std::floor((progress * static_cast<qreal>(count)) + 0.5));
+}
+
 void WaveformItem::invalidateShape()
 {
     m_shapeDirty = true;
+    m_lastProgressBucket = -2;
+    m_lastHoverBucket = -2;
     update();
 }
 
@@ -184,7 +227,11 @@ void WaveformItem::setProgress(qreal progress)
     progress = std::clamp<qreal>(progress, 0, 1);
     if (!qFuzzyCompare(progress + 1, m_progress + 1)) {
         m_progress = progress;
-        update();
+        const int bucket = progressBucket(progress);
+        if (bucket != m_lastProgressBucket) {
+            m_lastProgressBucket = bucket;
+            update();
+        }
         Q_EMIT progressChanged();
     }
 }
@@ -193,7 +240,11 @@ void WaveformItem::setHoverProgress(qreal progress)
 {
     if (!qFuzzyCompare(progress + 2, m_hover + 2)) {
         m_hover = progress;
-        update();
+        const int bucket = hoverBucket(progress);
+        if (bucket != m_lastHoverBucket) {
+            m_lastHoverBucket = bucket;
+            update();
+        }
         Q_EMIT hoverProgressChanged();
     }
 }

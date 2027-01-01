@@ -60,8 +60,6 @@ float softLimit(float sample) noexcept
 
 LoudnessNormalizer::LoudnessNormalizer(AudioFormat format)
     : m_format(format)
-    , m_shelfState(static_cast<std::size_t>(std::max(format.channels, 1)))
-    , m_hpState(static_cast<std::size_t>(std::max(format.channels, 1)))
 {
     const double sr = std::clamp(static_cast<double>(format.sampleRate), 8000.0, 384000.0);
     const auto shelf = makeShelfCoeffs(sr);
@@ -171,8 +169,9 @@ void LoudnessNormalizer::recomputeTarget() noexcept
 
 void LoudnessNormalizer::process(std::span<float> interleaved) noexcept
 {
-    const auto channels = static_cast<std::size_t>(std::max(m_format.channels, 1));
-    const auto frames = static_cast<std::int64_t>(interleaved.size() / channels);
+    const auto rawChannels = static_cast<std::size_t>(std::max(m_format.channels, 1));
+    const std::size_t filterChannels = std::min(rawChannels, kMaxChannels);
+    const auto frames = static_cast<std::int64_t>(interleaved.size() / rawChannels);
     if (frames <= 0) {
         return;
     }
@@ -185,47 +184,54 @@ void LoudnessNormalizer::process(std::span<float> interleaved) noexcept
         return;
     }
 
-    for (std::int64_t i = 0; i < frames; ++i) {
-        float* frame = interleaved.data() + (static_cast<std::size_t>(i) * channels);
+    std::int64_t i = 0;
+    while (i < frames) {
+        const std::int64_t chunkStart = i;
+        const std::int64_t blockRemaining = std::max<std::int64_t>(1, m_blockFrames - m_accumFrames);
+        const std::int64_t end = std::min(frames, i + blockRemaining);
+        for (; i < end; ++i) {
+            float* frame = interleaved.data() + (static_cast<std::size_t>(i) * rawChannels);
 
-        // Measure K-weighted energy of the pre-normalized signal.
-        double frameEnergy = 0.0;
-        for (std::size_t c = 0; c < channels; ++c) {
-            const double sample = std::isfinite(frame[c]) ? static_cast<double>(frame[c]) : 0.0;
-            const double s1 = m_shelfState[c].step(sample, m_shelf);
-            const double s2 = m_hpState[c].step(s1, m_highpass);
-            frameEnergy += s2 * s2;
+            // Measure K-weighted energy of the pre-normalized signal.
+            double frameEnergy = 0.0;
+            for (std::size_t c = 0; c < filterChannels; ++c) {
+                const double sample = std::isfinite(frame[c]) ? static_cast<double>(frame[c]) : 0.0;
+                const double s1 = m_shelfState[c].step(sample, m_shelf);
+                const double s2 = m_hpState[c].step(s1, m_highpass);
+                frameEnergy += s2 * s2;
+            }
+            m_accumEnergy += frameEnergy;
+
+            // Smoothly slew the loudness gain without clicks.
+            const float alpha = (!m_config.enabled || m_activeBlocks <= 10)
+                                    ? m_alphaFast
+                                    : (m_targetGain < m_gain ? m_alphaDown : m_alphaUp);
+            m_gain += (m_targetGain - m_gain) * alpha;
+
+            // Fast-attack / smooth-release peak ceiling limiter to prevent clipping when boosting quiet tracks.
+            float peak = 0.0F;
+            for (std::size_t c = 0; c < rawChannels; ++c) {
+                peak = std::max(peak, std::abs(frame[c] * m_gain));
+            }
+            if (peak > kLimiterCeiling) {
+                const float needed = kLimiterCeiling / peak;
+                if (needed < m_limiterGain) {
+                    m_limiterGain = needed;
+                }
+            } else {
+                m_limiterGain += (1.0F - m_limiterGain) * m_limRelease;
+            }
+
+            const float totalGain = m_gain * m_limiterGain;
+            for (std::size_t c = 0; c < rawChannels; ++c) {
+                frame[c] = softLimit(frame[c] * totalGain);
+            }
         }
-        m_accumEnergy += frameEnergy;
-        if (++m_accumFrames >= m_blockFrames) {
+        m_accumFrames += (end - chunkStart);
+        if (m_accumFrames >= m_blockFrames) {
             updateBlock(m_accumEnergy);
             m_accumFrames = 0;
             m_accumEnergy = 0.0;
-        }
-
-        // Smoothly slew the loudness gain without clicks.
-        const float alpha = (!m_config.enabled || m_activeBlocks <= 10)
-                                ? m_alphaFast
-                                : (m_targetGain < m_gain ? m_alphaDown : m_alphaUp);
-        m_gain += (m_targetGain - m_gain) * alpha;
-
-        // Fast-attack / smooth-release peak ceiling limiter to prevent clipping when boosting quiet tracks.
-        float peak = 0.0F;
-        for (std::size_t c = 0; c < channels; ++c) {
-            peak = std::max(peak, std::abs(frame[c] * m_gain));
-        }
-        if (peak > kLimiterCeiling) {
-            const float needed = kLimiterCeiling / peak;
-            if (needed < m_limiterGain) {
-                m_limiterGain = needed;
-            }
-        } else {
-            m_limiterGain += (1.0F - m_limiterGain) * m_limRelease;
-        }
-
-        const float totalGain = m_gain * m_limiterGain;
-        for (std::size_t c = 0; c < channels; ++c) {
-            frame[c] = softLimit(frame[c] * totalGain);
         }
     }
 }

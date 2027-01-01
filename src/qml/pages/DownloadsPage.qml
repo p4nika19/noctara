@@ -22,30 +22,50 @@ Item {
                                         : qsTr("Downloaded")
     readonly property bool likesLoading: tab === "likes" && Account.signedIn
                                          && Catalog.likes.loading && Catalog.likes.count === 0
+    readonly property bool presented: visible && (!Window.window || Window.window.windowPresented !== false)
+    property bool _storageWatching: false
 
     function syncActive() {
-        Downloads.watching = visible
-        if (visible) {
-            Storage.refresh()
+        const active = root.presented
+        Downloads.watching = active
+        if (active && !_storageWatching) {
+            _storageWatching = true
+            if (typeof Storage.beginWatching === "function")
+                Storage.beginWatching()
+            else
+                Storage.refresh()
+        } else if (!active && _storageWatching) {
+            _storageWatching = false
+            if (typeof Storage.endWatching === "function")
+                Storage.endWatching()
+        }
+        if (active) {
             if (Account.signedIn)
                 Catalog.ensure("likes")
         }
     }
 
     Component.onCompleted: syncActive()
-    onVisibleChanged: syncActive()
-    Component.onDestruction: Downloads.watching = false
+    onPresentedChanged: syncActive()
+    Component.onDestruction: {
+        Downloads.watching = false
+        if (_storageWatching) {
+            _storageWatching = false
+            if (typeof Storage.endWatching === "function")
+                Storage.endWatching()
+        }
+    }
     Connections {
         target: Account
         function onChanged() {
-            if (root.visible && Account.signedIn)
+            if (root.presented && Account.signedIn)
                 Catalog.ensure("likes")
         }
     }
     Connections {
         target: Storage
         function onClearingChanged() {
-            if (!Storage.clearing && root.visible)
+            if (!Storage.clearing && root.presented)
                 Downloads.refresh()
         }
     }

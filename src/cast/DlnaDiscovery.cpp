@@ -218,10 +218,11 @@ DlnaDiscovery::DlnaDiscovery(QObject* parent)
     m_http.setProxy(QNetworkProxy::NoProxy);
     m_http.setTransferTimeout(kHttpTimeoutMs);
 
+    m_refreshTimer.setTimerType(Qt::VeryCoarseTimer);
     m_refreshTimer.setInterval(kPeriodicScanMs);
     connect(&m_refreshTimer, &QTimer::timeout, this, [this] {
         pruneStale();
-        if (m_enabled) {
+        if (m_enabled && m_scanning) {
             sendSearch();
         }
     });
@@ -238,13 +239,9 @@ void DlnaDiscovery::setEnabled(bool enabled)
         return;
     }
     m_enabled = enabled;
-    if (m_enabled) {
-        startSockets();
-        sendSearch();
-        m_refreshTimer.start();
-    } else {
-        m_refreshTimer.stop();
-        stopSockets();
+    syncActiveState();
+    if (!m_enabled) {
+        m_fetchedLocations.clear();
         if (!m_devices.isEmpty()) {
             m_devices.clear();
             Q_EMIT devicesChanged();
@@ -252,12 +249,42 @@ void DlnaDiscovery::setEnabled(bool enabled)
     }
 }
 
-void DlnaDiscovery::refresh()
+void DlnaDiscovery::setScanning(bool scanning)
 {
-    if (!m_enabled) {
+    if (m_scanning == scanning) {
         return;
     }
+    m_scanning = scanning;
+    syncActiveState();
+}
+
+void DlnaDiscovery::syncActiveState()
+{
+    const bool active = m_enabled && m_scanning;
+    if (active) {
+        const bool wasInactive = m_sockets.empty();
+        if (wasInactive) {
+            m_scanStartedMs = QDateTime::currentMSecsSinceEpoch();
+            startSockets();
+        }
+        sendSearch();
+        if (!m_refreshTimer.isActive()) {
+            m_refreshTimer.start();
+        }
+    } else {
+        m_refreshTimer.stop();
+        stopSockets();
+    }
+}
+
+void DlnaDiscovery::refresh()
+{
+    if (!m_enabled || !m_scanning) {
+        return;
+    }
+    m_fetchedLocations.clear();
     if (m_sockets.empty()) {
+        m_scanStartedMs = QDateTime::currentMSecsSinceEpoch();
         startSockets();
     }
     pruneStale();
@@ -380,6 +407,15 @@ void DlnaDiscovery::ingestSsdpDatagram(const QByteArray& datagram, const QHostAd
 void DlnaDiscovery::fetchDescription(const QUrl& location)
 {
     const QString key = location.toString();
+    const std::int64_t now = QDateTime::currentMSecsSinceEpoch();
+    // Reuse cached UPnP XML descriptions for 5 minutes: periodic SSDP responses just refresh device TTL.
+    if (const auto cached = m_fetchedLocations.constFind(key);
+        cached != m_fetchedLocations.constEnd() && (now - cached->fetchedMs) < 300'000) {
+        if (const auto devIt = m_devices.find(cached->deviceId); devIt != m_devices.end()) {
+            devIt->lastSeenMs = now;
+            return;
+        }
+    }
     if (m_inFlightLocations.contains(key)) {
         return;
     }
@@ -396,6 +432,8 @@ void DlnaDiscovery::fetchDescription(const QUrl& location)
         }
         const QByteArray body = reply->read(kMaxDescriptionBytes);
         if (std::optional<CastDevice> dev = parseDlnaDeviceDescription(body, location)) {
+            m_fetchedLocations.insert(
+                key, CachedLocation{.deviceId = dev->id, .fetchedMs = QDateTime::currentMSecsSinceEpoch()});
             upsertDevice(std::move(*dev));
         }
     });
@@ -425,6 +463,9 @@ void DlnaDiscovery::upsertDevice(CastDevice device)
 void DlnaDiscovery::pruneStale()
 {
     const std::int64_t now = QDateTime::currentMSecsSinceEpoch();
+    if (m_scanStartedMs > 0 && now - m_scanStartedMs < 15'000) {
+        return;
+    }
     bool removed = false;
     for (auto it = m_devices.begin(); it != m_devices.end();) {
         if (!it->manual && now - it->lastSeenMs > kStaleTimeoutMs) {

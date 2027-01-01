@@ -24,7 +24,6 @@ T.Popup {
         anchorItem = anchor
         openBelow = below
         reposition()
-        Cast.refresh()
         open()
     }
 
@@ -68,6 +67,26 @@ T.Popup {
     bottomPadding: pad
     implicitWidth: Math.round(356 * Theme.scale)
     implicitHeight: Math.min(Math.round(500 * Theme.scale), contentColumn.implicitHeight + topPadding + bottomPadding)
+
+    property bool _discoveryWatching: false
+    onVisibleChanged: {
+        if (visible && !_discoveryWatching) {
+            _discoveryWatching = true
+            if (typeof Cast.beginDiscovery === "function")
+                Cast.beginDiscovery()
+        } else if (!visible && _discoveryWatching) {
+            _discoveryWatching = false
+            if (typeof Cast.endDiscovery === "function")
+                Cast.endDiscovery()
+        }
+    }
+    Component.onDestruction: {
+        if (_discoveryWatching) {
+            _discoveryWatching = false
+            if (typeof Cast.endDiscovery === "function")
+                Cast.endDiscovery()
+        }
+    }
 
     onImplicitHeightChanged: if (visible) reposition()
     onClosed: if (dlnaInfoPopup.visible) dlnaInfoPopup.close()

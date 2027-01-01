@@ -630,7 +630,15 @@ void HelperInstaller::onProgress(Phase phase, std::int64_t received, std::int64_
 void HelperInstaller::onFinished(const std::optional<Error>& error)
 {
     if (m_job != nullptr) {
-        std::exchange(m_job, nullptr)->deleteLater();  // on its own thread
+        QObject* finishedJob = std::exchange(m_job, nullptr);
+        connect(finishedJob, &QObject::destroyed, this, [this] {
+            if (m_job == nullptr) {
+                m_thread.quit();
+            }
+        });
+        finishedJob->deleteLater();  // on its own thread
+    } else {
+        m_thread.quit();
     }
     const bool ok = !error;
     m_phase = ok ? Phase::Done : Phase::Failed;

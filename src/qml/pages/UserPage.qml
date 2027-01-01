@@ -171,9 +171,10 @@ Item {
                         asynchronous: true
                         fillMode: Image.PreserveAspectCrop
                         clip: true
-                        // Decode at full horizontal resolution (ImageCache uses KeepAspectRatio on sourceSize).
-                        sourceSize: Qt.size(Math.ceil(Math.max(width, height) * Screen.devicePixelRatio),
-                                            Math.ceil(Math.max(width, height) * Screen.devicePixelRatio))
+                        // Decode at full horizontal resolution (ImageCache uses KeepAspectRatio on sourceSize),
+                        // quantized upward in 128 px steps to avoid re-decoding on every pixel of window resize.
+                        sourceSize: Qt.size(Math.ceil(Math.max(1, Math.max(width, height) * Screen.devicePixelRatio) / 128) * 128,
+                                            Math.ceil(Math.max(1, Math.max(width, height) * Screen.devicePixelRatio) / 128) * 128)
                         source: visible && width > 0
                                 ? "image://cover/" + encodeURIComponent(root.detail.banner)
                                 : ""

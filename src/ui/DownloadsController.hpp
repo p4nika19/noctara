@@ -84,8 +84,9 @@ private:
     QTimer m_follow;  // coalesces the cache's changes while watching
     bool m_loaded = false;
     bool m_watching = false;
-    bool m_dirty = false;  // the cache changed while nobody was watching
-    int m_pending = 0;     // answers on their way; only the last one counts
+    bool m_dirty = false;       // the cache changed while nobody was watching
+    bool m_likedDirty = false;  // likes changed while nobody was watching
+    int m_pending = 0;          // answers on their way; only the last one counts
 };
 
 }  // namespace noctara::ui

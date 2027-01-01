@@ -25,5 +25,9 @@ void main()
     float r = min(radius, min(halfSize.x, halfSize.y));
     float d = roundedBoxDistance(qt_TexCoord0 * itemSize - halfSize, halfSize, r);
     float coverage = clamp(0.5 - d, 0.0, 1.0);
+    if (coverage <= 0.0) {
+        fragColor = vec4(0.0);
+        return;
+    }
     fragColor = texture(source, qt_TexCoord0) * (coverage * qt_Opacity);
 }

@@ -19,6 +19,7 @@ T.Switch {
         Shadow {
             anchors.fill: track
             z: -1
+            active: Graphics.hardware && Theme.glass.glowControls && control.checked
             radius: track.radius
             blur: 18 * Theme.scale
             spread: -2 * Theme.scale
@@ -29,10 +30,19 @@ T.Switch {
             id: track
             anchors.fill: parent
             radius: height / 2
-            color: control.checked ? Theme.colors.accent
-                                   : (Theme.dark ? Qt.rgba(1, 1, 1, control.hovered ? 0.22 : 0.16)
-                                                 : Qt.rgba(0, 0, 0, control.hovered ? 0.18 : 0.13))
+            color: Theme.dark ? Qt.rgba(1, 1, 1, control.hovered ? 0.22 : 0.16)
+                              : Qt.rgba(0, 0, 0, control.hovered ? 0.18 : 0.13)
             Behavior on color { ColorAnimation { duration: Theme.motion.fast } }
+
+            // Opacity-animated checked fill avoids restarting ColorAnimation on every Theme.colors.accent crossfade frame.
+            Rectangle {
+                anchors.fill: parent
+                radius: parent.radius
+                color: Theme.colors.accent
+                opacity: control.checked ? 1 : 0
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: Theme.motion.fast } }
+            }
         }
         Rectangle {
             id: knob

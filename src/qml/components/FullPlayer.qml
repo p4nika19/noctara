@@ -37,7 +37,8 @@ FocusScope {
                               (showQueue ? width * 0.42 : width * 0.5))
         return Math.max(160 * Theme.scale, room * (Layout.fullPlayerArt === "large" ? 1 : 0.75))
     }
-    readonly property real progress: root.visible && Player.duration > 0 ? Math.min(1, Player.position / Player.duration) : 0
+    readonly property bool presented: root.visible && (!root.Window.window || root.Window.window.windowPresented !== false)
+    readonly property real progress: root.presented && Player.duration > 0 ? Math.min(1, Player.position / Player.duration) : 0
     readonly property real currentTrackId: Player.hasTrack ? Number(Player.trackId) : 0
     readonly property bool canLike: Player.hasTrack && (currentTrackId < 0 || (Account.signedIn && currentTrackId > 0))
     readonly property bool liked: canLike && Catalog.likedRevision >= 0 && Catalog.isLiked(currentTrackId)
@@ -258,9 +259,11 @@ FocusScope {
                     horizontalAlignment: Text.AlignRight
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
-                    text: root.visible && Format.revision >= 0
-                          ? Format.duration(waveform.dragging ? waveform.shownProgress * Player.duration
-                                                              : Player.position) : ""
+                    text: root.presented && Format.revision >= 0
+                          ? Format.duration(waveform.dragging
+                                            ? waveform.shownProgress * Player.duration
+                                            : (Player.positionSeconds !== undefined ? Player.positionSeconds * 1000 : Player.position))
+                          : ""
                     font: Theme.font.numeric
                     color: Theme.colors.textSecondary
                 }
@@ -272,9 +275,9 @@ FocusScope {
                     anchors.margins: Theme.space.md
                     anchors.verticalCenter: parent.verticalCenter
                     implicitHeight: (Layout.fullPlayerWaveform ? 56 : 18) * Theme.scale
-                    samples: Layout.fullPlayerWaveform ? Player.waveform : []
+                    samples: root.presented && Layout.fullPlayerWaveform ? Player.waveform : []
                     progress: root.progress
-                    storedRanges: Player.cachedRanges
+                    storedRanges: root.presented ? Player.cachedRanges : []
                     duration: Player.duration
                     barWidth: (Layout.fullPlayerWaveform ? 3 : 1) * Theme.scale
                     onSeekRequested: fraction => Player.seek(fraction * Player.duration)

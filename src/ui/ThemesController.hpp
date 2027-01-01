@@ -43,6 +43,8 @@ public:
     Q_INVOKABLE void importFile(const QUrl& file);
     Q_INVOKABLE void exportTheme(const QString& id, const QUrl& file);
     Q_INVOKABLE void openFolder();
+    Q_INVOKABLE void beginWatching();
+    Q_INVOKABLE void endWatching();
 
 Q_SIGNALS:
     void themesChanged();

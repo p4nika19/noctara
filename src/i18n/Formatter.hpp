@@ -46,11 +46,13 @@ Q_SIGNALS:
     void changed();
 
 private:
-    [[nodiscard]] bool use24Hour() const;
+    void refreshFormattingCache();
 
     settings::SettingsStore& m_settings;
     LanguageManager& m_languages;
     int m_revision = 0;
+    bool m_compactNumbers = true;
+    bool m_use24Hour = true;
 };
 
 }  // namespace noctara::i18n

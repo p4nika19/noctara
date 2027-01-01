@@ -52,23 +52,28 @@ PlaylistDetail::PlaylistDetail(api::IApiClient& client, api::Id id, api::Snapsho
         });
     }
     if (m_snapshots != nullptr) {
-        // Saved as the playlist (header, without tracks) followed by its tracks.
+        m_loading = true;
+        // Saved as the playlist (header, without tracks) followed by its tracks. Load the local snapshot first so
+        // m_savedTag is populated before the API answer arrives (otherwise a cached HTTP hit can beat disk I/O and
+        // falsely trigger a full re-hydration).
         m_snapshots->load(snapshotKey(), this, [this](std::optional<api::Snapshot> snapshot) {
-            if (m_fetched || !snapshot || snapshot->entries.empty() || !snapshot->complete) {
-                return;
+            if (!m_fetched && snapshot && !snapshot->entries.empty() && snapshot->complete) {
+                if (auto* header = std::get_if<api::Playlist>(&snapshot->entries.front().item);
+                    header != nullptr && header->id == m_id) {
+                    m_playlist = std::move(*header);
+                    m_savedTag = snapshot->tag;
+                    snapshot->entries.erase(snapshot->entries.begin());
+                    applyTracksWithOverlay(std::move(snapshot->entries));
+                    Q_EMIT changed();
+                }
             }
-            auto* header = std::get_if<api::Playlist>(&snapshot->entries.front().item);
-            if (header == nullptr || header->id != m_id) {
-                return;
+            if (m_generation == 0) {
+                reload();
             }
-            m_playlist = std::move(*header);
-            m_savedTag = snapshot->tag;
-            snapshot->entries.erase(snapshot->entries.begin());
-            applyTracksWithOverlay(std::move(snapshot->entries));
-            Q_EMIT changed();
         });
+    } else {
+        reload();
     }
-    reload();
 }
 
 void PlaylistDetail::applyTracksWithOverlay(std::vector<api::Entry> remoteEntries)

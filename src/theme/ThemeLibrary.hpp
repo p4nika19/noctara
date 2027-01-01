@@ -47,6 +47,10 @@ public:
 
     // Reads the folder again (also done automatically when it changes).
     void rescan();
+    // Watch the entire themes directory while the ThemePicker UI is open; when 0, only the active custom theme
+    // (if any) is watched so built-in theme users keep zero idle filesystem watches.
+    void beginDirectoryWatch();
+    void endDirectoryWatch();
     // Copies a theme file into the folder after checking it parses; delivers the new id on `context`'s thread
     // (which must be the library's) once the folder has been scanned again, so themes() already lists it.
     void importFile(const QString& path, QObject* context, std::function<void(Result<QString>)> done);
@@ -73,6 +77,7 @@ private:
     QTimer m_debounce;
     std::vector<std::function<void()>> m_afterScan;  // run once the next current scan is applied
     quint64 m_generation = 0;
+    int m_directoryWatchers = 0;
     bool m_scanned = false;
 };
 

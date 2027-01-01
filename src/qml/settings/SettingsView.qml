@@ -11,6 +11,28 @@ Item {
     property string category: "general"
     signal categoryRequested(string id)
     readonly property bool searching: SettingsUi.searchText.trim().length > 0
+    readonly property bool playbackSettingsShown: root.visible && !root.searching && root.category === "playback"
+    property bool _castDiscoveryWatching: false
+    onPlaybackSettingsShownChanged: syncCastDiscovery()
+    Component.onCompleted: syncCastDiscovery()
+    Component.onDestruction: {
+        if (_castDiscoveryWatching) {
+            _castDiscoveryWatching = false
+            if (typeof Cast.endDiscovery === "function")
+                Cast.endDiscovery()
+        }
+    }
+    function syncCastDiscovery() {
+        if (playbackSettingsShown && !_castDiscoveryWatching) {
+            _castDiscoveryWatching = true
+            if (typeof Cast.beginDiscovery === "function")
+                Cast.beginDiscovery()
+        } else if (!playbackSettingsShown && _castDiscoveryWatching) {
+            _castDiscoveryWatching = false
+            if (typeof Cast.endDiscovery === "function")
+                Cast.endDiscovery()
+        }
+    }
     readonly property var currentCategory: SettingsUi.categories.find(c => c.id === root.category) || null
     // Clip margins inside `content` keep the scrollbar at the same place while giving panels and glowing controls
     // room to fade cleanly toward the glass borders instead of clipping against the pane's content edge.
@@ -151,12 +173,14 @@ Item {
                             border.color: Theme.dark ? Qt.rgba(1, 1, 1, 0.16)
                                                      : Qt.rgba(0, 0, 0, 0.08)
                         }
-                        RimLight {
+                        Loader {
                             anchors.fill: parent
-                            radius: highlight.radius
-                            reach: height * 0.5
-                            visible: entry.selected && !Theme.glass.flat
-                            color: Theme.dark ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.96)
+                            active: entry.selected && !Theme.glass.flat
+                            sourceComponent: RimLight {
+                                radius: highlight.radius
+                                reach: height * 0.5
+                                color: Theme.dark ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.96)
+                            }
                         }
                         StateLayer {
                             radius: Math.min(Theme.radius.button, height / 2)
@@ -352,8 +376,9 @@ Item {
                         if (Math.abs(list.contentY - (list.originY + grown)) < 1)
                             list.contentY = list.originY
                     }
-                    active: !root.searching && (root.category === "appearance" || root.category === "performance"
-                                                || root.category === "network" || root.category === "storage")
+                    active: root.visible && !root.searching
+                            && (root.category === "appearance" || root.category === "performance"
+                                || root.category === "network" || root.category === "storage")
                     sourceComponent: root.category === "appearance" ? appearanceHeader
                                    : root.category === "network" ? networkHeader
                                    : root.category === "storage" ? storageHeader : performanceHeader
@@ -361,7 +386,7 @@ Item {
                 footer: Loader {
                     width: list.width - list.rightMargin
                     height: item ? item.implicitHeight : 0
-                    active: !root.searching && root.category === "network"
+                    active: root.visible && !root.searching && root.category === "network"
                     sourceComponent: networkDiagnostics
                 }
                 delegate: SettingsRow {

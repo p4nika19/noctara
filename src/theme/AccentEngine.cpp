@@ -302,14 +302,14 @@ color::OkLch neutralSeed() noexcept
     return {.L = kNeutralL, .C = 0.0, .h = 0.0};
 }
 
-namespace {
-
 // The artwork in OKLab, blurred at very low resolution: shared by the two schemes' backdrops.
 struct BlurredLab {
     std::vector<double> lightness;
     std::vector<double> a;
     std::vector<double> b;
 };
+
+namespace {
 
 BlurredLab blurLab(const QImage& image)
 {
@@ -399,10 +399,39 @@ AccentEngine::~AccentEngine()
     m_watcher.waitForFinished();
 }
 
+void AccentEngine::setUiVisible(bool visible)
+{
+    if (visible == m_uiVisible) {
+        return;
+    }
+    m_uiVisible = visible;
+    Q_EMIT uiVisibleChanged();
+    if (m_uiVisible && m_hasPending) {
+        m_hasPending = false;
+        if (m_pendingClear) {
+            m_pendingClear = false;
+            m_pendingKey.clear();
+            m_pendingImage = {};
+            clearArtwork();
+        } else {
+            const QString key = std::exchange(m_pendingKey, {});
+            const QImage image = std::exchange(m_pendingImage, {});
+            setArtwork(key, image);
+        }
+    }
+}
+
 void AccentEngine::setArtwork(const QString& key, const QImage& image)
 {
     if (image.isNull()) {
         clearArtwork();
+        return;
+    }
+    if (!m_uiVisible) {
+        m_hasPending = true;
+        m_pendingClear = false;
+        m_pendingKey = key;
+        m_pendingImage = image;
         return;
     }
     if (key == m_key && !m_source.isNull()) {
@@ -417,6 +446,13 @@ void AccentEngine::setArtwork(const QString& key, const QImage& image)
 
 void AccentEngine::clearArtwork()
 {
+    if (!m_uiVisible) {
+        m_hasPending = true;
+        m_pendingClear = true;
+        m_pendingKey.clear();
+        m_pendingImage = {};
+        return;
+    }
     ++m_generation;
     m_key.clear();
     m_source = {};
@@ -424,9 +460,11 @@ void AccentEngine::clearArtwork()
         return;
     }
     m_hasArtwork = false;
+    m_appliedBackdropKey.clear();
     m_swatches.clear();
     {
         const std::scoped_lock lock(m_imageMutex);
+        m_blurredLab.reset();
         m_backdropDark = {};
         m_backdropLight = {};
     }
@@ -448,33 +486,44 @@ void AccentEngine::start()
         apply(hit);
         return;
     }
+    std::shared_ptr<const BlurredLab> cachedLab;
     QImage cachedDark;
     QImage cachedLight;
     if (const auto sameArt = std::ranges::find_if(m_cache, [&](const Result& r) { return r.key == m_key; });
         sameArt != m_cache.end()) {
+        cachedLab = sameArt->lab;
         cachedDark = sameArt->dark;
         cachedLight = sameArt->light;
     }
-    m_watcher.setFuture(QtConcurrent::run([generation, key = m_key, source = m_source, mode, cachedDark, cachedLight] {
-        QElapsedTimer timer;
-        timer.start();
-        Result result;
-        result.generation = generation;
-        result.key = key;
-        result.mode = mode;
-        result.analysis = analyseArtwork(source, mode);
-        if (!cachedDark.isNull() && !cachedLight.isNull()) {
+    const Scheme activeScheme = m_activeScheme;
+    m_watcher.setFuture(QtConcurrent::run(
+        [generation, key = m_key, source = m_source, mode, activeScheme, cachedLab, cachedDark, cachedLight] {
+            QElapsedTimer timer;
+            timer.start();
+            Result result;
+            result.generation = generation;
+            result.key = key;
+            result.mode = mode;
+            result.analysis = analyseArtwork(source, mode);
+            result.lab = cachedLab;
             result.dark = cachedDark;
             result.light = cachedLight;
-        } else if (!source.isNull()) {
-            NOCTARA_TRACE_SCOPE("accent: blurred backdrop");
-            const BlurredLab lab = blurLab(source);
-            result.dark = remapBackdrop(lab, Scheme::Dark, kBackdropSize);
-            result.light = remapBackdrop(lab, Scheme::Light, kBackdropSize);
-        }
-        qCDebug(lcTheme) << "artwork analysed in" << timer.nsecsElapsed() / 1000 << "us";
-        return result;
-    }));
+            if (!result.lab && !source.isNull()) {
+                NOCTARA_TRACE_SCOPE("accent: blurred backdrop");
+                result.lab = std::make_shared<BlurredLab>(blurLab(source));
+            }
+            if (result.lab) {
+                // Remap only the currently active scheme eagerly; the opposite scheme is remapped lazily in
+                // backdrop() if the user switches between Dark and Light.
+                if (activeScheme == Scheme::Dark && result.dark.isNull()) {
+                    result.dark = remapBackdrop(*result.lab, Scheme::Dark, kBackdropSize);
+                } else if (activeScheme == Scheme::Light && result.light.isNull()) {
+                    result.light = remapBackdrop(*result.lab, Scheme::Light, kBackdropSize);
+                }
+            }
+            qCDebug(lcTheme) << "artwork analysed in" << timer.nsecsElapsed() / 1000 << "us";
+            return result;
+        }));
 }
 
 void AccentEngine::apply(const Result& result)
@@ -490,16 +539,14 @@ void AccentEngine::apply(const Result& result)
             m_cache.pop_back();
         }
     }
-    bool backdropChanged = !m_hasArtwork;
+    const bool backdropChanged = !m_hasArtwork || m_appliedBackdropKey != result.key;
     {
         const std::scoped_lock lock(m_imageMutex);
-        if (m_backdropDark.cacheKey() != result.dark.cacheKey() ||
-            m_backdropLight.cacheKey() != result.light.cacheKey()) {
-            backdropChanged = true;
-        }
+        m_blurredLab = result.lab;
         m_backdropDark = result.dark;
         m_backdropLight = result.light;
     }
+    m_appliedBackdropKey = result.key;
     m_hasArtwork = true;
     m_swatches = result.analysis.swatches;
     if (backdropChanged) {
@@ -528,7 +575,11 @@ QVariantList AccentEngine::swatches() const
 QImage AccentEngine::backdrop(Scheme scheme) const
 {
     const std::scoped_lock lock(m_imageMutex);
-    return scheme == Scheme::Dark ? m_backdropDark : m_backdropLight;
+    QImage& slot = scheme == Scheme::Dark ? m_backdropDark : m_backdropLight;
+    if (slot.isNull() && m_blurredLab) {
+        slot = remapBackdrop(*m_blurredLab, scheme, kBackdropSize);
+    }
+    return slot;
 }
 
 }  // namespace noctara::theme

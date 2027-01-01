@@ -75,8 +75,13 @@ MprisService::MprisService(PlaybackController& player, CoverFiles* covers, QObje
     connect(&m_player, &PlaybackController::trackChanged, this, &MprisService::trackChanged);
     connect(&m_player, &PlaybackController::durationChanged, this,
             [this] { propertiesChanged(kPlayerInterface, {{QStringLiteral("Metadata"), metadata()}}); });
-    connect(&m_player, &PlaybackController::stateChanged, this,
-            [this] { propertiesChanged(kPlayerInterface, {{QStringLiteral("PlaybackStatus"), playbackStatus()}}); });
+    connect(&m_player, &PlaybackController::stateChanged, this, [this] {
+        const QString status = playbackStatus();
+        if (status != m_lastStatus) {
+            m_lastStatus = status;
+            propertiesChanged(kPlayerInterface, {{QStringLiteral("PlaybackStatus"), status}});
+        }
+    });
     connect(&m_player, &PlaybackController::volumeChanged, this, [this] {
         propertiesChanged(kPlayerInterface, {{QStringLiteral("Volume"), m_player.muted() ? 0.0 : m_player.volume()}});
     });
@@ -124,10 +129,17 @@ void MprisService::setEnabled(bool enabled)
         }
     }
     m_service = std::move(name);
+    m_lastStatus = playbackStatus();
+    if (m_player.hasTrack() && m_artFor != m_player.artworkUrl()) {
+        trackChanged();
+    }
 }
 
 void MprisService::trackChanged()
 {
+    if (!registered()) {
+        return;
+    }
     const QString url = m_player.artworkUrl();
     if (m_covers != nullptr && url != m_artFor) {
         m_artFor = url;

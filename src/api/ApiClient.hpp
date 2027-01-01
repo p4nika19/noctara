@@ -92,6 +92,7 @@ private:
     struct Batch;
 
     void admit(ApiRequest request, const std::shared_ptr<Subscriber>& subscriber);
+    void cancelSubscriber(const std::shared_ptr<Subscriber>& subscriber);
     void dispatch(const std::shared_ptr<Flight>& flight);
     void transmit(const std::shared_ptr<Flight>& flight);
     void onFinished(const std::shared_ptr<Flight>& flight, Result<net::Response> result);

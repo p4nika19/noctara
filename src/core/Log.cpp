@@ -1,8 +1,9 @@
 #include "core/Log.hpp"
 
-#include <QDateTime>
 #include <QLoggingCategory>
+#include <QTime>
 
+#include <array>
 #include <atomic>
 #include <cstdio>
 #include <format>
@@ -13,19 +14,19 @@
 #include <io.h>
 #endif
 
-Q_LOGGING_CATEGORY(lcCore, "noctara.core")
-Q_LOGGING_CATEGORY(lcSettings, "noctara.settings")
-Q_LOGGING_CATEGORY(lcGfx, "noctara.gfx")
-Q_LOGGING_CATEGORY(lcTheme, "noctara.theme")
-Q_LOGGING_CATEGORY(lcI18n, "noctara.i18n")
-Q_LOGGING_CATEGORY(lcUi, "noctara.ui")
-Q_LOGGING_CATEGORY(lcNet, "noctara.net")
-Q_LOGGING_CATEGORY(lcCache, "noctara.cache")
-Q_LOGGING_CATEGORY(lcApi, "noctara.api")
-Q_LOGGING_CATEGORY(lcMedia, "noctara.media")
-Q_LOGGING_CATEGORY(lcAuth, "noctara.auth")
-Q_LOGGING_CATEGORY(lcDrm, "noctara.drm")
-Q_LOGGING_CATEGORY(lcCast, "noctara.cast")
+Q_LOGGING_CATEGORY(lcCore, "noctara.core", QtInfoMsg)
+Q_LOGGING_CATEGORY(lcSettings, "noctara.settings", QtInfoMsg)
+Q_LOGGING_CATEGORY(lcGfx, "noctara.gfx", QtInfoMsg)
+Q_LOGGING_CATEGORY(lcTheme, "noctara.theme", QtInfoMsg)
+Q_LOGGING_CATEGORY(lcI18n, "noctara.i18n", QtInfoMsg)
+Q_LOGGING_CATEGORY(lcUi, "noctara.ui", QtInfoMsg)
+Q_LOGGING_CATEGORY(lcNet, "noctara.net", QtInfoMsg)
+Q_LOGGING_CATEGORY(lcCache, "noctara.cache", QtInfoMsg)
+Q_LOGGING_CATEGORY(lcApi, "noctara.api", QtInfoMsg)
+Q_LOGGING_CATEGORY(lcMedia, "noctara.media", QtInfoMsg)
+Q_LOGGING_CATEGORY(lcAuth, "noctara.auth", QtInfoMsg)
+Q_LOGGING_CATEGORY(lcDrm, "noctara.drm", QtInfoMsg)
+Q_LOGGING_CATEGORY(lcCast, "noctara.cast", QtInfoMsg)
 
 namespace noctara::log {
 
@@ -63,9 +64,18 @@ void handler(QtMsgType type, const QMessageLogContext& context, const QString& m
     if (type != QtDebugMsg && type != QtInfoMsg) {
         g_warnings.fetch_add(1, std::memory_order_relaxed);
     }
-    const QByteArray time = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss.zzz")).toUtf8();
+#ifdef _WIN32
+    if (::_fileno(stderr) < 0) {
+        return;
+    }
+#endif
+    const QTime now = QTime::currentTime();
+    std::array<char, 16> timeBuf{};
+    const auto formatted = std::format_to_n(timeBuf.data(), timeBuf.size() - 1, "{:02}:{:02}:{:02}.{:03}", now.hour(),
+                                            now.minute(), now.second(), now.msec());
+    const std::string_view timeView(timeBuf.data(), static_cast<std::size_t>(formatted.out - timeBuf.data()));
     const QByteArray text = message.toUtf8();
-    const std::string line = std::format("{} {} [{}] {}\n", time.constData(), levelTag(type),
+    const std::string line = std::format("{} {} [{}] {}\n", timeView, levelTag(type),
                                          context.category != nullptr ? context.category : "default", text.constData());
     writeStderr(line);
 }

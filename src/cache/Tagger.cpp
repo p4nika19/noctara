@@ -18,6 +18,7 @@
 #include <taglib/mp4tag.h>
 #include <taglib/mpegfile.h>
 #include <taglib/opusfile.h>
+#include <taglib/tbytevectorstream.h>
 #include <taglib/textidentificationframe.h>
 #include <taglib/urllinkframe.h>
 #include <taglib/vorbisfile.h>
@@ -64,6 +65,26 @@ bool isOpus(const QString& path)
         return false;
     }
     return file.read(64).contains("OpusHead");
+}
+
+bool isOpusBytes(QByteArrayView data)
+{
+    return data.first(std::min<qsizetype>(64, data.size())).contains("OpusHead");
+}
+
+std::unique_ptr<TagLib::File> openStream(TagLib::IOStream& stream, Container container, bool opus)
+{
+    switch (container) {
+    case Container::Mpeg: return std::make_unique<TagLib::MPEG::File>(&stream, true);
+    case Container::Mp4: return std::make_unique<TagLib::MP4::File>(&stream, true);
+    case Container::Ogg:
+        if (opus) {
+            return std::make_unique<TagLib::Ogg::Opus::File>(&stream, true);
+        }
+        return std::make_unique<TagLib::Vorbis::File>(&stream, true);
+    case Container::Unknown: break;
+    }
+    return nullptr;
 }
 
 std::unique_ptr<TagLib::File> openFile(const QString& path, Container container)
@@ -260,72 +281,66 @@ TagData tagDataFor(const TrackInfo& info, const QByteArray& cover, const QString
     return tags;
 }
 
-Result<void> writeTags(const QString& path, const TagData& tags, const QByteArray& expectedPayload, FileOps& ops)
+Result<QByteArray> writeTagsReturningBytes(const QString& path, const TagData& tags, const QByteArray& expectedPayload,
+                                           FileOps& ops)
 {
-    Container container = Container::Unknown;
-    QByteArray before;
-    {
-        const Result<QByteArray> original = readWholeFile(path);
-        if (!original) {
-            return std::unexpected(original.error());
-        }
-        container = detectContainer(QByteArrayView(*original).first(std::min<qsizetype>(16, original->size())));
-        if (container == Container::Unknown) {
-            return fail(ErrorCode::Unsupported, "container cannot be tagged without remuxing");
-        }
-        const Result<QByteArray> hash = payloadHash(*original);
-        if (!hash) {
-            return std::unexpected(hash.error());
-        }
-        if (!expectedPayload.isEmpty() && *hash != expectedPayload) {
-            return fail(ErrorCode::Corrupt, "audio payload differs from the recorded hash");
-        }
-        before = *hash;
+    const Result<QByteArray> original = readWholeFile(path);
+    if (!original) {
+        return std::unexpected(original.error());
     }
+    const Container container =
+        detectContainer(QByteArrayView(*original).first(std::min<qsizetype>(16, original->size())));
+    if (container == Container::Unknown) {
+        return fail(ErrorCode::Unsupported, "container cannot be tagged without remuxing");
+    }
+    const Result<QByteArray> before = payloadHash(*original);
+    if (!before) {
+        return std::unexpected(before.error());
+    }
+    if (!expectedPayload.isEmpty() && *before != expectedPayload) {
+        return fail(ErrorCode::Corrupt, "audio payload differs from the recorded hash");
+    }
+    const bool opus = container == Container::Ogg && isOpusBytes(*original);
 
-    const QString temp = path + QStringLiteral(".tagging");
-    const auto discard = [&temp] {
-        QFile::remove(temp);
-    };
-    if (auto copied = ops.copyFile(path, temp); !copied) {
-        discard();
-        return copied;
-    }
+    // Tag completely in memory (1 disk read + 1 atomic disk write instead of copyFile + TagLib file rewrite + 4
+    // re-reads).
+    TagLib::ByteVectorStream stream(toBytes(*original));
     Properties propertiesBefore;
     {
-        const std::unique_ptr<TagLib::File> source = openFile(path, container);
-        if (!source || !source->isValid()) {
-            discard();
+        const std::unique_ptr<TagLib::File> target = openStream(stream, container, opus);
+        if (!target || !target->isValid()) {
             return fail(ErrorCode::Unsupported, "TagLib cannot read this file");
         }
-        propertiesBefore = propertiesOf(*source);
-    }
-    {
-        const std::unique_ptr<TagLib::File> target = openFile(temp, container);
-        if (!target || !target->isValid()) {
-            discard();
-            return fail(ErrorCode::Unsupported, "TagLib cannot open the copy");
-        }
+        propertiesBefore = propertiesOf(*target);
         if (auto applied = apply(*target, container, tags); !applied) {
-            discard();
-            return applied;
+            return std::unexpected(applied.error());
         }
     }
-    const Result<QByteArray> after = payloadHashOfFile(temp);
-    if (!after || *after != before) {
-        discard();
+
+    const TagLib::ByteVector& rawOut = *stream.data();
+    QByteArray tagged(rawOut.data(), static_cast<qsizetype>(rawOut.size()));
+    const Result<QByteArray> after = payloadHash(tagged);
+    if (!after || *after != *before) {
         return fail(ErrorCode::Corrupt, "tagging changed the audio payload");
     }
     {
-        const std::unique_ptr<TagLib::File> check = openFile(temp, container);
+        TagLib::ByteVectorStream checkStream(rawOut);
+        const std::unique_ptr<TagLib::File> check = openStream(checkStream, container, opus);
         if (!check || !check->isValid() || propertiesOf(*check) != propertiesBefore) {
-            discard();
             return fail(ErrorCode::Corrupt, "tagging changed the audio properties");
         }
     }
-    if (!replaceFileAtomic(temp, path)) {
-        discard();
-        return fail(ErrorCode::IoError, "rename after tagging failed");
+    if (auto written = ops.writeFile(path, tagged); !written) {
+        return std::unexpected(written.error());
+    }
+    return tagged;
+}
+
+Result<void> writeTags(const QString& path, const TagData& tags, const QByteArray& expectedPayload, FileOps& ops)
+{
+    auto tagged = writeTagsReturningBytes(path, tags, expectedPayload, ops);
+    if (!tagged) {
+        return std::unexpected(tagged.error());
     }
     return {};
 }

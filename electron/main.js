@@ -91,7 +91,6 @@ app.commandLine.appendSwitch('disk-cache-size', '1');
 app.commandLine.appendSwitch('media-cache-size', '1');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
-app.commandLine.appendSwitch('disable-background-timer-throttling');
 // Memory: on Linux the network and audio services have no sandbox of their own here, so running them in-process
 // saves two processes. On macOS/Windows keep Chromium's out-of-process AudioService (CoreAudio/WASAPI) and
 // NetworkService so hidden audio output never stalls silently at 0:00.
@@ -101,6 +100,11 @@ const disabledFeatures = [
   'Translate',
   'AutofillServerCommunication',
   'SpareRendererForSitePerProcess',
+  'MediaRouter',
+  'DialMediaRouteProvider',
+  'GlobalMediaControls',
+  'OptimizationHints',
+  'CalculateNativeWinOcclusion',
 ];
 if (IS_LINUX) {
   app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess');
@@ -120,6 +124,9 @@ let resolveConfigured;
 const configured = new Promise((resolve) => { resolveConfigured = resolve; });
 
 function setWakeLock(active) {
+  if (player && !player.isDestroyed()) {
+    player.webContents.setBackgroundThrottling(!active);
+  }
   if (!IS_MAC) return;
   if (active) {
     if (wakeLockId === null || !powerSaveBlocker.isStarted(wakeLockId)) {
@@ -196,6 +203,10 @@ async function handle(message) {
     case 'shutdown':
       setWakeLock(false);
       app.quit();
+      break;
+    case 'load':
+      setWakeLock(true);
+      toPage(message);
       break;
     case 'stop':
       setWakeLock(false);

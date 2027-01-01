@@ -10,9 +10,11 @@
 #include <QThread>
 #include <QTimer>
 
+#include <atomic>
 #include <deque>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 namespace noctara::settings {
@@ -66,12 +68,16 @@ public:
     void setProxyCredentials(const QString& username, const QString& password);
     // NetworkManager's metered flag, used when the setting is Auto.
     void setSystemMetered(bool metered);
+    // Called when the OS network interface/path changes: drains dead pooled sockets so new requests reconnect cleanly.
+    void onNetworkPathChanged();
+    // Gates cross-thread requestRecorded() notifications so idle/background HTTP traffic never wakes the GUI thread.
+    void setDiagnosticsActive(bool active);
 
     [[nodiscard]] const NetworkConfig& config() const noexcept { return m_config; }
     [[nodiscard]] bool meteredActive() const noexcept;
     // Where System proxy mode takes its proxy from (environment, desktop settings or nowhere).
     [[nodiscard]] ProxySource systemProxySource() const noexcept { return m_systemProxySource; }
-    [[nodiscard]] const std::deque<RequestRecord>& recentRequests() const noexcept { return m_recent; }
+    [[nodiscard]] std::deque<RequestRecord> recentRequests() const;
 
     // Resolves Noctara's service hosts with the current settings, bypassing the cache.
     void testDns(QObject* context, std::function<void(std::vector<DnsTestResult>)> callback);
@@ -93,7 +99,6 @@ Q_SIGNALS:
 private:
     void scheduleApply();
     void apply();
-    void onRecord(const RequestRecord& record);
 
     settings::SettingsStore& m_settings;
     QThread m_thread;
@@ -105,7 +110,9 @@ private:
     bool m_systemMetered = false;
     ProxySource m_systemProxySource = ProxySource::None;
     QTimer m_applyTimer;
+    mutable std::mutex m_recentMutex;
     std::deque<RequestRecord> m_recent;
+    std::atomic<bool> m_diagnosticsActive{false};
 };
 
 }  // namespace noctara::net

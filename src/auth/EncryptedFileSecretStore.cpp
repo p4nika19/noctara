@@ -180,6 +180,7 @@ EncryptedFileSecretStore::EncryptedFileSecretStore(QString directory, QObject* p
     , m_directory(std::move(directory))
 {
     m_pool.setMaxThreadCount(1);
+    m_pool.setExpiryTimeout(15'000);
 }
 
 EncryptedFileSecretStore::~EncryptedFileSecretStore()
@@ -191,13 +192,15 @@ void EncryptedFileSecretStore::read(const QString& key, QObject* context, ReadCa
 {
     deliver(QtConcurrent::run(&m_pool,
                               [directory = m_directory, key] -> Result<std::optional<QByteArray>> {
-                                  auto master = masterKey(directory);
-                                  if (!master) {
-                                      return std::unexpected(master.error());
-                                  }
+                                  // Check for the secret file before masterKey() so startup reads do not create
+                                  // and double-fsync master.key when the encrypted fallback is unused.
                                   const QString path = secretPath(directory, key);
                                   if (!QFileInfo::exists(path)) {
                                       return std::nullopt;
+                                  }
+                                  auto master = masterKey(directory);
+                                  if (!master) {
+                                      return std::unexpected(master.error());
                                   }
                                   auto encoded = readWholeFile(path);
                                   if (!encoded) {

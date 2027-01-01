@@ -31,23 +31,71 @@ Prefetcher::Prefetcher(AudioCache& cache, QObject* parent)
 
 void Prefetcher::setQueue(std::vector<PrefetchItem> upcoming, int count, std::int64_t maxBytes)
 {
-    cancel();
-    const std::uint64_t round = m_round;
-    int started = 0;
+    if (count <= 0) {
+        cancel();
+        return;
+    }
+
+    // Build the desired prefetch target list (deduplicated, excluding DRM tracks).
+    std::vector<PrefetchItem> desired;
+    desired.reserve(static_cast<std::size_t>(count));
+    QHash<QByteArray, bool> wantedNames;
     for (PrefetchItem& item : upcoming) {
-        if (started >= count) {
+        if (std::ssize(desired) >= count) {
             break;
         }
         if (item.info.drm) {
             continue;
         }
-        ++started;
+        const QByteArray name = item.info.key.name();
+        if (wantedNames.contains(name)) {
+            continue;
+        }
+        wantedNames.insert(name, true);
+        desired.push_back(std::move(item));
+    }
+
+    // Drop only readers and pending opens that left the prefetch window; preserve active ones so track changes
+    // never restart downloads or re-resolve stream URLs for tracks still in the window.
+    std::erase_if(m_readers, [&](const auto& pair) { return !wantedNames.contains(pair.first); });
+    for (auto it = m_opening.begin(); it != m_opening.end();) {
+        if (!wantedNames.contains(it.key())) {
+            it = m_opening.erase(it);
+        } else {
+            ++it;
+        }
+    }
+
+    const bool limitChanged = (m_maxBytes != maxBytes);
+    m_maxBytes = maxBytes;
+    if (limitChanged) {
+        for (const auto& [name, reader] : m_readers) {
+            reader->prefetch(maxBytes);
+        }
+    }
+
+    const auto hasReader = [&](const QByteArray& name) {
+        return std::ranges::any_of(m_readers, [&](const auto& pair) { return pair.first == name; });
+    };
+
+    const std::uint64_t round = ++m_round;
+    for (PrefetchItem& item : desired) {
+        const QByteArray name = item.info.key.name();
+        if (hasReader(name) || m_opening.contains(name)) {
+            continue;
+        }
+        m_opening.insert(name, round);
         m_cache.open(
             item.info, std::move(item.urls), this,
-            [this, round, maxBytes](Result<AudioReaderPtr> reader) {
-                if (reader && round == m_round) {
-                    (*reader)->prefetch(maxBytes);
-                    m_readers.push_back(std::move(*reader));
+            [this, name, round](Result<AudioReaderPtr> reader) {
+                const auto opening = m_opening.find(name);
+                if (opening == m_opening.end() || opening.value() != round) {
+                    return;
+                }
+                m_opening.erase(opening);
+                if (reader) {
+                    (*reader)->prefetch(m_maxBytes);
+                    m_readers.emplace_back(name, std::move(*reader));
                 }
             },
             true);
@@ -57,6 +105,7 @@ void Prefetcher::setQueue(std::vector<PrefetchItem> upcoming, int count, std::in
 void Prefetcher::cancel()
 {
     ++m_round;
+    m_opening.clear();
     m_readers.clear();  // closing the readers stops their background fetches
 }
 

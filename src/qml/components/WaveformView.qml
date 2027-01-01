@@ -19,6 +19,7 @@ Item {
 
     readonly property bool dragging: area.pressed && area.pressedButtons === Qt.LeftButton
     readonly property real shownProgress: dragging ? area.fraction : progress
+    readonly property int accessibleSecond: Math.floor((progress * duration) / 1000)
     // The software renderer repaints images on colour changes: follow the target palette, not the crossfade.
     readonly property var tones: Graphics.hardware ? Theme.colors : Theme.targetColors
 
@@ -26,7 +27,7 @@ Item {
     activeFocusOnTab: true
     Accessible.role: Accessible.Slider
     Accessible.name: qsTr("Position")
-    Accessible.description: Format.revision >= 0 ? Format.duration(progress * duration) : ""
+    Accessible.description: Format.revision >= 0 ? Format.duration(accessibleSecond * 1000) : ""
 
     function step(ms) {
         if (duration > 0)

@@ -43,6 +43,7 @@ public:
     void seek(std::int64_t ms) override;
     void setGain(double gain) override;
     void setCrossfade(std::int64_t ms) override;
+    void setUiVisible(bool visible) override;
 
     [[nodiscard]] media::BackendState state() const override { return m_state; }
     [[nodiscard]] std::int64_t position() const override;

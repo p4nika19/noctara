@@ -7,6 +7,7 @@
 #include <QByteArrayView>
 #include <QString>
 
+#include <array>
 #include <cstdint>
 
 namespace noctara::cache {
@@ -51,6 +52,7 @@ private:
     std::int64_t m_budget;
     FileOps& m_ops;
     LruLedger m_ledger;
+    std::array<bool, 256> m_bucketCreated{};
     bool m_loaded = false;
     bool m_dirty = false;
     bool m_marked = false;  // the unflushed marker exists

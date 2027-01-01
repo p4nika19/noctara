@@ -21,6 +21,8 @@ class SettingsStore;
 
 namespace noctara::theme {
 
+struct BlurredLab;
+
 // "Palette extraction" (appearance.accent.extraction): how saturated the seed taken from artwork is.
 enum class Extraction : std::uint8_t { Vivid, Balanced, Soft };
 [[nodiscard]] Extraction parseExtraction(const QString& text) noexcept;
@@ -58,6 +60,7 @@ class AccentEngine : public QObject {
     Q_PROPERTY(bool hasArtwork READ hasArtwork NOTIFY artworkChanged)
     Q_PROPERTY(int revision READ revision NOTIFY artworkChanged)  // changes with every new backdrop image
     Q_PROPERTY(QVariantList swatches READ swatches NOTIFY artworkChanged)
+    Q_PROPERTY(bool uiVisible READ uiVisible WRITE setUiVisible NOTIFY uiVisibleChanged)
 
 public:
     explicit AccentEngine(settings::SettingsStore& settings, QObject* parent = nullptr);
@@ -66,6 +69,9 @@ public:
     // A null image clears the artwork.
     void setArtwork(const QString& key, const QImage& image);
     void clearArtwork();
+    void setActiveScheme(Scheme scheme) noexcept { m_activeScheme = scheme; }
+    [[nodiscard]] bool uiVisible() const noexcept { return m_uiVisible; }
+    void setUiVisible(bool visible);
 
     [[nodiscard]] bool hasArtwork() const noexcept { return m_hasArtwork; }
     [[nodiscard]] int revision() const noexcept { return m_revision; }
@@ -80,6 +86,7 @@ Q_SIGNALS:
     // neutralSeed().
     void seedChanged(std::optional<noctara::color::OkLch> seed);
     void artworkChanged();
+    void uiVisibleChanged();
 
 private:
     struct Result {
@@ -87,6 +94,7 @@ private:
         QString key;
         Extraction mode = Extraction::Vivid;
         ArtworkAnalysis analysis;
+        std::shared_ptr<const BlurredLab> lab;
         QImage dark;
         QImage light;
     };
@@ -100,13 +108,21 @@ private:
     std::uint64_t m_generation = 0;
     QFutureWatcher<Result> m_watcher;
     std::list<Result> m_cache;  // most recently used first
+    Scheme m_activeScheme = Scheme::Dark;
+    bool m_uiVisible = true;
+    bool m_hasPending = false;
+    bool m_pendingClear = false;
+    QString m_pendingKey;
+    QImage m_pendingImage;
 
     bool m_hasArtwork = false;
     int m_revision = 0;
+    QString m_appliedBackdropKey;
     std::vector<color::OkLch> m_swatches;
     mutable std::mutex m_imageMutex;
-    QImage m_backdropDark;   // guarded by m_imageMutex
-    QImage m_backdropLight;  // guarded by m_imageMutex
+    std::shared_ptr<const BlurredLab> m_blurredLab;  // guarded by m_imageMutex
+    mutable QImage m_backdropDark;                   // guarded by m_imageMutex
+    mutable QImage m_backdropLight;                  // guarded by m_imageMutex
 };
 
 }  // namespace noctara::theme

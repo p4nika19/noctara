@@ -196,10 +196,14 @@ void DrmBackend::seek(std::int64_t ms)
 
 void DrmBackend::setGain(double gain)
 {
+    const bool wasAudible = m_gain > 0.001;
     m_gain = std::clamp(gain, 0.0, 1.0);
     if (m_loaded) {
         (void)m_host.send(
             QJsonObject{{QStringLiteral("type"), QStringLiteral("volume")}, {QStringLiteral("value"), m_gain}});
+    }
+    if ((m_gain > 0.001) != wasAudible) {
+        syncAudioTap();
     }
 }
 
@@ -253,7 +257,8 @@ void DrmBackend::openVisualizerPermissionSettings()
 
 void DrmBackend::syncAudioTap()
 {
-    if (m_visualizerEnabled && m_state == BackendState::Playing && m_host.running() && m_host.processId() > 0) {
+    if (m_visualizerEnabled && m_state == BackendState::Playing && m_gain > 0.001 && m_host.running() &&
+        m_host.processId() > 0) {
         m_audioTap.setTarget(m_host.processId());
     } else {
         m_audioTap.stop();

@@ -82,4 +82,23 @@ ChannelPtr makeChannel(QObject* context, const std::shared_ptr<std::atomic<bool>
     return channel;
 }
 
+ChannelPtr makeChannel(QObject* context, const std::shared_ptr<RequestHandle::State>& state, QThread* owner)
+{
+    ChannelPtr channel(new CallbackChannel(context));  // NOLINT(cppcoreguidelines-owning-memory)
+    // Destroying `context` cancels the request and immediately invokes its onCancel hook (e.g. removing the
+    // curl handle) without waiting for progress polling.
+    QObject::connect(
+        context, &QObject::destroyed, channel.get(),
+        [weak = std::weak_ptr(state)] {
+            std::shared_ptr<RequestHandle::State> locked;
+            handoff::send([&] { locked = weak.lock(); });
+            if (locked) {
+                locked->triggerCancel();
+            }
+        },
+        Qt::DirectConnection);
+    channel->moveToThread(owner);
+    return channel;
+}
+
 }  // namespace noctara::net

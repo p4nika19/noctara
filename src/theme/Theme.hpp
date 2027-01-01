@@ -37,6 +37,7 @@ class Theme : public QObject {
     Q_PROPERTY(qreal iconStroke READ iconStroke NOTIFY metricsChanged)
     Q_PROPERTY(QString coverShape READ coverShape NOTIFY metricsChanged)
     Q_PROPERTY(bool contrastOk READ contrastOk NOTIFY colorsChanged)
+    Q_PROPERTY(bool animationsPaused READ animationsPaused WRITE setAnimationsPaused NOTIFY animationsPausedChanged)
 
 public:
     Theme(settings::SettingsStore& settings, FontFamilies bundledFonts, QObject* parent = nullptr);
@@ -55,6 +56,8 @@ public:
     [[nodiscard]] qreal iconStroke() const noexcept { return m_iconStroke; }
     [[nodiscard]] const QString& coverShape() const noexcept { return m_coverShape; }
     [[nodiscard]] bool contrastOk() const noexcept { return m_contrastOk; }
+    [[nodiscard]] bool animationsPaused() const noexcept { return m_animationsPaused; }
+    void setAnimationsPaused(bool paused);
 
     // Seed extracted from the current artwork (AccentEngine); nullopt when there is none.
     void setArtworkSeed(std::optional<color::OkLch> seed);
@@ -81,6 +84,7 @@ Q_SIGNALS:
     void glassChanged();
     // The active user theme changed (not emitted on every crossfade frame).
     void userThemeChanged();
+    void animationsPausedChanged();
 
 private:
     void onSettingChanged(const QString& key);
@@ -122,6 +126,7 @@ private:
     int m_quality = 2;
     QString m_styleCap;
     bool m_backdropAnimationAllowed = true;
+    bool m_animationsPaused = false;
     std::shared_ptr<const UserTheme> m_userTheme;
 };
 

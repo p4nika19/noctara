@@ -54,6 +54,7 @@ public:
     void stopMedia();
     void setVolume(double level);
     void setMuted(bool muted);
+    void setUiVisible(bool visible);
 
 Q_SIGNALS:
     void connectedChanged();
@@ -76,6 +77,7 @@ private:
     void handleReceiverStatus(const ReceiverStatus& status);
     void handleMediaStatus(const MediaStatus& status);
     void dispatchPendingLoad();
+    void updatePositionTick();
     void cleanupConnection(const QString& reason, bool emitDisconnected);
 
     QString m_senderId;
@@ -106,6 +108,7 @@ private:
     QElapsedTimer m_positionClock;
     std::int64_t m_durationMs = 0;
     bool m_expectingEnd = false;
+    bool m_uiVisible = true;
 
     QTimer m_connectTimeout;
     QTimer m_heartbeatTimer;

@@ -857,21 +857,23 @@ TEST_SUITE("cache.audio")
 
     TEST_CASE("metadata that changes while a tagging pass runs is tagged by another pass")
     {
-        // The copy for tagging waits until the test lets it go, so the metadata can change meanwhile.
-        class SlowCopies : public FileOps {
+        // The tagged data write waits until the test lets it go, so the metadata can change meanwhile.
+        class SlowTagWrites : public FileOps {
         public:
-            Result<void> copyFile(const QString& from, const QString& to) override
+            Result<void> writeFile(const QString& path, QByteArrayView data) override
             {
-                ++copies;
-                while (!go.load()) {
-                    std::this_thread::sleep_for(5ms);
+                if (path.endsWith(u"/data")) {
+                    ++writes;
+                    while (!go.load()) {
+                        std::this_thread::sleep_for(5ms);
+                    }
                 }
-                return FileOps::copyFile(from, to);
+                return FileOps::writeFile(path, data);
             }
-            std::atomic<int> copies{0};
+            std::atomic<int> writes{0};
             std::atomic<bool> go{false};
         };
-        SlowCopies disk;
+        SlowTagWrites disk;
         Audio audio(disk);
         audio.config.embedTags = true;
         audio.cache->setConfig(audio.config);
@@ -880,7 +882,7 @@ TEST_SUITE("cache.audio")
         TrackInfo info = track(QStringLiteral("retitled"));
         AudioReaderPtr first = audio.open(info);
         CHECK(Audio::readAll(*first) == mp3);
-        REQUIRE(test::waitUntil([&] { return disk.copies.load() >= 1; }, 5000));
+        REQUIRE(test::waitUntil([&] { return disk.writes.load() >= 1; }, 5000));
 
         info.title = QStringLiteral("Новое имя");
         info.sourceUpdatedAt = QStringLiteral("2025-01-01T00:00:00Z");
@@ -893,22 +895,25 @@ TEST_SUITE("cache.audio")
                 return tags && tags->title == info.title;
             },
             5000));
-        CHECK(disk.copies.load() == 2);
+        CHECK(disk.writes.load() == 2);
     }
 
     TEST_CASE("a tagging pass that keeps failing is not retried until the metadata changes")
     {
-        // Every copy for tagging fails (I/O error), so every tagging pass fails the same way.
-        class NoCopies : public FileOps {
+        // Every tagged data write fails (I/O error), so every tagging pass fails the same way.
+        class NoTagWrites : public FileOps {
         public:
-            Result<void> copyFile(const QString&, const QString&) override
+            Result<void> writeFile(const QString& path, QByteArrayView data) override
             {
-                ++copies;
-                return fail(ErrorCode::IoError, "copy failed");
+                if (path.endsWith(u"/data")) {
+                    ++writes;
+                    return fail(ErrorCode::IoError, "write failed");
+                }
+                return FileOps::writeFile(path, data);
             }
-            std::atomic<int> copies{0};
+            std::atomic<int> writes{0};
         };
-        NoCopies disk;
+        NoTagWrites disk;
         Audio audio(disk);
         audio.config.embedTags = true;
         audio.cache->setConfig(audio.config);
@@ -918,19 +923,19 @@ TEST_SUITE("cache.audio")
         {
             AudioReaderPtr reader = audio.open(info);
             CHECK(Audio::readAll(*reader) == mp3);
-            REQUIRE(test::waitUntil([&] { return disk.copies.load() >= 1; }, 5000));
+            REQUIRE(test::waitUntil([&] { return disk.writes.load() >= 1; }, 5000));
         }
         test::waitUntil([] { return false; }, 500);
-        CHECK(disk.copies.load() == 1);
+        CHECK(disk.writes.load() == 1);
 
         // New metadata: one more attempt.
         info.sourceUpdatedAt = QStringLiteral("2025-01-01T00:00:00Z");
         {
             AudioReaderPtr reader = audio.open(info);
-            REQUIRE(test::waitUntil([&] { return disk.copies.load() >= 2; }, 5000));
+            REQUIRE(test::waitUntil([&] { return disk.writes.load() >= 2; }, 5000));
         }
         test::waitUntil([] { return false; }, 500);
-        CHECK(disk.copies.load() == 2);
+        CHECK(disk.writes.load() == 2);
     }
 
     TEST_CASE("cached tracks describe themselves offline; clearing removes them and their covers")

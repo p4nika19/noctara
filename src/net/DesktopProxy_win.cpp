@@ -7,6 +7,7 @@
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <chrono>
+#include <vector>
 // clang-format off
 #include <windows.h>
 #include <winhttp.h>
@@ -215,6 +216,7 @@ public:
         : QObject(parent)
     {
         m_pool.setMaxThreadCount(1);
+        m_pool.setExpiryTimeout(30'000);
     }
 
     ~WinDesktopProxy() override
@@ -240,9 +242,14 @@ public:
                 this, [callback, server = it->server] { callback(server); }, Qt::QueuedConnection);
             return;
         }
+        auto& waiters = m_inFlight[key];
+        waiters.push_back(std::move(callback));
+        if (waiters.size() > 1) {
+            return;
+        }
         QtConcurrent::run(&m_pool, [url] -> std::optional<ProxyServer> {
             return queryWinHttp(url);
-        }).then(this, [this, key, callback](const std::optional<ProxyServer>& server) {
+        }).then(this, [this, key](const std::optional<ProxyServer>& server) {
             const auto updatedNow = std::chrono::steady_clock::now();
             if (m_cache.size() >= 256) {
                 m_cache.removeIf([updatedNow](const auto& item) { return item.value().expires <= updatedNow; });
@@ -251,7 +258,10 @@ public:
                 }
             }
             m_cache.insert(key, {server, updatedNow + kDesktopCacheLifetime});
-            callback(server);
+            const auto pending = m_inFlight.take(key);
+            for (const auto& cb : pending) {
+                cb(server);
+            }
         });
     }
 
@@ -266,6 +276,7 @@ private:
 
     QThreadPool m_pool;
     QHash<QString, Cached> m_cache;
+    QHash<QString, std::vector<std::function<void(std::optional<ProxyServer>)>>> m_inFlight;
 };
 
 }  // namespace

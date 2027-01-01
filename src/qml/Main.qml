@@ -17,6 +17,15 @@ Window {
     // Shows the player bar without a track (smoke tests and screenshots).
     property bool playerPreview: false
     readonly property bool playerShown: Player.hasTrack || playerPreview
+    // False while minimized or hidden in the tray: pauses invisible timers, shimmers and palette crossfades.
+    readonly property bool windowPresented: visible && visibility !== Window.Minimized
+    // True once the opaque full-screen player completely covers the main scene underneath.
+    readonly property bool fullPlayerCovered: fullPlayerView.shown >= 1
+    readonly property bool fullPlayerNeedsGlass: window.queuePanel || window.appearancePanel
+                                                 || fullPlayerView.showQueue || window.cheatSheet
+    // Coalesces Backdrop's 12 Hz drift with HomePage's active 30 Hz wave timer so both share one redraw cadence.
+    property bool discoveryWaveTicking: false
+    property int discoveryWaveClockMs: 0
     // Playlist and user pages opened on top of the current page: [{kind, id}]. Back returns through them.
     property var details: []
     readonly property var detail: details.length > 0 ? details[details.length - 1] : null
@@ -71,8 +80,22 @@ Window {
     title: qsTr("Noctara")
     flags: Layout.customDecorations ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
 
+    function syncPresentation() {
+        if (Player.uiVisible !== undefined)
+            Player.uiVisible = windowPresented
+        if (Theme.animationsPaused !== undefined)
+            Theme.animationsPaused = !windowPresented
+        if (Artwork.uiVisible !== undefined)
+            Artwork.uiVisible = windowPresented
+    }
+
+    onWindowPresentedChanged: syncPresentation()
     onPageChanged: details = []
-    Component.onCompleted: if (Account.signedIn) Catalog.ensure("likes")
+    Component.onCompleted: {
+        syncPresentation()
+        if (Account.signedIn)
+            Catalog.ensure("likes")
+    }
     Connections {
         target: Account
         function onChanged() { if (Account.signedIn) Catalog.ensure("likes") }
@@ -504,12 +527,16 @@ Window {
     Backdrop {
         id: backdrop
         anchors.fill: parent
+        visible: !window.fullPlayerCovered || window.fullPlayerNeedsGlass
     }
     Loader {
         id: blur
         anchors.fill: parent
-        active: Theme.glass.blurred && Graphics.hardware
-        sourceComponent: BackdropBlur { source: backdrop }
+        active: Theme.glass.blurred && Graphics.hardware && window.windowPresented
+        sourceComponent: BackdropBlur {
+            source: backdrop
+            liveCapture: !window.fullPlayerCovered || window.fullPlayerNeedsGlass
+        }
     }
 
     TitleBar {
@@ -535,6 +562,7 @@ Window {
 
     NavRail {
         id: rail
+        visible: !window.fullPlayerCovered
         readonly property real hiddenShift: window.railRevealed ? 0 : (horizontal ? height : width) + window.gap * 2
         horizontal: window.railSide === "bottom"
         expanded: Layout.navMode === "expanded"
@@ -564,7 +592,7 @@ Window {
 
     GlassPanel {
         id: notice
-        visible: App.graphicsNotice.length > 0
+        visible: !window.fullPlayerCovered && App.graphicsNotice.length > 0
         level: 2
         liquid: true
         radius: Theme.radius.md
@@ -611,20 +639,25 @@ Window {
         readonly property real restY: window.playerOnTop ? (notice.visible ? notice.y + notice.height + window.gap : window.topInset)
                                                          : parent.height - height - window.bottomInset
         readonly property real hiddenY: window.playerOnTop ? -height - window.gap : parent.height + window.gap
+        property real slideProgress: window.playerShown ? 1 : 0
+        Behavior on slideProgress {
+            enabled: window.windowPresented && !window.fullPlayerCovered
+            NumberAnimation { duration: Theme.motion.slow; easing.type: Theme.motion.easingEmphasized }
+        }
         x: window.leftInset
         width: parent.width - window.leftInset - window.rightInset
-        y: window.playerShown ? restY : hiddenY
+        y: hiddenY + (restY - hiddenY) * slideProgress
         height: implicitHeight
-        visible: window.playerShown || (y > -height && y < parent.height)
+        visible: !window.fullPlayerCovered && (window.playerShown || slideProgress > 0)
         z: 1  // over the page lists that run on beneath it
         queueOpen: window.queuePanel
         onQueueRequested: window.toggleQueue()
         onFullPlayerRequested: window.openFullPlayer()
-        Behavior on y { NumberAnimation { duration: Theme.motion.slow; easing.type: Theme.motion.easingEmphasized } }
     }
 
     Item {
         id: pages
+        visible: !window.fullPlayerCovered
         x: window.leftInset
         width: parent.width - window.leftInset - window.rightInset
         y: window.playerShown && window.playerOnTop ? player.restY + player.height + window.gap
@@ -636,14 +669,16 @@ Window {
             required property string pageId
             // The page runs on under the player bar by itself (a Flickable as the page's root).
             property bool overhang: false
+            // Decoupled from `visible` so hiding `pages` under FullPlayer never triggers opacity fades or lazy loads.
+            readonly property bool selected: window.page === pageId && window.detail === null
             anchors.fill: parent
             anchors.bottomMargin: overhang ? -window.contentOverhang : 0
             active: false
-            visible: window.page === pageId && window.detail === null
-            opacity: visible ? 1 : 0
+            visible: selected
+            opacity: selected ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.motion.normal } }
-            onVisibleChanged: if (visible) active = true
-            Component.onCompleted: active = visible
+            onSelectedChanged: if (selected) active = true
+            Component.onCompleted: active = selected
         }
 
         Page { pageId: "home"; overhang: true; sourceComponent: HomePage {} }

@@ -230,12 +230,14 @@ Item {
                 }
 
                 WaveformView {
+                    readonly property bool liveTrack: root.current && root.visible
+                        && (!root.Window.window || root.Window.window.windowPresented !== false)
                     width: parent.width
                     visible: root.detail !== null && root.detail.waveform.length > 0
                     implicitHeight: 56 * Theme.scale
                     samples: root.detail ? root.detail.waveform : []
-                    progress: root.current && Player.duration > 0 ? Math.min(1, Player.position / Player.duration) : 0
-                    storedRanges: root.current ? Player.cachedRanges : []
+                    progress: liveTrack && Player.duration > 0 ? Math.min(1, Player.position / Player.duration) : 0
+                    storedRanges: liveTrack ? Player.cachedRanges : []
                     duration: root.detail ? root.detail.duration : 0
                     barWidth: 3 * Theme.scale
                     // Seeks in the playing track; another track starts from the beginning.

@@ -204,6 +204,17 @@ Result<void> ensureDirectory(const QString& path, mode_t mode)
     return {};
 #else
     const QByteArray native = QFile::encodeName(QDir::cleanPath(path));
+    if (native.isEmpty() || native == "/") {
+        return {};
+    }
+    // Fast path: when the target directory already exists (the 99% cache/state case), avoid walking every ancestor.
+    if (::mkdir(native.constData(), mode) == 0 || errno == EEXIST) {
+        return {};
+    }
+    if (errno != ENOENT) {
+        const int err = errno;
+        return fail(errorCodeFromErrno(err), errnoDetail("mkdir", path, err));
+    }
     QByteArray partial;
     partial.reserve(native.size());
     const auto components = native.split('/');
@@ -297,9 +308,6 @@ enum class Publish : std::uint8_t { Replace, CreateOnly };
 Result<void> writeViaTemp(const QString& path, QByteArrayView data, mode_t mode, Durability durability, Publish publish)
 {
     const QFileInfo info(path);
-    if (auto dir = ensureDirectory(info.absolutePath()); !dir) {
-        return dir;
-    }
 
     // One multi-arg pass: a chained arg() would replace a "%2" or the like inside the directory's name.
     const QString tempPath =
@@ -311,6 +319,13 @@ Result<void> writeViaTemp(const QString& path, QByteArrayView data, mode_t mode,
     const std::wstring wideTarget = toNativeWide(info.absoluteFilePath());
     HANDLE handle = ::CreateFileW(wideTemp.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr,
                                   CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (handle == INVALID_HANDLE_VALUE && ::GetLastError() == ERROR_PATH_NOT_FOUND) {
+        if (auto dir = ensureDirectory(info.absolutePath()); !dir) {
+            return dir;
+        }
+        handle = ::CreateFileW(wideTemp.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr,
+                               CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    }
     if (handle == INVALID_HANDLE_VALUE) {
         const DWORD err = ::GetLastError();
         return fail(errorCodeFromWin32(err), win32Detail("create", tempPath, err));
@@ -362,6 +377,12 @@ Result<void> writeViaTemp(const QString& path, QByteArrayView data, mode_t mode,
     const QByteArray nativeTarget = QFile::encodeName(info.absoluteFilePath());
 
     UniqueFd fd(::open(nativeTemp.constData(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, mode));
+    if (!fd && errno == ENOENT) {
+        if (auto dir = ensureDirectory(info.absolutePath()); !dir) {
+            return dir;
+        }
+        fd = UniqueFd(::open(nativeTemp.constData(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, mode));
+    }
     if (!fd) {
         const int err = errno;
         return fail(errorCodeFromErrno(err), errnoDetail("create", tempPath, err));

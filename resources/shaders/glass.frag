@@ -3,7 +3,7 @@
 // saturation and brightness lift, cut to the panel's rounded rectangle with a one-pixel anti-aliased edge.
 // The veil, sheen and edge are drawn on top by GlassPanel.qml.
 
-layout(location = 0) in vec2 qt_TexCoord0;
+layout(location = 0) in vec2 localPos;
 layout(location = 1) in vec2 windowUv;
 layout(location = 0) out vec4 fragColor;
 
@@ -44,12 +44,19 @@ void main()
 {
     vec2 halfSize = itemSize * 0.5;
     float r = min(radius, min(halfSize.x, halfSize.y));
-    float d = roundedBoxDistance(qt_TexCoord0 * itemSize - halfSize, halfSize, r);
+    float d = roundedBoxDistance(localPos - halfSize, halfSize, r);
     float coverage = clamp(0.5 - d, 0.0, 1.0);
+    if (coverage <= 0.0) {
+        fragColor = vec4(0.0);
+        return;
+    }
 
     vec3 c = texture(source, windowUv).rgb;
     float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    c = mix(vec3(luma), c, saturation) + vec3(brightness + grain * noise(qt_TexCoord0 * itemSize));
-    c = clamp(c, 0.0, 1.0);
+    float lift = brightness;
+    if (grain > 0.0) {
+        lift += grain * noise(localPos);
+    }
+    c = clamp(mix(vec3(luma), c, saturation) + vec3(lift), 0.0, 1.0);
     fragColor = vec4(c, 1.0) * (coverage * qt_Opacity);
 }

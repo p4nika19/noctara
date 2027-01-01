@@ -28,6 +28,7 @@ Item {
     readonly property string drawn: !primary ? material
                                    : Theme.glass.primary === "material" ? Theme.glass.buttons : Theme.glass.primary
     readonly property bool accentFill: drawn === "filled" || drawn === "gradient"
+    readonly property bool accentDependent: accentFill || drawn === "outline" || drawn === "tinted"
     readonly property bool liquidButton: drawn === "liquid"
     readonly property bool frostedButton: drawn === "frosted"
     readonly property Item blurSource: liquidButton && Theme.glass.blurred && Graphics.hardware
@@ -114,6 +115,7 @@ Item {
     // Accent halo: prominent on primary & active controls, restrained on plain hover so frosted/liquid buttons
     // stay crisp instead of glowing like neon pads on every hover.
     Shadow {
+        id: accentHalo
         anchors.fill: parent
         z: -1
         radius: root.radius
@@ -127,7 +129,10 @@ Item {
                                      : root.primary ? (root.hovered ? 0.55 : 0.28)
                                      : root.active ? 0.65
                                      : (root.hovered && root.material !== "flat") ? 0.32 : 0)
+        property bool everLit: strength > 0.004
+        onStrengthChanged: if (strength > 0.004) everLit = true
         Behavior on strength { NumberAnimation { duration: Theme.motion.normal } }
+        active: Graphics.hardware && Theme.glass.glowControls && everLit
         color: strength > 0.004 ? root.alpha(root.accent, strength) : "transparent"
     }
 
@@ -171,7 +176,8 @@ Item {
         border.width: root.drawn === "outline" ? 1.5 * Theme.scale : Theme.space.hairline
         border.color: root.edgeColor
         gradient: root.drawn === "gradient" ? primaryGradient : null
-        Behavior on color { ColorAnimation { duration: Theme.motion.fast } }
+        // Accent-driven fills already crossfade via Theme.colors.accent; avoid restarting ColorAnimation per frame.
+        Behavior on color { enabled: !root.accentDependent; ColorAnimation { duration: Theme.motion.fast } }
     }
 
     // Modern .glassProminent-style subtle luminous gradient (no glossy white Aqua cap).
@@ -203,15 +209,17 @@ Item {
     }
 
     // Crisp 1 px directional top rim catch (tactile glass bevel, zero 40% milky sheen wash).
-    RimLight {
+    Loader {
         anchors.fill: parent
-        radius: root.radius
-        reach: Math.min(height * 0.48, Math.max(radius * 1.1, 18 * Theme.scale))
-        visible: !Theme.glass.flat && (root.frostedButton || root.accentFill || (root.liquidButton && root.blurSource === null))
-        color: root.drawn === "gradient" ? root.white(0.42)
-             : root.drawn === "filled" ? root.white(0.24)
-             : root.liquidButton ? root.white(root.dark ? 0.34 : 0.92)
-             : root.white(root.dark ? (root.hovered ? 0.26 : 0.18) : 0.95)
+        active: !Theme.glass.flat && (root.frostedButton || root.accentFill || (root.liquidButton && root.blurSource === null))
+        sourceComponent: RimLight {
+            radius: root.radius
+            reach: Math.min(height * 0.48, Math.max(radius * 1.1, 18 * Theme.scale))
+            color: root.drawn === "gradient" ? root.white(0.42)
+                 : root.drawn === "filled" ? root.white(0.24)
+                 : root.liquidButton ? root.white(root.dark ? 0.34 : 0.92)
+                 : root.white(root.dark ? (root.hovered ? 0.26 : 0.18) : 0.95)
+        }
     }
 
     // Subtle pressed darkening (clean uniform recess, no heavy plastic bottom gradient).

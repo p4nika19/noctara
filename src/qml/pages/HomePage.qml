@@ -18,14 +18,37 @@ Item {
     property alias contentHeight: scroller.contentHeight
 
     // The page stays alive once visited: the date and greeting follow the clock while shown and catch up when the
-    // page comes back.
+    // page comes back, sleeping until the exact next greeting-slot boundary (<= 9 wakeups/day, 0 while hidden).
     property date now: new Date()
-    onVisibleChanged: if (visible) now = new Date()
+    readonly property bool presented: root.visible && (!Window.window || Window.window.windowPresented !== false)
+    function msUntilNextGreetingBoundary(d) {
+        const boundaries = [3, 5, 7, 10, 12, 15, 18, 21, 24]
+        const h = d.getHours()
+        let nextH = 24
+        for (let i = 0; i < boundaries.length; ++i) {
+            if (h < boundaries[i]) {
+                nextH = boundaries[i]
+                break
+            }
+        }
+        const target = new Date(d.getFullYear(), d.getMonth(), d.getDate(), nextH, 0, 1, 0)
+        return Math.max(1000, target.getTime() - d.getTime())
+    }
+    function syncClock() {
+        if (!presented) {
+            greetingTimer.stop()
+            return
+        }
+        const current = new Date()
+        now = current
+        greetingTimer.interval = msUntilNextGreetingBoundary(current)
+        greetingTimer.restart()
+    }
+    onPresentedChanged: syncClock()
     Timer {
-        interval: 60000
-        repeat: true
-        running: root.visible
-        onTriggered: root.now = new Date()
+        id: greetingTimer
+        repeat: false
+        onTriggered: root.syncClock()
     }
 
     function load() {
@@ -38,7 +61,10 @@ Item {
             Catalog.ensure("charts")
         }
     }
-    Component.onCompleted: load()
+    Component.onCompleted: {
+        syncClock()
+        load()
+    }
     Connections {
         target: Account
         function onChanged() { root.load() }
@@ -271,7 +297,7 @@ Item {
                     || (scroller.contentY < discoveryLoader.y + discoveryLoader.height
                         && scroller.contentY + scroller.height > discoveryLoader.y)
                 readonly property bool animating: Theme.glass.discoveryAnimated
-                    && Window.window && Window.window.active
+                    && Window.window && Window.window.visible && Window.window.active
                     && Window.window.visibility !== Window.Minimized
                     && !Window.window.fullPlayer
                 readonly property bool visualizerRunning: visualizerMode && homeShown && inViewport && animating
@@ -281,11 +307,21 @@ Item {
                     if (Player.visualizerActive !== undefined)
                         Player.visualizerActive = visualizerRunning
                 }
+                function syncBackdropCoalesce() {
+                    if (Window.window && Window.window.discoveryWaveTicking !== undefined)
+                        Window.window.discoveryWaveTicking = ambientRunning
+                }
                 onVisualizerRunningChanged: syncVisualizer()
-                Component.onCompleted: syncVisualizer()
+                onAmbientRunningChanged: syncBackdropCoalesce()
+                Component.onCompleted: {
+                    syncVisualizer()
+                    syncBackdropCoalesce()
+                }
                 Component.onDestruction: {
                     if (Player.visualizerActive !== undefined)
                         Player.visualizerActive = false
+                    if (Window.window && Window.window.discoveryWaveTicking !== undefined)
+                        Window.window.discoveryWaveTicking = false
                 }
 
                 // Drive the slow 36 s decorative drift at ~30 FPS instead of display-rate NumberAnimation (up to
@@ -295,16 +331,24 @@ Item {
                     interval: 33
                     repeat: true
                     property double lastTickMs: 0
+                    property int backdropDivider: 0
                     running: discoveryRow.ambientRunning
                     onRunningChanged: {
-                        if (running)
+                        if (running) {
                             lastTickMs = Date.now()
+                            backdropDivider = 0
+                        }
                     }
                     onTriggered: {
                         const now = Date.now()
                         const dt = lastTickMs > 0 ? Math.min(Math.max(now - lastTickMs, 1), 100) : interval
                         lastTickMs = now
                         discoveryRow.waveProgress = (discoveryRow.waveProgress + dt / 36000.0) % 1.0
+                        if (++backdropDivider >= 3) {
+                            backdropDivider = 0
+                            if (root.Window.window && root.Window.window.discoveryWaveClockMs !== undefined)
+                                root.Window.window.discoveryWaveClockMs += 99
+                        }
                     }
                 }
 

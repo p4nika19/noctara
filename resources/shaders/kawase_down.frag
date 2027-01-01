@@ -16,10 +16,10 @@ layout(binding = 1) uniform sampler2D source;
 void main()
 {
     vec2 o = texel * offset;
-    vec4 sum = texture(source, qt_TexCoord0) * 4.0;
-    sum += texture(source, qt_TexCoord0 - o);
-    sum += texture(source, qt_TexCoord0 + o);
-    sum += texture(source, qt_TexCoord0 + vec2(o.x, -o.y));
-    sum += texture(source, qt_TexCoord0 - vec2(o.x, -o.y));
-    fragColor = sum * 0.125;
+    vec3 sum = texture(source, qt_TexCoord0).rgb * 4.0;
+    sum += texture(source, qt_TexCoord0 - o).rgb;
+    sum += texture(source, qt_TexCoord0 + o).rgb;
+    sum += texture(source, qt_TexCoord0 + vec2(o.x, -o.y)).rgb;
+    sum += texture(source, qt_TexCoord0 - vec2(o.x, -o.y)).rgb;
+    fragColor = vec4(sum * 0.125, 1.0);
 }

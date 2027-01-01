@@ -314,16 +314,21 @@ struct WinMediaSession::Impl {
     }
 };
 
-WinMediaSession::WinMediaSession(PlaybackController& player, CoverFiles* covers, QObject* parent)
+WinMediaSession::WinMediaSession(PlaybackController& player, CoverFiles* /*covers*/, QObject* parent)
     : QObject(parent)
     , m_impl(std::make_unique<Impl>())
     , m_player(player)
-    , m_covers(covers)
 {
     connect(&m_player, &PlaybackController::trackChanged, this, &WinMediaSession::syncTrack);
     connect(&m_player, &PlaybackController::durationChanged, this, &WinMediaSession::syncNowPlaying);
     connect(&m_player, &PlaybackController::stateChanged, this, &WinMediaSession::syncPlaybackState);
-    connect(&m_player, &PlaybackController::queueChanged, this, &WinMediaSession::syncPlaybackState);
+    connect(&m_player, &PlaybackController::queueChanged, this, [this] {
+        if (!m_enabled || !m_impl || m_impl->smtc == nullptr) {
+            return;
+        }
+        (void)m_impl->smtc->put_IsNextEnabled(m_player.canGoNext() ? kWinTrue : kWinFalse);
+        (void)m_impl->smtc->put_IsPreviousEnabled(m_player.canGoPrevious() ? kWinTrue : kWinFalse);
+    });
     connect(&m_player, &QObject::destroyed, this, [this] {
         if (m_impl) {
             m_impl->teardown();
@@ -370,20 +375,6 @@ void WinMediaSession::syncTrack()
     if (!m_enabled || !m_impl || m_impl->smtc == nullptr) {
         return;
     }
-    const QString trackId = m_player.trackId();
-    if (trackId != m_artFor) {
-        m_artFor = trackId;
-        m_artFile.clear();
-        if (m_covers != nullptr && !m_player.artworkUrl().isEmpty()) {
-            const QPointer<WinMediaSession> self(this);
-            m_covers->request(m_player.artworkUrl(), [self, trackId](const QString& path) {
-                if (!self.isNull() && self->m_enabled && self->m_artFor == trackId) {
-                    self->m_artFile = path;
-                    self->syncNowPlaying();
-                }
-            });
-        }
-    }
     syncNowPlaying();
 }
 
@@ -402,7 +393,6 @@ void WinMediaSession::syncPlaybackState()
     (void)m_impl->smtc->put_PlaybackStatus(!hasTrack            ? kStatusStopped
                                            : m_player.playing() ? kStatusPlaying
                                                                 : kStatusPaused);
-    syncNowPlaying();
 }
 
 void WinMediaSession::syncNowPlaying()

@@ -15,6 +15,7 @@ constexpr int kConnectTimeoutMs = 10'000;
 constexpr int kHeartbeatIntervalMs = 5'000;
 constexpr int kHeartbeatWatchdogMs = 16'000;
 constexpr int kPositionTickMs = 250;
+constexpr int kBackgroundPositionTickMs = 1'000;
 
 QString makeSenderId()
 {
@@ -34,6 +35,7 @@ CastClient::CastClient(QObject* parent)
         cleanupConnection(QStringLiteral("Connection timed out"), true);
     });
 
+    m_heartbeatTimer.setTimerType(Qt::CoarseTimer);
     m_heartbeatTimer.setInterval(kHeartbeatIntervalMs);
     connect(&m_heartbeatTimer, &QTimer::timeout, this, [this] {
         if (m_connected) {
@@ -42,12 +44,14 @@ CastClient::CastClient(QObject* parent)
     });
 
     m_heartbeatWatchdog.setSingleShot(true);
+    m_heartbeatWatchdog.setTimerType(Qt::CoarseTimer);
     m_heartbeatWatchdog.setInterval(kHeartbeatWatchdogMs);
     connect(&m_heartbeatWatchdog, &QTimer::timeout, this, [this] {
         qCWarning(lcCast) << "Cast device stopped answering heartbeat";
         cleanupConnection(QStringLiteral("Heartbeat timed out"), true);
     });
 
+    m_positionTick.setTimerType(Qt::CoarseTimer);
     m_positionTick.setInterval(kPositionTickMs);
     connect(&m_positionTick, &QTimer::timeout, this, [this] {
         if (m_connected && m_mediaState == MediaPlayerState::Playing) {
@@ -248,6 +252,30 @@ void CastClient::setMuted(bool muted)
     Q_EMIT deviceVolumeChanged();
 }
 
+void CastClient::setUiVisible(bool visible)
+{
+    if (m_uiVisible == visible) {
+        return;
+    }
+    m_uiVisible = visible;
+    updatePositionTick();
+    if (m_uiVisible && m_connected && m_mediaState == MediaPlayerState::Playing) {
+        Q_EMIT positionChanged();
+    }
+}
+
+void CastClient::updatePositionTick()
+{
+    const int interval = m_uiVisible ? kPositionTickMs : kBackgroundPositionTickMs;
+    const Qt::TimerType type = m_uiVisible ? Qt::CoarseTimer : Qt::VeryCoarseTimer;
+    if (m_positionTick.timerType() != type) {
+        m_positionTick.setTimerType(type);
+    }
+    if (m_positionTick.interval() != interval) {
+        m_positionTick.setInterval(interval);
+    }
+}
+
 void CastClient::sendMessage(const CastMessage& msg)
 {
     if (!m_socket || m_socket->state() != QAbstractSocket::ConnectedState) {
@@ -314,10 +342,15 @@ void CastClient::handleMessage(const CastMessage& msg)
     if (!json) {
         return;
     }
+    // Any valid incoming frame proves the connection is alive.
+    m_heartbeatWatchdog.start();
     const QString type = json->value(QStringLiteral("type")).toString();
 
     if (msg.ns == QLatin1StringView(kNsHeartbeat)) {
-        m_heartbeatWatchdog.start();
+        // Defer our next outgoing PING since the link just exchanged a heartbeat frame.
+        if (m_connected) {
+            m_heartbeatTimer.start();
+        }
         if (type == u"PING") {
             sendMessage(makePong(m_senderId, msg.sourceId));
         }
@@ -423,6 +456,7 @@ void CastClient::handleMediaStatus(const MediaStatus& status)
     m_reportedPositionMs = status.currentTimeMs;
     if (status.playerState == MediaPlayerState::Playing) {
         m_positionClock.restart();
+        updatePositionTick();
         if (!m_positionTick.isActive()) {
             m_positionTick.start();
         }

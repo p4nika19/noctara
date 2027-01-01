@@ -24,9 +24,13 @@ FocusScope {
         radius: Theme.radius.lg
         width: Math.min(380 * Theme.scale, root.width)
         height: root.height
-        x: root.open ? root.width - width : root.width - width + 28 * Theme.scale
+        property real slideOffset: root.open ? 0 : 28 * Theme.scale
+        Behavior on slideOffset {
+            enabled: root.visible
+            NumberAnimation { duration: Theme.motion.slow; easing.type: Theme.motion.easingStandard }
+        }
+        x: root.width - width + slideOffset
         opacity: root.open ? 1 : 0
-        Behavior on x { NumberAnimation { duration: Theme.motion.slow; easing.type: Theme.motion.easingStandard } }
         Behavior on opacity { NumberAnimation { duration: Theme.motion.normal } }
         Accessible.role: Accessible.Dialog
         Accessible.name: qsTr("Queue")

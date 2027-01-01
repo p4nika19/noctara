@@ -160,21 +160,49 @@ void Voice::run()
             continue;
         }
         const std::optional<std::int64_t> duration = (*decoder)->durationMs();
+        // Batch ~8192 frames (~170 ms at 48 kHz) per PcmRing write after initial readiness to reduce ring lock churn.
+        const std::size_t batchTarget = std::size_t{8192} * static_cast<std::size_t>(std::max(m_format.channels, 1));
+        chunk.reserve(batchTarget + (std::size_t{2048} * static_cast<std::size_t>(std::max(m_format.channels, 1))));
         bool interrupted = false;
         while (!interrupted) {
             chunk.clear();
-            Result<bool> more = (*decoder)->decode(chunk);
-            if (!more) {
+            bool eof = false;
+            std::optional<Error> decodeError;
+            while (true) {
+                Result<bool> more = (*decoder)->decode(chunk);
+                if (!more) {
+                    decodeError = std::move(more.error());
+                    break;
+                }
+                if (!*more) {
+                    eof = true;
+                    break;
+                }
+                if (!announced || chunk.size() >= batchTarget) {
+                    break;
+                }
+            }
+            if (!chunk.empty()) {
+                interrupted = !m_ring->write(chunk, token);
+                if (!announced && !interrupted) {
+                    announced = true;
+                    handoff::post(this, [this, duration] { Q_EMIT ready(duration); });
+                }
+                if (interrupted) {
+                    break;
+                }
+            }
+            if (decodeError) {
                 if (!token.stop_requested()) {
                     qCWarning(lcMedia).noquote()
-                        << "decoding" << label() << "stopped:" << QString::fromStdString(more.error().describe());
+                        << "decoding" << label() << "stopped:" << QString::fromStdString(decodeError->describe());
                     // The ring is not finished: the mixer waits (buffering) instead of moving on to the next track.
-                    handoff::post(this, [this, error = more.error()] { Q_EMIT failed(error); });
+                    handoff::post(this, [this, error = std::move(*decodeError)] { Q_EMIT failed(error); });
                     park(token);
                 }
                 break;
             }
-            if (!*more) {
+            if (eof) {
                 m_ring->finish();
                 if (!announced) {
                     announced = true;
@@ -182,11 +210,6 @@ void Voice::run()
                 }
                 park(token);
                 break;
-            }
-            interrupted = !m_ring->write(chunk, token);
-            if (!announced) {
-                announced = true;
-                handoff::post(this, [this, duration] { Q_EMIT ready(duration); });
             }
         }
     }

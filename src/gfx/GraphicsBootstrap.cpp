@@ -88,7 +88,12 @@ GraphicsDecision bootstrapGraphics(const settings::SettingsStore& settings, Cras
     };
 
     // The sentinel covers probing too: a driver that crashes while probing must not loop.
-    sentinel.arm();
+    // Skip arming (and its double fsync) when software rendering is already forced and no GPU driver will be probed.
+    const bool willProbeGpu =
+        request.acceleration != Acceleration::Off && !request.safeModeFlag && !request.crashSentinelFound;
+    if (willProbeGpu) {
+        sentinel.arm();
+    }
     GraphicsDecision decision = decide(request, probe, blocklist);
     cache.save();
     applyToQtQuick(decision, settings);

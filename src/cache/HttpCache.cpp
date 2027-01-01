@@ -338,8 +338,7 @@ net::RequestHandle CachingTransport::send(net::Request request, QObject* context
     }
     const auto pending = std::make_shared<Pending>();
     pending->state = std::make_shared<net::RequestHandle::State>();
-    pending->channel = net::makeChannel(
-        context, std::shared_ptr<std::atomic<bool>>(pending->state, &pending->state->cancelled), thread());
+    pending->channel = net::makeChannel(context, pending->state, thread());
     pending->key = httpCacheKey(request);
     pending->request = std::move(request);
     pending->callbacks = std::move(callbacks);
@@ -453,8 +452,11 @@ void CachingTransport::forward(const std::shared_ptr<Pending>& pending, std::opt
             if (m_disk) {
                 if (parseCacheControl(joinedHeader(refreshed.headers, "cache-control")).noStore) {
                     m_disk->remove(pending->key);
-                } else if (auto stored = m_disk->put(pending->key, refreshed.serialize()); !stored) {
-                    qCDebug(lcCache) << "revalidated response not stored:" << stored.error().describe();
+                } else if (freshnessLifetime(refreshed) > 0 || refreshed.headers != old->headers) {
+                    // Skip rewriting disk bytes when freshness is 0 and headers are unchanged (always revalidates).
+                    if (auto stored = m_disk->put(pending->key, refreshed.serialize()); !stored) {
+                        qCDebug(lcCache) << "revalidated response not stored:" << stored.error().describe();
+                    }
                 }
             }
             net::Response response = *result;
@@ -502,13 +504,18 @@ void CachingTransport::forward(const std::shared_ptr<Pending>& pending, std::opt
     };
     // Headers are only final after a possible revalidation, so onResponse is reported together with the result.
     pending->inner = m_inner.send(std::move(request), this, std::move(callbacks));
-    if (pending->state->cancelled.load(std::memory_order_relaxed)) {
-        pending->inner.cancel();
-    }
+    pending->state->setOnCancel([mailbox = m_mailbox, this, id] {
+        mailbox->post([this, id] {
+            if (const auto it = m_inFlight.constFind(id); it != m_inFlight.cend()) {
+                (*it)->inner.cancel();
+            }
+        });
+    });
 }
 
 void CachingTransport::complete(const std::shared_ptr<Pending>& pending, Result<net::Response> result)
 {
+    pending->state->clearOnCancel();
     if (!pending->channel) {
         return;
     }

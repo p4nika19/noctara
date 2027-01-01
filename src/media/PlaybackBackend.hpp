@@ -63,6 +63,8 @@ public:
     virtual void setCrossfade(std::int64_t ms) = 0;
     // Soft loudness normalization (native backend only; other backends ignore it).
     virtual void setNormalization(NormalizationConfig /*config*/) {}
+    // Tells the backend whether the app window is currently visible (lets steady-state tickers relax while hidden).
+    virtual void setUiVisible(bool /*visible*/) {}
     // Real-time audio tap for the optional live visualizer (native & protected backends).
     virtual void setVisualizerEnabled(bool /*enabled*/) {}
     [[nodiscard]] virtual bool supportsAudioSamples() const { return false; }

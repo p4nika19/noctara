@@ -212,6 +212,12 @@ struct ProcessAudioTap::Impl {
         if (shuttingDown || context == nullptr || pa_context_get_state(context) != PA_CONTEXT_READY) {
             return;
         }
+        // Short-circuit /proc scanning when already attached to an active uncorked sink-input.
+        if (monitoredSinkInput != PA_INVALID_INDEX) {
+            if (const auto it = sinkInputs.find(monitoredSinkInput); it != sinkInputs.end() && !it->second.corked) {
+                return;
+            }
+        }
         std::uint32_t best = PA_INVALID_INDEX;
         bool bestUncorked = false;
         for (const auto& [idx, entry] : sinkInputs) {
@@ -257,9 +263,9 @@ struct ProcessAudioTap::Impl {
         attr.tlength = static_cast<std::uint32_t>(-1);
         attr.prebuf = static_cast<std::uint32_t>(-1);
         attr.minreq = static_cast<std::uint32_t>(-1);
-        // ~20 ms capture fragments keep FFT responsive and synced to live speaker output.
+        // ~20 ms capture fragments keep FFT responsive without forcing PipeWire out of its power-saving quantum.
         attr.fragsize = static_cast<std::uint32_t>((kSampleRate * static_cast<int>(sizeof(float)) * 20) / 1000);
-        if (pa_stream_connect_record(stream, nullptr, &attr, PA_STREAM_ADJUST_LATENCY) < 0) {
+        if (pa_stream_connect_record(stream, nullptr, &attr, PA_STREAM_NOFLAGS) < 0) {
             detachStreamLocked();
             return;
         }

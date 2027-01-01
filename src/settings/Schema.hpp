@@ -119,6 +119,10 @@ public:
     [[nodiscard]] const Definition* find(std::string_view key) const noexcept;
     [[nodiscard]] const Definition& at(std::size_t index) const { return m_definitions.at(index); }
     [[nodiscard]] const Section* section(std::string_view id) const noexcept;
+    [[nodiscard]] std::span<const std::size_t> definitionsInSection(std::size_t sectionIndex) const noexcept
+    {
+        return m_sectionDefinitions[sectionIndex];
+    }
 
     [[nodiscard]] static QString environmentVariable(const Definition& def);
 
@@ -126,6 +130,8 @@ private:
     std::vector<Section> m_sections;
     std::vector<Definition> m_definitions;
     std::unordered_map<std::string_view, std::size_t> m_index;
+    std::unordered_map<std::string_view, std::size_t> m_sectionIndex;
+    std::vector<std::vector<std::size_t>> m_sectionDefinitions;
 };
 
 // Checks type, range, enum membership and custom validators. Returns the normalised value

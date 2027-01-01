@@ -53,9 +53,15 @@ float sampleSpectrum(const QList<float>& levels, float t) noexcept
 float roundedRectMask(float x, float y, float w, float h, float r) noexcept
 {
     const float rad = std::clamp(r, 0.0F, std::min(w, h) * 0.5F);
+    // ~85% of ribbon vertices lie safely inside the rounded corners; skip sqrt altogether.
+    if (x >= rad && x <= (w - rad) && y >= 1.0F && y <= (h - 1.0F)) {
+        return 1.0F;
+    }
     const float dx = std::abs(x - (w * 0.5F)) - ((w * 0.5F) - rad);
     const float dy = std::abs(y - (h * 0.5F)) - ((h * 0.5F) - rad);
-    const float outside = std::hypot(std::max(dx, 0.0F), std::max(dy, 0.0F));
+    const float ox = std::max(dx, 0.0F);
+    const float oy = std::max(dy, 0.0F);
+    const float outside = std::sqrt((ox * ox) + (oy * oy));
     const float inside = std::min(std::max(dx, dy), 0.0F);
     const float dist = outside + inside - rad;  // < 0 inside
     return std::clamp(0.5F - dist, 0.0F, 1.0F);
@@ -71,61 +77,45 @@ void writeVertex(QSGGeometry::ColoredPoint2D& v, float x, float y, const ColorRg
           static_cast<unsigned char>(std::lround(color.b * a255)), static_cast<unsigned char>(std::lround(a255)));
 }
 
-class HardwareWaveNode : public QSGNode {
-public:
-    QSGGeometryNode* fill = nullptr;
-    QSGGeometryNode* primaryTopAA = nullptr;
-    QSGGeometryNode* primaryCore = nullptr;
-    QSGGeometryNode* primaryBotAA = nullptr;
-    QSGGeometryNode* secondaryTopAA = nullptr;
-    QSGGeometryNode* secondaryCore = nullptr;
-    QSGGeometryNode* secondaryBotAA = nullptr;
-};
+constexpr int kFillVertices = kSamplePoints * 2;
+constexpr int kFillIndices = (kSamplePoints - 1) * 6;
+constexpr int kRibbonVertices = kSamplePoints * 4;
+constexpr int kRibbonIndices = (kSamplePoints - 1) * 18;
 
-QSGGeometryNode* makeStripNode()
+void writeStripIndices(std::uint16_t* indices, int& out, int baseVertex, int rowStride, int bands) noexcept
 {
-    auto* node = new QSGGeometryNode;  // NOLINT(cppcoreguidelines-owning-memory): owned by parent QSGNode
-    auto* geom = new QSGGeometry(QSGGeometry::defaultAttributes_ColoredPoint2D(), 0);  // NOLINT
-    geom->setDrawingMode(QSGGeometry::DrawTriangleStrip);
-    node->setGeometry(geom);
-    node->setFlag(QSGNode::OwnsGeometry);
-    node->setMaterial(new QSGVertexColorMaterial);  // NOLINT
-    node->setFlag(QSGNode::OwnsMaterial);
-    return node;
+    for (int b = 0; b < bands; ++b) {
+        for (int i = 0; i < kSamplePoints - 1; ++i) {
+            const auto v0 = static_cast<std::uint16_t>(baseVertex + (i * rowStride) + b);
+            const auto v1 = static_cast<std::uint16_t>(v0 + 1);
+            const auto v2 = static_cast<std::uint16_t>(v0 + rowStride);
+            const auto v3 = static_cast<std::uint16_t>(v2 + 1);
+            indices[out++] = v0;
+            indices[out++] = v1;
+            indices[out++] = v2;
+            indices[out++] = v1;
+            indices[out++] = v3;
+            indices[out++] = v2;
+        }
+    }
 }
 
-void populateRibbon(QSGGeometryNode* topAA, QSGGeometryNode* core, QSGGeometryNode* botAA, std::span<const float> xs,
-                    std::span<const float> ys, float strokeWidth, const ColorRgba& color, float w, float h, float r)
+void writeRibbonVertices(QSGGeometry::ColoredPoint2D* verts, int baseVertex, std::span<const float> xs,
+                         std::span<const float> ys, float strokeWidth, const ColorRgba& color, float w, float h,
+                         float r) noexcept
 {
     const auto n = static_cast<int>(xs.size());
-    const int vertexCount = n * 2;
     // Split the 1 px AA fringe equally inside/outside the nominal stroke edge so the 50%-coverage visual thickness
     // matches Canvas/QPainter's exact strokeWidth (2.5 * scale and 1.5 * scale).
     const float aa = 1.0F;
     const float halfWidth = std::max(0.0F, (strokeWidth - aa) * 0.5F);
-    auto* topGeom = topAA->geometry();
-    auto* coreGeom = core->geometry();
-    auto* botGeom = botAA->geometry();
-    if (topGeom->vertexCount() != vertexCount) {
-        topGeom->allocate(vertexCount);
-    }
-    if (coreGeom->vertexCount() != vertexCount) {
-        coreGeom->allocate(vertexCount);
-    }
-    if (botGeom->vertexCount() != vertexCount) {
-        botGeom->allocate(vertexCount);
-    }
-    auto* tv = topGeom->vertexDataAsColoredPoint2D();
-    auto* cv = coreGeom->vertexDataAsColoredPoint2D();
-    auto* bv = botGeom->vertexDataAsColoredPoint2D();
-
     for (int i = 0; i < n; ++i) {
         const auto idx = static_cast<std::size_t>(i);
         const auto prev = static_cast<std::size_t>(std::max(0, i - 1));
         const auto next = static_cast<std::size_t>(std::min(n - 1, i + 1));
         const float tx = xs[next] - xs[prev];
         const float ty = ys[next] - ys[prev];
-        const float len = std::max(std::hypot(tx, ty), 1e-4F);
+        const float len = std::max(std::sqrt((tx * tx) + (ty * ty)), 1e-4F);
         // Unit normal pointing upward/outward from the centerline.
         const float nx = -ty / len;
         const float ny = tx / len;
@@ -145,20 +135,12 @@ void populateRibbon(QSGGeometryNode* topAA, QSGGeometryNode* core, QSGGeometryNo
         const float mTop = roundedRectMask(ixTop, iyTop, w, h, r);
         const float mBot = roundedRectMask(ixBot, iyBot, w, h, r);
 
-        const auto v = static_cast<std::ptrdiff_t>(i) * 2;
-        writeVertex(tv[v], oxTop, oyTop, color, 0.0F);
-        writeVertex(tv[v + 1], ixTop, iyTop, color, mTop);
-
-        writeVertex(cv[v], ixTop, iyTop, color, mTop);
-        writeVertex(cv[v + 1], ixBot, iyBot, color, mBot);
-
-        writeVertex(bv[v], ixBot, iyBot, color, mBot);
-        writeVertex(bv[v + 1], oxBot, oyBot, color, 0.0F);
+        const auto v = static_cast<std::ptrdiff_t>(baseVertex) + (static_cast<std::ptrdiff_t>(i) * 4);
+        writeVertex(verts[v], oxTop, oyTop, color, 0.0F);
+        writeVertex(verts[v + 1], ixTop, iyTop, color, mTop);
+        writeVertex(verts[v + 2], ixBot, iyBot, color, mBot);
+        writeVertex(verts[v + 3], oxBot, oyBot, color, 0.0F);
     }
-
-    topAA->markDirty(QSGNode::DirtyGeometry);
-    core->markDirty(QSGNode::DirtyGeometry);
-    botAA->markDirty(QSGNode::DirtyGeometry);
 }
 
 }  // namespace
@@ -169,11 +151,30 @@ DiscoveryWaveItem::DiscoveryWaveItem(QQuickItem* parent)
     setFlag(ItemHasContents);
 }
 
+void DiscoveryWaveItem::requestUpdate()
+{
+    if (isVisible()) {
+        m_pendingUpdate = false;
+        update();
+    } else {
+        m_pendingUpdate = true;
+    }
+}
+
+void DiscoveryWaveItem::itemChange(ItemChange change, const ItemChangeData& value)
+{
+    QQuickItem::itemChange(change, value);
+    if (change == ItemVisibleHasChanged && value.boolValue && m_pendingUpdate) {
+        m_pendingUpdate = false;
+        update();
+    }
+}
+
 void DiscoveryWaveItem::setVisualizerMode(bool enabled)
 {
     if (enabled != m_visualizerMode) {
         m_visualizerMode = enabled;
-        update();
+        requestUpdate();
         Q_EMIT appearanceChanged();
     }
 }
@@ -182,7 +183,7 @@ void DiscoveryWaveItem::setLevels(const QList<float>& levels)
 {
     if (levels != m_levels) {
         m_levels = levels;
-        update();
+        requestUpdate();
         Q_EMIT levelsChanged();
     }
 }
@@ -191,7 +192,7 @@ void DiscoveryWaveItem::setPrimaryColor(const QColor& color)
 {
     if (color != m_primaryColor) {
         m_primaryColor = color;
-        update();
+        requestUpdate();
         Q_EMIT appearanceChanged();
     }
 }
@@ -200,7 +201,7 @@ void DiscoveryWaveItem::setSecondaryColor(const QColor& color)
 {
     if (color != m_secondaryColor) {
         m_secondaryColor = color;
-        update();
+        requestUpdate();
         Q_EMIT appearanceChanged();
     }
 }
@@ -209,7 +210,7 @@ void DiscoveryWaveItem::setCardIndex(int index)
 {
     if (index != m_cardIndex) {
         m_cardIndex = index;
-        update();
+        requestUpdate();
         Q_EMIT layoutChanged();
     }
 }
@@ -218,7 +219,7 @@ void DiscoveryWaveItem::setTotalRowWidth(qreal width)
 {
     if (!qFuzzyCompare(width + 1.0, m_totalRowWidth + 1.0)) {
         m_totalRowWidth = width;
-        update();
+        requestUpdate();
         Q_EMIT layoutChanged();
     }
 }
@@ -227,7 +228,7 @@ void DiscoveryWaveItem::setRowSpacing(qreal spacing)
 {
     if (!qFuzzyCompare(spacing + 1.0, m_rowSpacing + 1.0)) {
         m_rowSpacing = spacing;
-        update();
+        requestUpdate();
         Q_EMIT layoutChanged();
     }
 }
@@ -236,7 +237,7 @@ void DiscoveryWaveItem::setCornerRadius(qreal radius)
 {
     if (!qFuzzyCompare(radius + 1.0, m_cornerRadius + 1.0)) {
         m_cornerRadius = radius;
-        update();
+        requestUpdate();
         Q_EMIT layoutChanged();
     }
 }
@@ -245,7 +246,7 @@ void DiscoveryWaveItem::setUiScale(qreal scale)
 {
     if (scale > 0.0 && !qFuzzyCompare(scale, m_uiScale)) {
         m_uiScale = scale;
-        update();
+        requestUpdate();
         Q_EMIT layoutChanged();
     }
 }
@@ -254,7 +255,7 @@ void DiscoveryWaveItem::setPhase(qreal phase)
 {
     if (!qFuzzyCompare(phase + 1.0, m_phase + 1.0)) {
         m_phase = phase;
-        update();
+        requestUpdate();
         Q_EMIT phaseChanged();
     }
 }
@@ -263,7 +264,7 @@ void DiscoveryWaveItem::geometryChange(const QRectF& now, const QRectF& before)
 {
     QQuickItem::geometryChange(now, before);
     if (now.size() != before.size()) {
-        update();
+        requestUpdate();
     }
 }
 
@@ -408,23 +409,17 @@ QSGNode* DiscoveryWaveItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /
 
 QSGNode* DiscoveryWaveItem::updateHardware(QSGNode* old)
 {
-    auto* root = static_cast<HardwareWaveNode*>(old);
-    if (root == nullptr) {
-        root = new HardwareWaveNode;  // NOLINT(cppcoreguidelines-owning-memory): returned to scene graph
-        root->fill = makeStripNode();
-        root->secondaryTopAA = makeStripNode();
-        root->secondaryCore = makeStripNode();
-        root->secondaryBotAA = makeStripNode();
-        root->primaryTopAA = makeStripNode();
-        root->primaryCore = makeStripNode();
-        root->primaryBotAA = makeStripNode();
-        root->appendChildNode(root->fill);
-        root->appendChildNode(root->secondaryTopAA);
-        root->appendChildNode(root->secondaryCore);
-        root->appendChildNode(root->secondaryBotAA);
-        root->appendChildNode(root->primaryTopAA);
-        root->appendChildNode(root->primaryCore);
-        root->appendChildNode(root->primaryBotAA);
+    auto* node = static_cast<QSGGeometryNode*>(old);
+    if (node == nullptr) {
+        node = new QSGGeometryNode;  // NOLINT(cppcoreguidelines-owning-memory): returned to scene graph
+        // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): owned by node via OwnsGeometry
+        auto* geom =
+            new QSGGeometry(QSGGeometry::defaultAttributes_ColoredPoint2D(), 0, 0, QSGGeometry::UnsignedShortType);
+        geom->setDrawingMode(QSGGeometry::DrawTriangles);
+        node->setGeometry(geom);
+        node->setFlag(QSGNode::OwnsGeometry);
+        node->setMaterial(new QSGVertexColorMaterial);  // NOLINT
+        node->setFlag(QSGNode::OwnsMaterial);
     }
 
     std::array<float, kSamplePoints> xs{};
@@ -439,36 +434,44 @@ QSGNode* DiscoveryWaveItem::updateHardware(QSGNode* old)
     const ColorRgba primaryRgba = ColorRgba::from(m_primaryColor);
     const ColorRgba secondaryRgba = ColorRgba::from(m_secondaryColor);
 
-    // Subtle translucent wash beneath the primary ribbon in visualizer mode only; ambient mode keeps pure ribbons.
-    auto* fillGeom = root->fill->geometry();
-    if (m_visualizerMode) {
-        constexpr int kFillVertices = kSamplePoints * 2;
-        if (fillGeom->vertexCount() != kFillVertices) {
-            fillGeom->allocate(kFillVertices);
+    const int fillVerts = m_visualizerMode ? kFillVertices : 0;
+    const int fillIndices = m_visualizerMode ? kFillIndices : 0;
+    const int totalVertices = fillVerts + (kRibbonVertices * 2);
+    const int totalIndices = fillIndices + (kRibbonIndices * 2);
+    const int secondaryBase = fillVerts;
+    const int primaryBase = fillVerts + kRibbonVertices;
+
+    QSGGeometry* geom = node->geometry();
+    if (geom->vertexCount() != totalVertices || geom->indexCount() != totalIndices) {
+        geom->allocate(totalVertices, totalIndices);
+        auto* indices = geom->indexDataAsUShort();
+        int idxOut = 0;
+        if (m_visualizerMode) {
+            writeStripIndices(indices, idxOut, 0, 2, 1);
         }
-        auto* fv = fillGeom->vertexDataAsColoredPoint2D();
+        writeStripIndices(indices, idxOut, secondaryBase, 4, 3);
+        writeStripIndices(indices, idxOut, primaryBase, 4, 3);
+    }
+
+    auto* verts = geom->vertexDataAsColoredPoint2D();
+    // Subtle translucent wash beneath the primary ribbon in visualizer mode only; ambient mode keeps pure ribbons.
+    if (m_visualizerMode) {
         for (int i = 0; i < kSamplePoints; ++i) {
             const auto idx = static_cast<std::size_t>(i);
             const float x = xs[idx];
             const float y = y1s[idx];
             const float mask = roundedRectMask(x, y, w, h, r);
             const auto v = static_cast<std::ptrdiff_t>(i) * 2;
-            writeVertex(fv[v], x, y, primaryRgba, 0.42F * mask);
-            writeVertex(fv[v + 1], x, h, primaryRgba, 0.0F);
+            writeVertex(verts[v], x, y, primaryRgba, 0.42F * mask);
+            writeVertex(verts[v + 1], x, h, primaryRgba, 0.0F);
         }
-        root->fill->markDirty(QSGNode::DirtyGeometry);
-    } else if (fillGeom->vertexCount() != 0) {
-        fillGeom->allocate(0);
-        root->fill->markDirty(QSGNode::DirtyGeometry);
     }
 
-    // Exact twin stroke weights (2.5 / 1.5) and palette opacity across both modes.
-    populateRibbon(root->secondaryTopAA, root->secondaryCore, root->secondaryBotAA, xs, y2s, 1.5F * scale,
-                   secondaryRgba, w, h, r);
-    populateRibbon(root->primaryTopAA, root->primaryCore, root->primaryBotAA, xs, y1s, 2.5F * scale, primaryRgba, w, h,
-                   r);
-
-    return root;
+    // Exact twin stroke weights (2.5 / 1.5) and palette opacity across both modes, batched into 1 draw call.
+    writeRibbonVertices(verts, secondaryBase, xs, y2s, 1.5F * scale, secondaryRgba, w, h, r);
+    writeRibbonVertices(verts, primaryBase, xs, y1s, 2.5F * scale, primaryRgba, w, h, r);
+    node->markDirty(QSGNode::DirtyGeometry);
+    return node;
 }
 
 QSGNode* DiscoveryWaveItem::updateSoftware(QSGNode* old)
@@ -485,16 +488,18 @@ QSGNode* DiscoveryWaveItem::updateSoftware(QSGNode* old)
         return nullptr;
     }
 
-    QImage image(pixels, QImage::Format_ARGB32_Premultiplied);
-    image.setDevicePixelRatio(dpr);
-    image.fill(Qt::transparent);
+    if (m_softwareBuffer.size() != pixels || m_softwareBuffer.format() != QImage::Format_ARGB32_Premultiplied) {
+        m_softwareBuffer = QImage(pixels, QImage::Format_ARGB32_Premultiplied);
+    }
+    m_softwareBuffer.setDevicePixelRatio(dpr);
+    m_softwareBuffer.fill(Qt::transparent);
 
     std::array<float, kSamplePoints> xs{};
     std::array<float, kSamplePoints> y1s{};
     std::array<float, kSamplePoints> y2s{};
     evaluateCurves(xs, y1s, y2s);
 
-    QPainter painter(&image);
+    QPainter painter(&m_softwareBuffer);
     painter.setRenderHint(QPainter::Antialiasing);
     QPainterPath clip;
     clip.addRoundedRect(QRectF(0, 0, width(), height()), m_cornerRadius, m_cornerRadius);
@@ -529,8 +534,9 @@ QSGNode* DiscoveryWaveItem::updateSoftware(QSGNode* old)
 
     painter.setPen(QPen(m_primaryColor, 2.5 * m_uiScale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     painter.drawPath(p1);
+    painter.end();
 
-    node->setTexture(window()->createTextureFromImage(image));
+    node->setTexture(window()->createTextureFromImage(m_softwareBuffer));
     node->setRect(boundingRect());
     return node;
 }

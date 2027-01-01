@@ -2,9 +2,11 @@
 
 #include "cache/AudioCache.hpp"
 
+#include <QHash>
 #include <QObject>
 
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 namespace noctara::cache {
@@ -35,7 +37,9 @@ public:
 
 private:
     AudioCache& m_cache;
-    std::vector<AudioReaderPtr> m_readers;
+    std::vector<std::pair<QByteArray, AudioReaderPtr>> m_readers;
+    QHash<QByteArray, std::uint64_t> m_opening;  // entry name -> generation of in-flight open()
+    std::int64_t m_maxBytes = -1;
     std::uint64_t m_round = 0;
 };
 

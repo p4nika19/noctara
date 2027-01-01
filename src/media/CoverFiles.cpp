@@ -48,6 +48,7 @@ CoverFiles::CoverFiles(cache::ImageCache& images, QString directory, QObject* pa
     , m_directory(std::move(directory))
 {
     m_writer.setMaxThreadCount(1);
+    m_writer.setExpiryTimeout(15'000);
     // Folders of earlier runs that ended without cleaning up (crash, SIGTERM): their process no longer exists.
     m_writer.start([directory = m_directory] {
         const QString name = directory.section(u'/', -1);
@@ -96,7 +97,8 @@ void CoverFiles::request(const QString& url, std::function<void(const QString& p
                              QString::fromLatin1(cache::contentHash(url.toUtf8()).left(16)) + QStringLiteral(".png");
         // The destructor waits for the writer, so `this` outlives the job; a posted answer is dropped with it.
         m_writer.start([this, directory = m_directory, path, url, image = *image, done] {
-            const bool written = ensureDirectory(directory) && image.save(path, "PNG");
+            // Quality 100 selects fastest zlib compression for short-lived runtime temp PNG files.
+            const bool written = ensureDirectory(directory) && image.save(path, "PNG", 100);
             if (!written) {
                 qCInfo(lcMedia) << "could not write a cover file to" << directory;
             }

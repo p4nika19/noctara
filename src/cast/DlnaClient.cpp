@@ -17,8 +17,11 @@ namespace {
 constexpr auto kAvTransportService = "urn:schemas-upnp-org:service:AVTransport:1";
 constexpr auto kRenderingControlService = "urn:schemas-upnp-org:service:RenderingControl:1";
 constexpr int kSoapTimeoutMs = 5'000;
-constexpr int kPollIntervalMs = 1'500;
+constexpr int kFastPollIntervalMs = 1'500;
+constexpr int kPlayingPollIntervalMs = 3'000;
+constexpr int kIdlePollIntervalMs = 5'000;
 constexpr int kPositionTickMs = 250;
+constexpr int kBackgroundPositionTickMs = 1'000;
 constexpr int kMaxPollFailures = 4;
 
 QString xmlEscape(const QString& text)
@@ -203,9 +206,11 @@ DlnaClient::DlnaClient(QObject* parent)
     m_http.setProxy(QNetworkProxy::NoProxy);
     m_http.setTransferTimeout(kSoapTimeoutMs);
 
-    m_pollTimer.setInterval(kPollIntervalMs);
+    m_pollTimer.setTimerType(Qt::CoarseTimer);
+    m_pollTimer.setInterval(kFastPollIntervalMs);
     connect(&m_pollTimer, &QTimer::timeout, this, &DlnaClient::pollStatus);
 
+    m_positionTick.setTimerType(Qt::CoarseTimer);
     m_positionTick.setInterval(kPositionTickMs);
     connect(&m_positionTick, &QTimer::timeout, this, [this] {
         if (m_connected && m_mediaState == MediaPlayerState::Playing) {
@@ -463,6 +468,47 @@ void DlnaClient::setMuted(bool muted)
     Q_EMIT deviceVolumeChanged();
 }
 
+void DlnaClient::setUiVisible(bool visible)
+{
+    if (m_uiVisible == visible) {
+        return;
+    }
+    m_uiVisible = visible;
+    updateTimers();
+    if (m_uiVisible && m_connected && m_mediaState == MediaPlayerState::Playing) {
+        Q_EMIT positionChanged();
+    }
+}
+
+void DlnaClient::updateTimers()
+{
+    const int posInterval = m_uiVisible ? kPositionTickMs : kBackgroundPositionTickMs;
+    const Qt::TimerType posType = m_uiVisible ? Qt::CoarseTimer : Qt::VeryCoarseTimer;
+    if (m_positionTick.timerType() != posType) {
+        m_positionTick.setTimerType(posType);
+    }
+    if (m_positionTick.interval() != posInterval) {
+        m_positionTick.setInterval(posInterval);
+    }
+
+    int pollInterval = kIdlePollIntervalMs;
+    Qt::TimerType pollType = Qt::VeryCoarseTimer;
+    if (m_mediaState == MediaPlayerState::Buffering) {
+        pollInterval = kFastPollIntervalMs;
+        pollType = Qt::CoarseTimer;
+    } else if (m_mediaState == MediaPlayerState::Playing) {
+        const bool nearEnd = m_durationMs > 0 && (m_durationMs - positionMs()) <= 15'000;
+        pollInterval = nearEnd ? kFastPollIntervalMs : kPlayingPollIntervalMs;
+        pollType = Qt::CoarseTimer;
+    }
+    if (m_pollTimer.timerType() != pollType) {
+        m_pollTimer.setTimerType(pollType);
+    }
+    if (m_pollTimer.interval() != pollInterval) {
+        m_pollTimer.setInterval(pollInterval);
+    }
+}
+
 void DlnaClient::sendSoap(const QUrl& controlUrl, const QString& serviceType, const QString& action,
                           const QString& bodyXml, SoapCallback done)
 {
@@ -541,7 +587,8 @@ void DlnaClient::pollStatus()
                      }
                  }
 
-                 if (state == MediaPlayerState::Playing || state == MediaPlayerState::Paused) {
+                 // Skip GetPositionInfo while paused: playback position does not advance on pause.
+                 if (state == MediaPlayerState::Playing) {
                      sendSoap(m_device->avTransportUrl, QString::fromLatin1(kAvTransportService),
                               QStringLiteral("GetPositionInfo"), QStringLiteral("<InstanceID>0</InstanceID>"),
                               [this, serial, loadSerial](bool posOk, const QByteArray& posBody, const QString&) {
@@ -557,10 +604,12 @@ void DlnaClient::pollStatus()
                                           m_durationMs = pos->durationMs;
                                           Q_EMIT durationChanged(m_durationMs);
                                       }
+                                      updateTimers();
                                       Q_EMIT positionChanged();
                                   }
                               });
                  }
+                 updateTimers();
              });
 }
 
@@ -605,6 +654,7 @@ void DlnaClient::setMediaState(MediaPlayerState state)
         return;
     }
     m_mediaState = state;
+    updateTimers();
     Q_EMIT mediaStateChanged();
 }
 

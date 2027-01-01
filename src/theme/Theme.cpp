@@ -119,7 +119,21 @@ double Theme::glassOpacity() const
 
 int Theme::animated(int durationMs) const
 {
-    return m_motion.enabled && !m_motion.reduced ? durationMs : 0;
+    return !m_animationsPaused && m_motion.enabled && !m_motion.reduced ? durationMs : 0;
+}
+
+void Theme::setAnimationsPaused(bool paused)
+{
+    if (paused == m_animationsPaused) {
+        return;
+    }
+    m_animationsPaused = paused;
+    if (m_animationsPaused && m_crossfade.state() == QAbstractAnimation::Running) {
+        m_crossfade.stop();
+        applyProgress(1.0);
+        m_from = m_target;
+    }
+    Q_EMIT animationsPausedChanged();
 }
 
 color::OkLch Theme::currentSeed() const

@@ -88,6 +88,7 @@ ThemeLibrary::ThemeLibrary(settings::SettingsStore& settings, QString directory,
     , m_directory(std::move(directory))
 {
     m_debounce.setSingleShot(true);
+    m_debounce.setTimerType(Qt::CoarseTimer);
     m_debounce.setInterval(250);  // editors save in several steps
     connect(&m_debounce, &QTimer::timeout, this, &ThemeLibrary::rescan);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, &m_debounce, qOverload<>(&QTimer::start));
@@ -144,17 +145,49 @@ void ThemeLibrary::applyScan(std::vector<ThemeEntry> themes, quint64 generation)
     }
 }
 
+void ThemeLibrary::beginDirectoryWatch()
+{
+    if (++m_directoryWatchers == 1) {
+        watch();
+        rescan();
+    }
+}
+
+void ThemeLibrary::endDirectoryWatch()
+{
+    if (m_directoryWatchers <= 0) {
+        return;
+    }
+    if (--m_directoryWatchers == 0) {
+        watch();
+    }
+}
+
 void ThemeLibrary::watch()
 {
+    const bool watchAll = m_directoryWatchers > 0;
+    const QString activeId = selectedId();
+    const bool needDir = watchAll || !activeId.isEmpty();
+
     if (!m_watcher.files().isEmpty()) {
         m_watcher.removePaths(m_watcher.files());
+    }
+    if (!needDir) {
+        if (!m_watcher.directories().isEmpty()) {
+            m_watcher.removePaths(m_watcher.directories());
+        }
+        return;
     }
     if (m_watcher.directories().isEmpty() && QFileInfo(m_directory).isDir()) {
         m_watcher.addPath(m_directory);
     }
     QStringList files;
-    for (const ThemeEntry& entry : m_themes) {
-        files.append(entry.file);
+    if (watchAll) {
+        for (const ThemeEntry& entry : m_themes) {
+            files.append(entry.file);
+        }
+    } else if (const ThemeEntry* active = selectedEntry(); active != nullptr) {
+        files.append(active->file);
     }
     if (!files.isEmpty()) {
         (void)m_watcher.addPaths(files);
@@ -165,6 +198,7 @@ void ThemeLibrary::updateActive()
 {
     const ThemeEntry* entry = selectedEntry();
     std::shared_ptr<const UserTheme> next = entry != nullptr ? entry->theme : nullptr;
+    watch();
     if (next == m_active) {
         return;
     }

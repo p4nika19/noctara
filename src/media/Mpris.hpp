@@ -60,6 +60,7 @@ private:
     QString m_service;  // registered bus name, empty while off
     QString m_artFile;
     QString m_artFor;  // the track the art file belongs to
+    QString m_lastStatus;
 };
 
 // org.mpris.MediaPlayer2

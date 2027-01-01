@@ -6,8 +6,10 @@
 #include "core/Handoff.hpp"
 #include "core/Log.hpp"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -224,6 +226,7 @@ struct SnapshotStore::Shared {
     std::atomic<Id> account{0};
     std::atomic<Id> lastAccount{0};
     QHash<QString, std::uint64_t> latestSeq;
+    QHash<QString, QByteArray> lastHash;
 };
 
 namespace {
@@ -305,6 +308,8 @@ void SnapshotStore::setRoot(QString root)
             return;
         }
         m_root = std::move(root);
+        m_shared->latestSeq.clear();
+        m_shared->lastHash.clear();
         m_shared->lastAccount.store(readRememberedAccount(m_root));
     }
     setAccount(m_shared->account.load());  // remember the signed-in account in the new root too
@@ -333,8 +338,10 @@ void SnapshotStore::load(const QString& key, QObject* context, std::function<voi
     }
     (void)QtConcurrent::run([path, shared = m_shared] -> std::optional<Snapshot> {
         QByteArray data;
+        std::uint64_t seqAtRead = 0;
         {
             const std::scoped_lock lock(shared->mutex);  // never half a file being replaced
+            seqAtRead = shared->latestSeq.value(path);
             QFile file(path);
             if (!file.open(QIODevice::ReadOnly)) {
                 return std::nullopt;
@@ -346,6 +353,13 @@ void SnapshotStore::load(const QString& key, QObject* context, std::function<voi
             qCWarning(lcApi).noquote() << "ignoring a damaged saved list" << path << ":"
                                        << QString::fromStdString(snapshot.error().describe());
             return std::nullopt;
+        }
+        const QByteArray hash = QCryptographicHash::hash(data, QCryptographicHash::Sha256);
+        {
+            const std::scoped_lock lock(shared->mutex);
+            if (shared->latestSeq.value(path) == seqAtRead) {
+                shared->lastHash.insert(path, hash);
+            }
         }
         return std::move(*snapshot);
     }).then(context, [shared = m_shared, account, done = std::move(done)](std::optional<Snapshot> snapshot) {
@@ -368,14 +382,26 @@ void SnapshotStore::save(const QString& key, Snapshot snapshot)
         seq = ++m_shared->latestSeq[path];
     }
     (void)QtConcurrent::run([path, seq, shared = m_shared, snapshot = std::move(snapshot)] {
+        {
+            const std::scoped_lock lock(shared->mutex);
+            if (seq != shared->latestSeq.value(path)) {
+                --shared->pending;
+                shared->idle.notify_all();
+                return;
+            }
+        }
         const QByteArray json = encodeSnapshot(snapshot);
+        const QByteArray hash = QCryptographicHash::hash(json, QCryptographicHash::Sha256);
         const std::scoped_lock lock(shared->mutex);
-        if (seq == shared->latestSeq.value(path)) {
+        const bool unchanged = shared->lastHash.value(path) == hash && QFileInfo::exists(path);
+        if (seq == shared->latestSeq.value(path) && !unchanged) {
             if (Result<void> made = ensureDirectory(QFileInfo(path).path()); !made) {
                 qCWarning(lcApi).noquote() << "cannot save lists:" << QString::fromStdString(made.error().describe());
             } else if (Result<void> written = writeFileAtomic(path, json, 0600, Durability::Atomic); !written) {
                 qCWarning(lcApi).noquote()
                     << "cannot save" << path << ":" << QString::fromStdString(written.error().describe());
+            } else {
+                shared->lastHash.insert(path, hash);
             }
         }
         --shared->pending;
@@ -391,6 +417,14 @@ void SnapshotStore::forget(Id account)
     }
     flush();
     const std::scoped_lock lock(m_shared->mutex);
+    const QString prefix = QStringLiteral("%1/%2/").arg(root, QString::number(account));
+    for (auto it = m_shared->lastHash.begin(); it != m_shared->lastHash.end();) {
+        if (it.key().startsWith(prefix)) {
+            it = m_shared->lastHash.erase(it);
+        } else {
+            ++it;
+        }
+    }
     (void)QDir(QStringLiteral("%1/%2").arg(root, QString::number(account))).removeRecursively();
     if (account == m_shared->lastAccount.load()) {
         m_shared->lastAccount.store(0);
@@ -406,6 +440,7 @@ void SnapshotStore::clear()
     }
     flush();
     const std::scoped_lock lock(m_shared->mutex);
+    m_shared->lastHash.clear();
     (void)QDir(root).removeRecursively();
     m_shared->lastAccount.store(0);
 }

@@ -37,9 +37,13 @@ FocusScope {
         radius: Theme.radius.lg
         width: Math.min(400 * Theme.scale, root.width)
         height: root.height
-        x: root.open ? root.width - width : root.width - width + 28 * Theme.scale
+        property real slideOffset: root.open ? 0 : 28 * Theme.scale
+        Behavior on slideOffset {
+            enabled: root.visible
+            NumberAnimation { duration: Theme.motion.slow; easing.type: Theme.motion.easingStandard }
+        }
+        x: root.width - width + slideOffset
         opacity: root.open ? 1 : 0
-        Behavior on x { NumberAnimation { duration: Theme.motion.slow; easing.type: Theme.motion.easingStandard } }
         Behavior on opacity { NumberAnimation { duration: Theme.motion.normal } }
         Accessible.role: Accessible.Dialog
         Accessible.name: qsTr("Appearance")
@@ -115,9 +119,14 @@ FocusScope {
                 bottomMargin: Theme.space.xl
                 model: root.open || panel.opacity > 0 ? SettingsUi.subset(root.keys) : null
                 ScrollBar.vertical: ScrollBar {}
-                header: AppearanceHeader {
+                header: Loader {
                     width: list.width - list.rightMargin
-                    showReset: false
+                    height: item ? item.implicitHeight : 0
+                    active: root.open || panel.opacity > 0
+                    sourceComponent: AppearanceHeader {
+                        width: list.width - list.rightMargin
+                        showReset: false
+                    }
                 }
                 delegate: SettingsRow {
                     compact: true

@@ -21,6 +21,8 @@ struct MacMediaSession::Impl {
     id prevTarget = nullptr;
     id seekTarget = nullptr;
     bool commandsRegistered = false;
+    QString cachedArtPath;
+    MPMediaItemArtwork* cachedArtwork = nullptr;
 };
 
 MacMediaSession::MacMediaSession(PlaybackController& player, CoverFiles* covers, QObject* parent)
@@ -132,6 +134,8 @@ void MacMediaSession::setEnabled(bool enabled)
             center.changePlaybackPositionCommand.enabled = NO;
             [MPNowPlayingInfoCenter defaultCenter].nowPlayingInfo = nullptr;
             [MPNowPlayingInfoCenter defaultCenter].playbackState = MPNowPlayingPlaybackStateStopped;
+            m_impl->cachedArtPath.clear();
+            m_impl->cachedArtwork = nullptr;
         }
     }
 }
@@ -206,15 +210,24 @@ void MacMediaSession::syncNowPlaying()
         info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = @(static_cast<double>(m_player.position()) / 1000.0);
         info[MPNowPlayingInfoPropertyPlaybackRate] = m_player.playing() ? @(1.0) : @(0.0);
         if (!m_artFile.isEmpty()) {
-            NSImage* image = [[NSImage alloc] initWithContentsOfFile:m_artFile.toNSString()];
-            if (image != nullptr) {
-                const NSSize size = image.size;
-                MPMediaItemArtwork* artwork = [[MPMediaItemArtwork alloc] initWithBoundsSize:size
-                                                                              requestHandler:^NSImage*(CGSize) {
-                                                                                return image;
-                                                                              }];
-                info[MPMediaItemPropertyArtwork] = artwork;
+            if (m_impl->cachedArtPath != m_artFile || m_impl->cachedArtwork == nullptr) {
+                m_impl->cachedArtPath = m_artFile;
+                m_impl->cachedArtwork = nullptr;
+                NSImage* image = [[NSImage alloc] initWithContentsOfFile:m_artFile.toNSString()];
+                if (image != nullptr) {
+                    const NSSize size = image.size;
+                    m_impl->cachedArtwork = [[MPMediaItemArtwork alloc] initWithBoundsSize:size
+                                                                            requestHandler:^NSImage*(CGSize) {
+                                                                              return image;
+                                                                            }];
+                }
             }
+            if (m_impl->cachedArtwork != nullptr) {
+                info[MPMediaItemPropertyArtwork] = m_impl->cachedArtwork;
+            }
+        } else {
+            m_impl->cachedArtPath.clear();
+            m_impl->cachedArtwork = nullptr;
         }
         center.nowPlayingInfo = info;
         center.playbackState = m_player.playing() ? MPNowPlayingPlaybackStatePlaying : MPNowPlayingPlaybackStatePaused;

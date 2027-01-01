@@ -13,7 +13,9 @@
 
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <memory>
+#include <mutex>
 #include <unordered_map>
 #include <vector>
 
@@ -47,6 +49,10 @@ public:
     // New transfers use fresh connections from now on; existing connections close once their transfers end.
     void drainConnections();
 
+    // Direct sink called on the network thread when a request finishes (avoids waking the GUI thread per request).
+    using RecordSink = std::function<void(RequestRecord)>;
+    void setRecordSink(RecordSink sink) { m_recordSink = std::move(sink); }
+
     RequestHandle send(Request request, QObject* context, Callbacks callbacks) override;
 
     // DoH queries: POSTed directly (never through a proxy) to the pinned addresses, without retries.
@@ -63,8 +69,13 @@ Q_SIGNALS:
 
 private:
     friend class CurlSession;
+    struct CancelGate {
+        std::mutex mutex;
+        CurlTransport* owner = nullptr;
+    };
 
     void begin(std::unique_ptr<Transfer> transfer);
+    void cancelTransfer(std::uint64_t id);
     void startAttempt(std::uint64_t id);
     void onRouted(std::uint64_t id, Result<ProxyRoute> route);
     void launch(std::uint64_t id, const std::vector<QByteArray>& resolveEntries);
@@ -81,13 +92,15 @@ private:
 
     static std::size_t onWrite(char* data, std::size_t size, std::size_t count, void* user);
     static std::size_t onHeader(char* data, std::size_t size, std::size_t count, void* user);
-    static int onProgress(void* user, std::int64_t, std::int64_t, std::int64_t, std::int64_t);
     static int onResolverStart(void* resolverState, void* reserved, void* user);
 
     IDnsResolver& m_resolver;
     IProxyRouter& m_router;
     TransportConfig m_config;
     bool m_metered = false;
+    bool m_sessionUsed = false;
+    std::shared_ptr<CancelGate> m_cancelGate;
+    RecordSink m_recordSink;
     std::unordered_map<std::uint64_t, std::unique_ptr<Transfer>> m_transfers;
     std::uint64_t m_nextId = 1;
     std::unique_ptr<CurlSession> m_session;
@@ -95,6 +108,7 @@ private:
     TokenBucket m_bandwidth;
     std::deque<std::uint64_t> m_paused;
     QTimer m_refill;
+    QTimer m_idlePoolTimer;
     int m_unexpectedResolves = 0;
 };
 

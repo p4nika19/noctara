@@ -11,6 +11,15 @@ Column {
     width: parent ? parent.width : implicitWidth
     spacing: Theme.space.sm
 
+    Component.onCompleted: {
+        if (typeof Themes.beginWatching === "function")
+            Themes.beginWatching()
+    }
+    Component.onDestruction: {
+        if (typeof Themes.endWatching === "function")
+            Themes.endWatching()
+    }
+
     Row {
         spacing: Theme.space.sm
         ComboBox {

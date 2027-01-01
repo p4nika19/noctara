@@ -71,6 +71,8 @@ protected:
 
 private:
     [[nodiscard]] int barCount() const;
+    [[nodiscard]] int progressBucket(qreal progress) const;
+    [[nodiscard]] int hoverBucket(qreal progress) const;
     void invalidateShape();
     void setColor(QColor& member, const QColor& color);
     QSGNode* updateHardware(QSGNode* old);
@@ -86,6 +88,8 @@ private:
     QColor m_hoverColor;
     qreal m_barWidth = 3;
     qreal m_barGap = 2;
+    int m_lastProgressBucket = -2;
+    int m_lastHoverBucket = -2;
     bool m_shapeDirty = true;   // geometry (hardware) or images (software) must be rebuilt
     bool m_colorsDirty = true;  // software images depend on the colours
 };

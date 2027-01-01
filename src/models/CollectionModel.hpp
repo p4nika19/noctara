@@ -68,6 +68,7 @@ public:
     using FirstPage = std::function<api::Endpoint<api::Page<api::Entry>>(int limit)>;
 
     CollectionModel(api::IApiClient& client, QObject* parent = nullptr);
+    ~CollectionModel() override;
 
     // Optional registry of user-added local sources: overrides matching SoundCloud tracks and refreshes rows live.
     void setLocalSources(api::LocalSourceStore* sources);
@@ -122,8 +123,8 @@ public:
     void fetchMore(const QModelIndex& parent) override;
 
     static constexpr int kArtworkPixels = 300;
-    static constexpr int kSyncPageSize = 200;  // a synced list asks for big pages: fewer round trips
-    static constexpr int kSaveEveryPages = 5;  // a first sync saves its progress this often
+    static constexpr int kSyncPageSize = 200;   // a synced list asks for big pages: fewer round trips
+    static constexpr int kSaveEveryPages = 15;  // a first sync saves its progress this often
     static constexpr int kThumbnailPixels = 67;
 
 Q_SIGNALS:
@@ -144,6 +145,7 @@ private:
     void requestHydration(api::Id id) const;
     void requestCover(api::Id id) const;
     void fetchCovers();
+    void cancelCovers();
     void hydrate();
     void onHydrated(Result<std::vector<api::Track>> tracks, const QSet<api::Id>& requested, int generation);
     void setLoading(bool loading);
@@ -187,6 +189,7 @@ private:
     mutable QList<api::Id> m_coverQueue;
     mutable QSet<api::Id> m_coverAsked;
     mutable bool m_coverQueued = false;
+    QHash<api::Id, net::RequestHandle> m_coverHandles;
     int m_coverRequests = 0;
     static constexpr int kCoverRequests = 4;
 };

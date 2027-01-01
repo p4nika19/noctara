@@ -27,8 +27,13 @@ void main()
     vec2 halfSize = box.zw * 0.5;
     float r = min(radius, min(halfSize.x, halfSize.y));
     float d = roundedBoxDistance(p - (box.xy + halfSize), halfSize, r);
-    // Smooth, Gaussian-like falloff across the blur extent (tanh approximates erf).
+    // Smooth, Gaussian-like falloff across the blur extent: 0.5 - 0.5*tanh(t) === 1 / (1 + exp2(2*t / ln(2))).
     float s = max(softness, 0.5) * 0.5;
-    float a = 0.5 - 0.5 * tanh(clamp(d / s, -10.0, 10.0));
+    float t = d / s;
+    if (t > 4.5) {
+        fragColor = vec4(0.0);
+        return;
+    }
+    float a = t < -4.5 ? 1.0 : (1.0 / (1.0 + exp2(t * 2.88539008)));
     fragColor = color * (a * qt_Opacity);
 }

@@ -60,6 +60,8 @@ class PlaybackController : public QObject {
     Q_PROPERTY(bool canAttachSource READ canAttachSource NOTIFY trackChanged)
     Q_PROPERTY(qint64 duration READ duration NOTIFY durationChanged)
     Q_PROPERTY(qint64 position READ position NOTIFY positionChanged)
+    Q_PROPERTY(qint64 positionSeconds READ positionSeconds NOTIFY positionSecondsChanged)
+    Q_PROPERTY(bool uiVisible READ uiVisible WRITE setUiVisible NOTIFY uiVisibleChanged)
     // Playing or about to (not paused, not stopped).
     Q_PROPERTY(bool playing READ playing NOTIFY stateChanged)
     // Waiting for audio: opening a track, a seek, or a slow network.
@@ -154,6 +156,9 @@ public:
     [[nodiscard]] bool canAttachSource() const;
     [[nodiscard]] qint64 duration() const noexcept { return m_duration; }
     [[nodiscard]] qint64 position() const;
+    [[nodiscard]] qint64 positionSeconds() const { return position() / 1000; }
+    [[nodiscard]] bool uiVisible() const noexcept { return m_uiVisible; }
+    void setUiVisible(bool visible);
     [[nodiscard]] bool playing() const noexcept;
     [[nodiscard]] bool loading() const noexcept;
     [[nodiscard]] int errorCode() const noexcept { return m_error; }
@@ -201,6 +206,8 @@ Q_SIGNALS:
     void trackChanged();
     void durationChanged();
     void positionChanged();
+    void positionSecondsChanged();
+    void uiVisibleChanged();
     // A jump in position (seek, restart), for MPRIS.
     void seeked(qint64 ms);
     void stateChanged();
@@ -238,6 +245,7 @@ private:
     void autoplay();
     void loadWaveform();
     void updateCachedRanges(bool force);
+    void emitPositionSignals();
     [[nodiscard]] int desiredVisualizerIntervalMs() const noexcept;
     void updateVisualizerTimer();
     void tickVisualizer();
@@ -289,6 +297,8 @@ private:
     QElapsedTimer m_rangesAge;
     QElapsedTimer m_positionAge;
     qint64 m_lastPosition = 0;
+    qint64 m_lastPositionSeconds = 0;
+    bool m_uiVisible = true;
     net::RequestHandle m_waveformRequest;
     std::uint64_t m_autoplayFor = 0;  // the track serial the related tracks being asked for would continue
     // The list the queue follows (see playCollection()).

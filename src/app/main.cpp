@@ -88,6 +88,7 @@
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QStandardPaths>
+#include <QThread>
 #include <QThreadPool>
 #include <QTimer>
 
@@ -399,6 +400,15 @@ int main(int argc, char** argv)
     const std::unique_ptr<QCoreApplication> app =
         headless ? std::make_unique<QCoreApplication>(argc, argv) : std::make_unique<QApplication>(argc, argv);
 
+    if (auto* pool = QThreadPool::globalInstance()) {
+#if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)
+        pool->setMaxThreadCount(2);
+#else
+        pool->setMaxThreadCount(std::clamp(QThread::idealThreadCount() / 2, 2, 4));
+#endif
+        pool->setExpiryTimeout(10'000);
+    }
+
     const settings::Schema& schema = settings::Schema::builtin();
     const CommandLine cli = parseCommandLine(*app, schema);
     const AppPaths paths = AppPaths::standard();
@@ -463,6 +473,10 @@ int main(int argc, char** argv)
                      [&theme] { QGuiApplication::setFont(theme.font().body); });
 
     theme::AccentEngine accent(store);
+    accent.setActiveScheme(theme.dark() ? theme::Scheme::Dark : theme::Scheme::Light);
+    QObject::connect(&theme, &theme::Theme::schemeChanged, &accent, [&theme, &accent] {
+        accent.setActiveScheme(theme.dark() ? theme::Scheme::Dark : theme::Scheme::Light);
+    });
     QObject::connect(&accent, &theme::AccentEngine::seedChanged, &theme,
                      [&theme](std::optional<color::OkLch> seed) { theme.setArtworkSeed(seed); });
 
@@ -602,37 +616,59 @@ int main(int argc, char** argv)
     QObject::connect(&player, &media::PlaybackController::problem, &appController, [&appController](int code) {
         appController.showToast(QStringLiteral("error"), i18n::errorMessage(static_cast<ErrorCode>(code)));
     });
-    // The current track's cover drives the accent palette and the backdrop.
-    QObject::connect(
-        &player, &media::PlaybackController::trackChanged, &accent, [&player, &accent, &cache, &localSources] {
-            const QString url = player.artworkUrl();
-            if (url.isEmpty()) {
-                return;
-            }
-            const QUrl parsed(url);
-            if (parsed.isLocalFile()) {
-                const QString localPath = parsed.toLocalFile();
-                if (localSources.ownsCoverFile(localPath)) {
-                    QThreadPool::globalInstance()->start([&accent, &player, localPath, url] {
-                        QImage img(localPath);
-                        if (img.isNull()) {
-                            return;
+    // The current track's cover drives the accent palette and the backdrop. When the window is minimized or hidden
+    // in the tray, skip cover decodes and analysis until the window is presented again.
+    struct AccentFetchState {
+        bool deferred = false;
+        net::RequestHandle handle;
+    };
+    const auto accentFetch = std::make_shared<AccentFetchState>();
+    const auto updateAccentArtwork = [&player, &accent, &cache, &localSources, accentFetch] {
+        const QString url = player.artworkUrl();
+        if (url.isEmpty()) {
+            accentFetch->deferred = false;
+            accentFetch->handle.cancel();
+            return;
+        }
+        if (!accent.uiVisible()) {
+            accentFetch->deferred = true;
+            accentFetch->handle.cancel();
+            return;
+        }
+        accentFetch->deferred = false;
+        accentFetch->handle.cancel();
+        const QUrl parsed(url);
+        if (parsed.isLocalFile()) {
+            const QString localPath = parsed.toLocalFile();
+            if (localSources.ownsCoverFile(localPath)) {
+                QThreadPool::globalInstance()->start([&accent, &player, localPath, url] {
+                    QImage img(localPath);
+                    if (img.isNull()) {
+                        return;
+                    }
+                    handoff::post(&accent, [&accent, &player, url, img = std::move(img)] {
+                        if (url == player.artworkUrl()) {
+                            accent.setArtwork(url, img);
                         }
-                        handoff::post(&accent, [&accent, &player, url, img = std::move(img)] {
-                            if (url == player.artworkUrl()) {
-                                accent.setArtwork(url, img);
-                            }
-                        });
                     });
-                }
-                return;
+                });
             }
+            return;
+        }
+        accentFetch->handle =
             cache.images().request(parsed, QSize(500, 500), &accent, [&accent, &player, url](Result<QImage> image) {
                 if (image && url == player.artworkUrl()) {
                     accent.setArtwork(url, *image);
                 }
             });
-        });
+    };
+    QObject::connect(&player, &media::PlaybackController::trackChanged, &accent, updateAccentArtwork);
+    QObject::connect(&accent, &theme::AccentEngine::uiVisibleChanged, &accent,
+                     [&accent, accentFetch, updateAccentArtwork] {
+                         if (accent.uiVisible() && accentFetch->deferred) {
+                             updateAccentArtwork();
+                         }
+                     });
     QString runtimeDir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
     if (runtimeDir.isEmpty()) {
         runtimeDir = paths.cacheDir;
@@ -656,14 +692,19 @@ int main(int argc, char** argv)
         }
     });
     // Another app (a video in the browser) started playing: pause, when that is wanted.
+    // Only stay subscribed to session D-Bus while we are actually playing (zero bus wakeups while paused/idle).
     media::OtherPlayers otherPlayers(QDBusConnection::sessionBus());
-    otherPlayers.setEnabled(store.boolValue(settings::keys::PauseForOthers));
+    const auto syncOtherPlayers = [&otherPlayers, &store, &player] {
+        otherPlayers.setEnabled(store.boolValue(settings::keys::PauseForOthers) && player.playing());
+    };
+    syncOtherPlayers();
     QObject::connect(&store, &settings::SettingsStore::valueChanged, &otherPlayers,
-                     [&otherPlayers, &store](const QString& key) {
+                     [syncOtherPlayers](const QString& key) {
                          if (key == QLatin1StringView(settings::keys::PauseForOthers)) {
-                             otherPlayers.setEnabled(store.boolValue(settings::keys::PauseForOthers));
+                             syncOtherPlayers();
                          }
                      });
+    QObject::connect(&player, &media::PlaybackController::stateChanged, &otherPlayers, syncOtherPlayers);
     QObject::connect(&otherPlayers, &media::OtherPlayers::startedPlaying, &player, [&player] {
         if (player.playing()) {
             player.pause();
@@ -744,7 +785,9 @@ int main(int argc, char** argv)
                      &ui::AppController::reportConfigIssues);
     QObject::connect(&config, &settings::ConfigFile::saveFailed, &appController,
                      &ui::AppController::reportConfigSaveFailed);
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
     config.setHotReloadEnabled(true);
+#endif
 
     auto engine = std::make_unique<QQmlApplicationEngine>();
     // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): QQmlEngine takes ownership of image providers

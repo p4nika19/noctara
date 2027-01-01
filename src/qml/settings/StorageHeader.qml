@@ -53,7 +53,16 @@ Column {
         confirm.open()
     }
 
-    Component.onCompleted: Storage.refresh()
+    Component.onCompleted: {
+        if (typeof Storage.beginWatching === "function")
+            Storage.beginWatching()
+        else
+            Storage.refresh()
+    }
+    Component.onDestruction: {
+        if (typeof Storage.endWatching === "function")
+            Storage.endWatching()
+    }
 
     Text {
         topPadding: Theme.space.lg

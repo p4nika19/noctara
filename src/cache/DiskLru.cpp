@@ -27,6 +27,27 @@ bool validName(QByteArrayView name)
            std::ranges::all_of(name, [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
 }
 
+int hexNibble(char c) noexcept
+{
+    if (c >= '0' && c <= '9') {
+        return c - '0';
+    }
+    if (c >= 'a' && c <= 'f') {
+        return 10 + (c - 'a');
+    }
+    return -1;
+}
+
+int bucketIndex(QByteArrayView name) noexcept
+{
+    if (name.size() < 2) {
+        return -1;
+    }
+    const int hi = hexNibble(name[0]);
+    const int lo = hexNibble(name[1]);
+    return (hi >= 0 && lo >= 0) ? ((hi * 16) + lo) : -1;
+}
+
 }  // namespace
 
 std::int64_t unixNow()
@@ -132,8 +153,14 @@ Result<void> DiskLru::put(const QByteArray& name, QByteArrayView data)
     if (m_budget <= 0 || data.size() > m_budget) {
         return fail(ErrorCode::NoSpace, "larger than the tier's budget");
     }
-    if (auto dir = ensureDirectory(m_directory + u'/' + QString::fromLatin1(name.first(2))); !dir) {
-        return dir;
+    const int bucket = bucketIndex(name);
+    if (bucket < 0 || !m_bucketCreated[static_cast<std::size_t>(bucket)]) {
+        if (auto dir = ensureDirectory(m_directory + u'/' + QString::fromLatin1(name.first(2))); !dir) {
+            return dir;
+        }
+        if (bucket >= 0) {
+            m_bucketCreated[static_cast<std::size_t>(bucket)] = true;
+        }
     }
     markUnflushed();
     Result<void> written = m_ops.writeFile(pathFor(name), data);
@@ -169,6 +196,7 @@ void DiskLru::clear()
     QFile::remove(m_directory + u'/' + QLatin1StringView(kIndexName));
     QFile::remove(m_directory + u'/' + QLatin1StringView(kUnflushedName));
     m_ledger.clear();
+    m_bucketCreated.fill(false);
     m_dirty = false;
     m_marked = false;
 }

@@ -9,6 +9,15 @@ Column {
     spacing: Theme.space.sm
     topPadding: Theme.space.xl
 
+    Component.onCompleted: {
+        if (typeof Network.beginDiagnostics === "function")
+            Network.beginDiagnostics()
+    }
+    Component.onDestruction: {
+        if (typeof Network.endDiagnostics === "function")
+            Network.endDiagnostics()
+    }
+
     Item {
         width: root.width
         height: Math.max(titles.implicitHeight, copy.implicitHeight)

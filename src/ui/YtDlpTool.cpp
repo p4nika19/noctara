@@ -276,34 +276,53 @@ QString YtDlpTool::managedPath() const
 #endif
 }
 
+void YtDlpTool::invalidatePathCache() const noexcept
+{
+    m_pathCached = false;
+    m_managedCached = false;
+    m_executableCached.clear();
+}
+
 bool YtDlpTool::managedInstalled() const
 {
-    const QString path = managedPath();
-    if (path.isEmpty()) {
-        return false;
+    if (!m_pathCached) {
+        (void)executablePath();
     }
-    const QFileInfo info(path);
-    return info.isFile() && info.isExecutable();
+    return m_managedCached;
 }
 
 QString YtDlpTool::executablePath() const
 {
-    if (managedInstalled()) {
-        return managedPath();
+    if (m_pathCached) {
+        return m_executableCached;
+    }
+    m_pathCached = true;
+    m_managedCached = false;
+    m_executableCached.clear();
+    const QString managed = managedPath();
+    if (!managed.isEmpty()) {
+        const QFileInfo info(managed);
+        if (info.isFile() && info.isExecutable()) {
+            m_managedCached = true;
+            m_executableCached = managed;
+            return m_executableCached;
+        }
     }
     if (const QString found = QStandardPaths::findExecutable(QStringLiteral("yt-dlp")); !found.isEmpty()) {
-        return found;
+        m_executableCached = found;
+        return m_executableCached;
     }
 #if defined(Q_OS_MACOS)
     for (const QString& candidate :
          {QStringLiteral("/opt/homebrew/bin/yt-dlp"), QStringLiteral("/usr/local/bin/yt-dlp")}) {
         const QFileInfo info(candidate);
         if (info.isFile() && info.isExecutable()) {
-            return candidate;
+            m_executableCached = candidate;
+            return m_executableCached;
         }
     }
 #endif
-    return {};
+    return m_executableCached;
 }
 
 Result<QUrl> YtDlpTool::validateYouTubeUrl(const QString& input)
@@ -591,6 +610,7 @@ void YtDlpTool::finishInstall(bool ok, const QString& errorMessage, bool suggest
         m_installPartPath.clear();
     }
     if (ok) {
+        invalidatePathCache();
         Q_EMIT availabilityChanged();
     }
     Q_EMIT installFinished(ok, errorMessage, suggestDirect);

@@ -302,15 +302,14 @@ QByteArray serializeConfig(const Schema& schema, const ValueMap& userValues, std
     // Unknown root-level values go before the first table header; after it they would belong to that table.
     appendUnknownLeaves(out, unknown);
 
-    for (const Section& section : schema.sections()) {
+    const auto sections = schema.sections();
+    for (std::size_t s = 0; s < sections.size(); ++s) {
+        const Section& section = sections[s];
         out += QStringLiteral("\n[%1]\n").arg(latin(section.id));
         appendComment(out, QString::fromUtf8(section.label) + QStringLiteral(" - ") +
                                QString::fromUtf8(section.description));
-        for (std::size_t i = 0; i < schema.size(); ++i) {
+        for (const std::size_t i : schema.definitionsInSection(s)) {
             const Definition& def = schema.at(i);
-            if (def.sectionId() != section.id) {
-                continue;
-            }
             out += u'\n';
             appendComment(out, def.description == nullptr ? QString::fromUtf8(def.label)
                                                           : QString::fromUtf8(def.label) + QStringLiteral(": ") +

@@ -58,7 +58,8 @@ private:
     std::vector<QString> m_folded;  // cached folded haystack per source entry
     bool m_foldedDirty = true;
     bool m_queued = false;
-    bool m_hydrating = false;  // the source's stubs were asked for (once per source)
+    bool m_hydrating = false;     // the source's stubs were asked for (once per source)
+    bool m_stubsChecked = false;  // scanned current entries for stubs already
     QList<QMetaObject::Connection> m_connections;
 };
 

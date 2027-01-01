@@ -58,6 +58,7 @@ SessionStore::SessionStore(QString path, QObject* parent)
 {
     m_writer.setMaxThreadCount(1);  // saves land in order
     m_timer.setSingleShot(true);
+    m_timer.setTimerType(Qt::VeryCoarseTimer);
     m_timer.setInterval(kDebounce);
     connect(&m_timer, &QTimer::timeout, this, &SessionStore::flush);
     m_saved = load();
@@ -82,9 +83,11 @@ SessionState SessionStore::load() const
 void SessionStore::save(const SessionState& state)
 {
     m_pending = state;
-    if (!m_path.isEmpty()) {
-        m_timer.start();
+    if (m_path.isEmpty() || m_pending == m_saved) {
+        m_timer.stop();
+        return;
     }
+    m_timer.start();
 }
 
 void SessionStore::flush()
@@ -95,10 +98,7 @@ void SessionStore::flush()
     }
     m_saved = m_pending;
     m_writer.start([path = m_path, data = m_pending.toJson()] {
-        Result<void> written = ensureDirectory(path.section(u'/', 0, -2));
-        if (written) {
-            written = writeFileAtomic(path, data, 0600, Durability::Atomic);
-        }
+        const Result<void> written = writeFileAtomic(path, data, 0600, Durability::Atomic);
         if (!written) {
             qCWarning(lcMedia).noquote() << "could not save the player state:"
                                          << QString::fromStdString(written.error().describe());

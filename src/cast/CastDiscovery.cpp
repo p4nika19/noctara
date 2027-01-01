@@ -3,6 +3,7 @@
 #include "core/Log.hpp"
 
 #include <QNetworkInterface>
+#include <QSet>
 
 #include <algorithm>
 #include <array>
@@ -243,10 +244,11 @@ CastDeviceKind classifyCastDevice(std::uint32_t capabilities, const QString& mod
 CastDiscovery::CastDiscovery(QObject* parent)
     : QObject(parent)
 {
+    m_refreshTimer.setTimerType(Qt::VeryCoarseTimer);
     m_refreshTimer.setInterval(kPeriodicScanMs);
     connect(&m_refreshTimer, &QTimer::timeout, this, [this] {
         pruneStale();
-        if (m_enabled) {
+        if (m_enabled && m_scanning) {
             sendQuery();
         }
     });
@@ -263,10 +265,31 @@ void CastDiscovery::setEnabled(bool enabled)
         return;
     }
     m_enabled = enabled;
-    if (m_enabled) {
-        startSockets();
+    syncActiveState();
+}
+
+void CastDiscovery::setScanning(bool scanning)
+{
+    if (m_scanning == scanning) {
+        return;
+    }
+    m_scanning = scanning;
+    syncActiveState();
+}
+
+void CastDiscovery::syncActiveState()
+{
+    const bool active = m_enabled && m_scanning;
+    if (active) {
+        const bool wasInactive = !m_multicastSocket && m_unicastSockets.empty();
+        if (wasInactive) {
+            m_scanStartedMs = QDateTime::currentMSecsSinceEpoch();
+            startSockets();
+        }
         sendQuery();
-        m_refreshTimer.start();
+        if (!m_refreshTimer.isActive()) {
+            m_refreshTimer.start();
+        }
     } else {
         m_refreshTimer.stop();
         stopSockets();
@@ -275,10 +298,11 @@ void CastDiscovery::setEnabled(bool enabled)
 
 void CastDiscovery::refresh()
 {
-    if (!m_enabled) {
+    if (!m_enabled || !m_scanning) {
         return;
     }
     if (!m_multicastSocket && m_unicastSockets.empty()) {
+        m_scanStartedMs = QDateTime::currentMSecsSinceEpoch();
         startSockets();
     }
     pruneStale();
@@ -456,12 +480,17 @@ void CastDiscovery::ingestPacket(const QByteArray& packet, const QHostAddress& s
     }
     const std::int64_t now = QDateTime::currentMSecsSinceEpoch();
     QList<QString> touchedServices;
+    QSet<QString> updatedHosts;
 
     // Pass 1: collect A records (hostname -> IPv4).
     for (const MdnsRecord& rec : records) {
         if (rec.type == static_cast<std::uint16_t>(MdnsRecord::Type::A) && !rec.address.isNull() &&
             rec.address.protocol() == QAbstractSocket::IPv4Protocol) {
-            m_hosts.insert(normalizeDnsName(rec.name), rec.address);
+            const QString host = normalizeDnsName(rec.name);
+            if (m_hosts.value(host) != rec.address) {
+                m_hosts.insert(host, rec.address);
+                updatedHosts.insert(host);
+            }
         }
     }
 
@@ -500,10 +529,12 @@ void CastDiscovery::ingestPacket(const QByteArray& packet, const QHostAddress& s
         }
     }
 
-    // Also update any previously discovered service whose hostname just got an A record.
-    for (auto it = m_services.constBegin(); it != m_services.constEnd(); ++it) {
-        if (!it->hostName.isEmpty() && m_hosts.contains(it->hostName) && !touchedServices.contains(it.key())) {
-            touchedServices.append(it.key());
+    // Also update any previously discovered service whose hostname just got a new or changed A record.
+    if (!updatedHosts.isEmpty()) {
+        for (auto it = m_services.constBegin(); it != m_services.constEnd(); ++it) {
+            if (!it->hostName.isEmpty() && updatedHosts.contains(it->hostName) && !touchedServices.contains(it.key())) {
+                touchedServices.append(it.key());
+            }
         }
     }
 
@@ -575,6 +606,10 @@ void CastDiscovery::rebuildDevice(const PartialService& svc, const QHostAddress&
 void CastDiscovery::pruneStale()
 {
     const std::int64_t now = QDateTime::currentMSecsSinceEpoch();
+    // Give devices time to answer after waking discovery from idle before evicting cached entries.
+    if (m_scanStartedMs > 0 && now - m_scanStartedMs < 15'000) {
+        return;
+    }
     bool removed = false;
     for (auto it = m_devices.begin(); it != m_devices.end();) {
         if (!it->manual && now - it->lastSeenMs > kStaleTimeoutMs) {

@@ -14,6 +14,7 @@ Item {
     id: root
 
     required property Item source
+    property bool liveCapture: true
     // Texture provider with the blurred backdrop, sampled by the glass panels.
     readonly property Item output: gaussian ? vertical : up0
 
@@ -32,12 +33,13 @@ Item {
         id: capture
         width: 0
         height: 0
+        live: root.liveCapture
         sourceItem: root.source
         textureSize: root.captureSize
         smooth: true
     }
 
-    // One blur pass: a hidden shader item rendered into its own texture.
+    // One blur pass: a hidden opaque shader item rendered into its own texture; unused passes are unloaded.
     component Pass: ShaderEffectSource {
         id: pass
         property bool used: true
@@ -51,19 +53,27 @@ Item {
         height: 0
         smooth: true
         hideSource: true
+        live: root.liveCapture && used
         textureSize: size
-        sourceItem: used ? effect : null
-        readonly property ShaderEffect effect: ShaderEffect {
+        sourceItem: used ? effectLoader.item : null
+        readonly property Loader effectLoader: Loader {
             parent: root
+            active: pass.used
             width: root.width
             height: root.height
             visible: false
-            property Item source: pass.input
-            property vector2d texel: Qt.vector2d(1 / Math.max(1, pass.inputSize.width), 1 / Math.max(1, pass.inputSize.height))
-            property real offset: pass.amount
-            property vector2d direction: pass.direction
-            property real sigma: pass.amount
-            fragmentShader: pass.shader
+            sourceComponent: ShaderEffect {
+                width: root.width
+                height: root.height
+                blending: false
+                property Item source: pass.input
+                property vector2d texel: Qt.vector2d(1 / Math.max(1, pass.inputSize.width),
+                                                     1 / Math.max(1, pass.inputSize.height))
+                property real offset: pass.amount
+                property vector2d direction: pass.direction
+                property real sigma: pass.amount
+                fragmentShader: pass.shader
+            }
         }
     }
 

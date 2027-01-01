@@ -28,6 +28,7 @@ T.Slider {
         Shadow {
             anchors.fill: fill
             z: -1
+            active: Graphics.hardware && control.glow && Theme.glass.glowProgress
             radius: fill.radius
             blur: 16 * Theme.scale
             color: Qt.rgba(Theme.colors.accent.r, Theme.colors.accent.g, Theme.colors.accent.b,

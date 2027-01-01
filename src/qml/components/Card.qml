@@ -53,7 +53,7 @@ Item {
             width: Theme.space.controlHeightSmall
             height: width
             iconSize: Theme.space.iconSizeSmall
-            visible: root.kind === "track" && root.canLike
+            visible: root.kind === "track" && root.canLike && opacity > 0
             opacity: root.liked || area.containsMouse || hovered || activeFocus ? 1 : 0
             enabled: opacity > 0
             Behavior on opacity { NumberAnimation { duration: Theme.motion.fast } }
@@ -67,7 +67,7 @@ Item {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.margins: Theme.space.sm
-            visible: root.kind !== "user" && !root.protectedMedia
+            visible: root.kind !== "user" && !root.protectedMedia && opacity > 0
             opacity: area.containsMouse || hovered || activeFocus || cardLikeButton.hovered ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.motion.fast } }
             material: "primary"

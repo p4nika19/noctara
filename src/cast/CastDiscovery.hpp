@@ -78,6 +78,9 @@ public:
 
     void setEnabled(bool enabled);
     [[nodiscard]] bool enabled() const noexcept { return m_enabled; }
+    // Controls whether multicast/unicast UDP sockets and periodic scans are active (preserves cached devices when off).
+    void setScanning(bool scanning);
+    [[nodiscard]] bool scanning() const noexcept { return m_scanning; }
 
     // Sends an immediate mDNS browse query across active LAN interfaces.
     void refresh();
@@ -105,6 +108,7 @@ private:
         std::int64_t updatedMs = 0;
     };
 
+    void syncActiveState();
     void startSockets();
     void stopSockets();
     void sendQuery();
@@ -113,6 +117,8 @@ private:
     void pruneStale();
 
     bool m_enabled = false;
+    bool m_scanning = true;
+    std::int64_t m_scanStartedMs = 0;
     std::unique_ptr<QUdpSocket> m_multicastSocket;
     std::vector<std::unique_ptr<QUdpSocket>> m_unicastSockets;
     QTimer m_refreshTimer;

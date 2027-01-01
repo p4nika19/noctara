@@ -15,9 +15,11 @@
 #include <QUrl>
 
 #include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <stop_token>
 #include <thread>
@@ -129,6 +131,8 @@ private:
         std::atomic<bool> finished{false};
         std::atomic<qint64> queuedBytes{0};
         std::atomic<qint64> socketBytes{0};
+        std::mutex wakeMutex;
+        std::condition_variable_any wakeCv;
         CastMediaServer* server = nullptr;
         QPointer<QTcpSocket> socket;
     };

@@ -66,6 +66,7 @@ SecretServiceStore::SecretServiceStore(std::unique_ptr<IKeyring> keyring, QStrin
     , m_keyring(std::move(keyring))
 {
     m_pool.setMaxThreadCount(1);  // keeps keyring operations in order
+    m_pool.setExpiryTimeout(15'000);
     if (!encryptedDirectory.isEmpty()) {
         m_file = std::make_unique<EncryptedFileSecretStore>(std::move(encryptedDirectory));
         m_fileAvailable = true;

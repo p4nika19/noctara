@@ -40,6 +40,7 @@ public:
     void setGain(double gain) override;
     void setCrossfade(std::int64_t ms) override;
     void setNormalization(NormalizationConfig config) override;
+    void setUiVisible(bool visible) override;
     void setVisualizerEnabled(bool enabled) override;
     [[nodiscard]] bool supportsAudioSamples() const override { return true; }
     [[nodiscard]] std::size_t copyAudioSamples(std::span<float> out, int* sampleRate = nullptr) override;
@@ -52,6 +53,8 @@ public:
     // Decoded audio kept ahead of the device beyond the crossfade.
     static constexpr std::int64_t kRingMs = 2000;
     static constexpr std::chrono::milliseconds kTick{100};
+    static constexpr std::chrono::milliseconds kSteadyTick{250};
+    static constexpr std::chrono::milliseconds kBackgroundTick{1000};
 
 private:
     struct Slot {
@@ -77,6 +80,7 @@ private:
     void dropNext();
     [[nodiscard]] Slot* slotFor(std::uint64_t serial);
     void tick();
+    void updateTickerInterval();
     void setState(BackendState state);
     void setBuffering(bool buffering);
     void fail(const Error& error);
@@ -101,6 +105,7 @@ private:
     std::int64_t m_crossfadeMs = 0;
     double m_gain = 1.0;
     NormalizationConfig m_normalization;
+    bool m_uiVisible = true;
     bool m_visualizerEnabled = false;
     QTimer m_ticker;
 };

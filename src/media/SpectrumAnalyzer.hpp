@@ -6,11 +6,13 @@
 
 namespace noctara::media {
 
-// Lightweight 1024-point Hann-windowed radix-2 FFT that maps live mono PCM into 32 logarithmically spaced
-// perceptual frequency bands in [0, 1], with time-constant-based attack/release smoothing. Pure C++, zero allocations.
+// Lightweight 1024-point Hann-windowed real-to-complex FFT (computed via a 512-point packed complex FFT) that
+// maps live mono PCM into 32 logarithmically spaced perceptual frequency bands in [0, 1], with time-constant-based
+// attack/release smoothing. Pure C++, zero allocations.
 class SpectrumAnalyzer {
 public:
     static constexpr std::size_t kFftSize = 1024;
+    static constexpr std::size_t kHalfFft = kFftSize / 2;
     static constexpr std::size_t kBandCount = 32;
 
     SpectrumAnalyzer();
@@ -39,13 +41,14 @@ private:
     void smoothToward(const std::array<float, kBandCount>& target, float dtSeconds) noexcept;
 
     std::array<float, kFftSize> m_window{};
-    std::array<std::size_t, kFftSize> m_bitRev{};
-    std::array<float, kFftSize / 2> m_twiddleReal{};
-    std::array<float, kFftSize / 2> m_twiddleImag{};
+    std::array<std::size_t, kHalfFft> m_bitRev{};
+    std::array<float, kHalfFft> m_twiddleReal{};
+    std::array<float, kHalfFft> m_twiddleImag{};
     std::array<BandSpec, kBandCount> m_bandMap{};
     int m_cachedSampleRate = 0;
-    std::array<float, kFftSize> m_real{};
-    std::array<float, kFftSize> m_imag{};
+    std::array<float, kHalfFft> m_real{};
+    std::array<float, kHalfFft> m_imag{};
+    std::array<float, kHalfFft> m_magSq{};
     std::array<float, kBandCount> m_bands{};
 };
 

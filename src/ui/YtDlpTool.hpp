@@ -70,6 +70,7 @@ public:
     [[nodiscard]] bool available() const { return !executablePath().isEmpty(); }
     [[nodiscard]] bool managedInstalled() const;
     [[nodiscard]] QString managedPath() const;
+    void invalidatePathCache() const noexcept;
     [[nodiscard]] bool installing() const noexcept { return m_installing; }
     [[nodiscard]] bool busy() const noexcept { return m_process != nullptr; }
 
@@ -108,6 +109,9 @@ private:
     std::function<net::ProxyConfig()> m_proxyProvider;
     QString m_cookiesBrowser;
     QString m_cookiesFile;
+    mutable bool m_pathCached = false;
+    mutable bool m_managedCached = false;
+    mutable QString m_executableCached;
 
     // Active managed installer state.
     bool m_installing = false;

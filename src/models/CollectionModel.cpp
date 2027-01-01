@@ -5,15 +5,25 @@
 
 #include <algorithm>
 #include <ranges>
+#include <type_traits>
+#include <utility>
 
 namespace noctara::models {
 
 namespace {
 
+static_assert(std::is_same_v<std::variant_alternative_t<0, api::Item>, api::Track>,
+              "api::Track must remain index 0 in api::Item");
+
 // Ids are unique per kind only.
 quint64 identity(const api::Entry& entry)
 {
     return (static_cast<quint64>(api::itemId(entry.item)) << 2U) | static_cast<quint64>(entry.item.index());
+}
+
+quint64 trackIdentity(api::Id id) noexcept
+{
+    return static_cast<quint64>(id) << 2U;
 }
 
 QVariant count(std::int64_t value)
@@ -166,6 +176,12 @@ CollectionModel::CollectionModel(api::IApiClient& client, QObject* parent)
     });
 }
 
+CollectionModel::~CollectionModel()
+{
+    m_request.cancel();
+    cancelCovers();
+}
+
 void CollectionModel::setLocalSources(api::LocalSourceStore* sources)
 {
     if (m_localSources == sources) {
@@ -199,7 +215,7 @@ void CollectionModel::applyLocalSources(std::vector<api::Entry>& entries) const
 
 void CollectionModel::onLocalSourceChanged(qint64 trackId)
 {
-    if (m_localSources == nullptr) {
+    if (m_localSources == nullptr || !m_seen.contains(trackIdentity(trackId))) {
         return;
     }
     for (int row = 0; row < count(); ++row) {
@@ -274,12 +290,12 @@ void CollectionModel::clear()
 {
     Q_EMIT sourceReset();
     m_request.cancel();
+    cancelCovers();
     m_externalRetry = nullptr;
     ++m_generation;
     m_next.clear();
     m_requested.clear();
     m_wanted.clear();
-    m_coverQueue.clear();
     m_coverAsked.clear();
     m_fresh.clear();
     m_freshSeen.clear();
@@ -311,6 +327,7 @@ void CollectionModel::reload()
     }
     // The old rows stay until the first page arrives, so a refresh does not flash an empty list.
     m_request.cancel();
+    cancelCovers();
     ++m_generation;
     m_coverAsked.clear();
     if (m_store == nullptr) {
@@ -518,26 +535,41 @@ void CollectionModel::applyEntries(std::vector<api::Entry> fresh)
         // 3. Walk the fresh list: matching rows take the fresh data, missing ones are inserted in runs.
         m_entries.reserve(fresh.size());
         std::size_t row = 0;
-        int firstUpdated = -1;
-        int lastUpdated = -1;
+        std::vector<std::pair<int, int>> updatedRuns;
+        int runStart = -1;
+        int runEnd = -1;
+        const auto flushRun = [&] {
+            if (runStart >= 0) {
+                updatedRuns.emplace_back(runStart, runEnd);
+                runStart = -1;
+                runEnd = -1;
+            }
+        };
         for (std::size_t i = 0; i < fresh.size();) {
             if (row < m_entries.size() && identity(m_entries[row]) == identity(fresh[i])) {
                 // A stub never replaces a track already known in full (a playlist's later tracks).
                 const auto* incoming = std::get_if<api::Track>(&fresh[i].item);
                 const auto* known = std::get_if<api::Track>(&m_entries[row].item);
+                bool displayChanged = false;
                 if (incoming == nullptr || !incoming->stub || known == nullptr || known->stub) {
-                    const bool displayChanged = !sameModelRoles(m_entries[row], fresh[i]);
+                    displayChanged = !sameModelRoles(m_entries[row], fresh[i]);
                     m_entries[row] = std::move(fresh[i]);
-                    if (displayChanged) {
-                        const auto r = static_cast<int>(row);
-                        firstUpdated = firstUpdated < 0 ? r : std::min(firstUpdated, r);
-                        lastUpdated = std::max(lastUpdated, r);
+                }
+                if (displayChanged) {
+                    const auto r = static_cast<int>(row);
+                    if (runStart < 0) {
+                        runStart = r;
                     }
+                    runEnd = r;
+                } else {
+                    flushRun();
                 }
                 ++row;
                 ++i;
                 continue;
             }
+            // All updated rows so far precede `first`, so inserting here never shifts prior runs.
+            flushRun();
             std::size_t end = i;
             while (end < fresh.size() &&
                    (row >= m_entries.size() || identity(m_entries[row]) != identity(fresh[end]))) {
@@ -550,17 +582,12 @@ void CollectionModel::applyEntries(std::vector<api::Entry> fresh)
                              std::make_move_iterator(fresh.begin() + static_cast<std::ptrdiff_t>(i)),
                              std::make_move_iterator(fresh.begin() + static_cast<std::ptrdiff_t>(end)));
             endInsertRows();
-            if (firstUpdated >= first) {
-                firstUpdated += inserted;
-            }
-            if (lastUpdated >= first) {
-                lastUpdated += inserted;
-            }
             row += end - i;
             i = end;
         }
+        flushRun();
         m_seen = std::move(keys);
-        if (firstUpdated >= 0 && lastUpdated >= firstUpdated) {
+        for (const auto& [firstUpdated, lastUpdated] : updatedRuns) {
             Q_EMIT dataChanged(index(firstUpdated), index(lastUpdated));
         }
     }
@@ -823,30 +850,49 @@ void CollectionModel::requestCover(api::Id id) const
     }
 }
 
+void CollectionModel::cancelCovers()
+{
+    m_coverQueue.clear();
+    for (auto it = m_coverHandles.begin(); it != m_coverHandles.end(); ++it) {
+        it.value().cancel();
+    }
+    m_coverHandles.clear();
+    m_coverRequests = 0;
+}
+
 void CollectionModel::fetchCovers()
 {
     m_coverQueued = false;
+    const int generation = m_generation;
     while (m_coverRequests < kCoverRequests && !m_coverQueue.isEmpty()) {
         const api::Id id = m_coverQueue.takeFirst();
         ++m_coverRequests;
-        (void)api::fetch(m_client, api::endpoints::playlist(id), this, [this, id](Result<api::Playlist> playlist) {
-            --m_coverRequests;
-            if (!playlist && playlist.error().code != ErrorCode::NotFound) {
-                m_coverAsked.remove(id);  // transient/offline failure: retryable later
-            }
-            const QString cover = playlist ? playlist->artwork() : QString();
-            for (int row = 0; row < count() && !cover.isEmpty(); ++row) {
-                auto* listed = std::get_if<api::Playlist>(&m_entries[static_cast<std::size_t>(row)].item);
-                if (listed != nullptr && listed->id == id) {
-                    listed->artworkUrl = cover;  // remembered with the list (and in its snapshot)
-                    Q_EMIT dataChanged(index(row), index(row), {ArtworkRole, ThumbnailRole});
-                    if (m_store != nullptr && m_synced) {
-                        m_resave.start();
+        net::RequestHandle handle = api::fetch(
+            m_client, api::endpoints::playlist(id), this, [this, id, generation](Result<api::Playlist> playlist) {
+                if (generation != m_generation) {
+                    return;
+                }
+                m_coverHandles.remove(id);
+                --m_coverRequests;
+                if (!playlist && playlist.error().code != ErrorCode::NotFound) {
+                    m_coverAsked.remove(id);  // transient/offline failure: retryable later
+                }
+                const QString cover = playlist ? playlist->artwork() : QString();
+                for (int row = 0; row < count() && !cover.isEmpty(); ++row) {
+                    auto* listed = std::get_if<api::Playlist>(&m_entries[static_cast<std::size_t>(row)].item);
+                    if (listed != nullptr && listed->id == id) {
+                        listed->artworkUrl = cover;  // remembered with the list (and in its snapshot)
+                        Q_EMIT dataChanged(index(row), index(row), {ArtworkRole, ThumbnailRole});
+                        if (m_store != nullptr && m_synced) {
+                            m_resave.start();
+                        }
                     }
                 }
-            }
-            fetchCovers();
-        });
+                fetchCovers();
+            });
+        if (generation == m_generation && m_coverRequests > 0) {
+            m_coverHandles.insert(id, std::move(handle));
+        }
     }
 }
 

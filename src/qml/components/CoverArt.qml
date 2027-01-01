@@ -37,8 +37,9 @@ Item {
         asynchronous: true
         fillMode: root.fillMode
         clip: true
-        sourceSize: Qt.size(Math.ceil(root.width * Screen.devicePixelRatio),
-                            Math.ceil(root.height * Screen.devicePixelRatio))
+        // Quantize decode dimensions upward to 64 px steps so window resizes reuse cached textures cleanly.
+        sourceSize: Qt.size(Math.ceil(Math.max(1, root.width * Screen.devicePixelRatio) / 64) * 64,
+                            Math.ceil(Math.max(1, root.height * Screen.devicePixelRatio) / 64) * 64)
         source: root.source.toString().length > 0 && root.width > 0
                 ? "image://cover/mask/" + root.maskFraction.toFixed(3) + "/" + root.maskBox
                   + encodeURIComponent(root.source.toString())

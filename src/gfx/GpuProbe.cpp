@@ -76,7 +76,9 @@ void ProbeCache::save() const
         results.insert(apiName(api), result.toJson());
     }
     const QJsonObject root{{QStringLiteral("fingerprint"), m_fingerprint}, {QStringLiteral("results"), results}};
-    if (auto written = writeFileAtomic(m_path, QJsonDocument(root).toJson(QJsonDocument::Compact)); !written) {
+    if (auto written =
+            writeFileAtomic(m_path, QJsonDocument(root).toJson(QJsonDocument::Compact), 0600, Durability::Atomic);
+        !written) {
         qCInfo(lcGfx).noquote() << "could not save probe cache:" << QString::fromStdString(written.error().describe());
     }
 }

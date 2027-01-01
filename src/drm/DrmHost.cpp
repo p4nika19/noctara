@@ -214,6 +214,7 @@ void DrmHost::setBusy(bool busy)
 {
     m_busy = busy;
     updateIdleTimer();
+    updateHeartbeatTimer();
 }
 
 void DrmHost::warm()
@@ -317,7 +318,6 @@ bool DrmHost::start()
     qCInfo(lcDrm) << "protected player started, pid" << m_pid;
     setStatus(Status::Starting);
     m_lastPong.start();
-    m_heartbeatTimer.start(m_options.heartbeat);
     m_startTimer.start(m_options.startTimeout);
     write(
         QJsonObject{{QStringLiteral("type"), QStringLiteral("hello")}, {QStringLiteral("version"), protocolVersion()}});
@@ -428,6 +428,7 @@ void DrmHost::onMessage(const QJsonObject& message)
         qCInfo(lcDrm).noquote() << "protected player ready, Electron" << m_electronVersion;
         m_lastPong.restart();
         setStatus(Status::Ready);
+        updateHeartbeatTimer();
         Q_EMIT ready();
         return;
     }
@@ -462,8 +463,34 @@ void DrmHost::heartbeat()
         killGroup();  // the exit is reported as a crash
         return;
     }
+    // Skip sending a ping if the helper already sent a message (e.g. 250 ms position updates) recently.
+    const std::int64_t intervalMs = desiredHeartbeatInterval().count();
+    if (m_lastPong.elapsed() < (intervalMs * 4) / 5) {
+        return;
+    }
     m_pingSeq += 1;
     write(QJsonObject{{QStringLiteral("type"), QStringLiteral("ping")}, {QStringLiteral("seq"), m_pingSeq}});
+}
+
+std::chrono::milliseconds DrmHost::desiredHeartbeatInterval() const noexcept
+{
+    if (!m_busy && m_options.heartbeat >= std::chrono::seconds(1)) {
+        return std::max(m_options.heartbeat, m_options.heartbeatTimeout / 2);
+    }
+    return m_options.heartbeat;
+}
+
+void DrmHost::updateHeartbeatTimer()
+{
+    if (!running() || m_status != Status::Ready) {
+        m_heartbeatTimer.stop();
+        return;
+    }
+    const std::chrono::milliseconds interval = desiredHeartbeatInterval();
+    m_heartbeatTimer.setTimerType(interval >= std::chrono::seconds(1) ? Qt::VeryCoarseTimer : Qt::CoarseTimer);
+    if (!m_heartbeatTimer.isActive() || m_heartbeatTimer.interval() != static_cast<int>(interval.count())) {
+        m_heartbeatTimer.start(interval);
+    }
 }
 
 void DrmHost::onFinished()

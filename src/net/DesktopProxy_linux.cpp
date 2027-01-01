@@ -7,6 +7,7 @@
 
 #include <chrono>
 #include <proxy.h>
+#include <vector>
 
 namespace noctara::net {
 
@@ -81,6 +82,12 @@ public:
                 this, [callback, server = it->server] { callback(server); }, Qt::QueuedConnection);
             return;
         }
+        // Coalesce concurrent lookups for the same origin so cache expiry never causes a libproxy/PAC burst.
+        auto& waiters = m_inFlight[key];
+        waiters.push_back(std::move(callback));
+        if (waiters.size() > 1) {
+            return;
+        }
         // Query with scheme, host and port only: libproxy may hand the URL to a PAC script, which needs no path or
         // query.
         const QByteArray target = key.toUtf8() + '/';
@@ -93,7 +100,7 @@ public:
                 return std::nullopt;
             }
             return askLibproxy(factoryOf(m_factory), target);
-        }).then(this, [this, key, callback](const std::optional<ProxyServer>& server) {
+        }).then(this, [this, key](const std::optional<ProxyServer>& server) {
             const auto updatedNow = std::chrono::steady_clock::now();
             if (m_cache.size() >= 256) {
                 m_cache.removeIf([updatedNow](const auto& item) { return item.value().expires <= updatedNow; });
@@ -102,7 +109,10 @@ public:
                 }
             }
             m_cache.insert(key, {server, updatedNow + kDesktopCacheLifetime});
-            callback(server);
+            const auto pending = m_inFlight.take(key);
+            for (const auto& cb : pending) {
+                cb(server);
+            }
         });
     }
 
@@ -118,6 +128,7 @@ private:
     QThreadPool m_pool;
     std::shared_ptr<void> m_factory;  // pxProxyFactory*, created and used on the pool's single thread
     QHash<QString, Cached> m_cache;
+    QHash<QString, std::vector<std::function<void(std::optional<ProxyServer>)>>> m_inFlight;
 };
 
 }  // namespace

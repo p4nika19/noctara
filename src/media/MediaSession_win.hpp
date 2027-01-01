@@ -34,10 +34,7 @@ private:
     struct Impl;
     std::unique_ptr<Impl> m_impl;
     PlaybackController& m_player;
-    CoverFiles* m_covers;
     bool m_enabled = false;
-    QString m_artFile;
-    QString m_artFor;
 };
 
 }  // namespace noctara::media

@@ -46,6 +46,9 @@ public:
 
     void setEnabled(bool enabled);
     [[nodiscard]] bool enabled() const noexcept { return m_enabled; }
+    // Controls whether SSDP sockets and periodic scans are active (preserves cached devices when off).
+    void setScanning(bool scanning);
+    [[nodiscard]] bool scanning() const noexcept { return m_scanning; }
 
     void refresh();
 
@@ -60,6 +63,12 @@ Q_SIGNALS:
     void devicesChanged();
 
 private:
+    struct CachedLocation {
+        QString deviceId;
+        std::int64_t fetchedMs = 0;
+    };
+
+    void syncActiveState();
     void startSockets();
     void stopSockets();
     void sendSearch();
@@ -69,10 +78,13 @@ private:
     void pruneStale();
 
     bool m_enabled = false;
+    bool m_scanning = true;
+    std::int64_t m_scanStartedMs = 0;
     std::vector<std::unique_ptr<QUdpSocket>> m_sockets;
     QNetworkAccessManager m_http;
     QTimer m_refreshTimer;
     QSet<QString> m_inFlightLocations;
+    QHash<QString, CachedLocation> m_fetchedLocations;
     QHash<QString, CastDevice> m_devices;  // keyed by device id ("dlna:<udn>")
 };
 

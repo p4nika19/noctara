@@ -49,6 +49,9 @@ ImageCache::ImageCache(net::INetworkTransport& transport, FileOps& ops, std::int
 ImageCache::~ImageCache()
 {
     m_mailbox->close();
+    for (const PendingDownload& pending : std::as_const(m_pending)) {
+        pending.handle.cancel();
+    }
     waitDecodeJobs();
     m_decoding.clear();
     m_decodingByKey.clear();
@@ -108,6 +111,17 @@ ImageUsage ImageCache::usage() const
     usage.memoryBytes = m_memoryBytes;
     usage.memoryBudget = m_memoryBudget;
     return usage;
+}
+
+std::optional<QByteArray> ImageCache::encodedFromDisk(const QUrl& url)
+{
+    if (!m_disk || !url.isValid()) {
+        return std::nullopt;
+    }
+    if (Result<QByteArray> data = m_disk->get(nameFor(url.toEncoded()))) {
+        return std::move(*data);
+    }
+    return std::nullopt;
 }
 
 void ImageCache::setMemoryBudget(std::int64_t bytes)
@@ -178,37 +192,73 @@ std::optional<QImage> ImageCache::cached(const QUrl& url, QSize size)
     return it->second->second;
 }
 
-void ImageCache::request(const QUrl& url, QSize size, QObject* context, Callback done)
+net::RequestHandle ImageCache::request(const QUrl& url, QSize size, QObject* context, Callback done)
 {
     Waiter waiter;
     waiter.size = size;
-    waiter.channel = std::make_shared<net::ChannelPtr>(
-        net::makeChannel(context, std::make_shared<std::atomic<bool>>(false), thread()));
+    waiter.state = std::make_shared<net::RequestHandle::State>();
+    waiter.channel = std::make_shared<net::ChannelPtr>(net::makeChannel(context, waiter.state, thread()));
     waiter.done = std::make_shared<Callback>(std::move(done));
+    net::RequestHandle handle(waiter.state);
     if (std::optional<QImage> hit = cached(url, size)) {
         // Still delivered asynchronously, like every other result; the channel is released on the cache thread.
         (*waiter.channel)->post([done = waiter.done, image = std::move(*hit)] { (*done)(image); });
         m_mailbox->post([channel = waiter.channel] { channel->reset(); });
-        return;
+        return handle;
     }
     m_mailbox->post([this, url, waiter = std::move(waiter)] mutable { requestOnThread(url, std::move(waiter)); });
+    return handle;
 }
 
 void ImageCache::deliver(const Waiter& waiter, Result<QImage> result)
 {
-    (*waiter.channel)->post([done = waiter.done, result = std::move(result)] { (*done)(result); });
-    waiter.channel->reset();
+    if (waiter.state) {
+        waiter.state->clearOnCancel();
+    }
+    if (waiter.channel && *waiter.channel) {
+        (*waiter.channel)->post([done = waiter.done, result = std::move(result)] { (*done)(result); });
+        waiter.channel->reset();
+    }
+}
+
+void ImageCache::onWaiterCancelled(const QByteArray& key)
+{
+    const auto pending = m_pending.find(key);
+    if (pending == m_pending.end()) {
+        return;
+    }
+    std::erase_if(pending->waiters, [](const Waiter& waiter) {
+        if (waiter.state && waiter.state->cancelled.load(std::memory_order_acquire)) {
+            deliver(waiter, fail(ErrorCode::Cancelled, "cancelled"));
+            return true;
+        }
+        return false;
+    });
+    if (pending->waiters.empty()) {
+        const net::RequestHandle handle = pending->handle;
+        m_pending.erase(pending);
+        handle.cancel();
+    }
 }
 
 void ImageCache::requestOnThread(const QUrl& url, Waiter waiter, bool useDisk)
 {
+    if (waiter.state && waiter.state->cancelled.load(std::memory_order_acquire)) {
+        deliver(waiter, fail(ErrorCode::Cancelled, "cancelled"));
+        return;
+    }
     if (std::optional<QImage> hit = cached(url, waiter.size)) {
         deliver(waiter, std::move(*hit));
         return;
     }
     const QByteArray key = nameFor(url.toEncoded());
     if (const auto pending = m_pending.find(key); pending != m_pending.end()) {
-        pending->push_back(std::move(waiter));  // single flight: the running download serves this one too
+        const auto state = waiter.state;
+        pending->waiters.push_back(std::move(waiter));  // single flight: the running download serves this one too
+        if (state) {
+            state->setOnCancel(
+                [mailbox = m_mailbox, this, key] { mailbox->post([this, key] { onWaiterCancelled(key); }); });
+        }
         return;
     }
     if (const auto decoding = m_decodingByKey.constFind(key); decoding != m_decodingByKey.cend()) {
@@ -223,7 +273,9 @@ void ImageCache::requestOnThread(const QUrl& url, Waiter waiter, bool useDisk)
             return;
         }
     }
-    m_pending[key].push_back(std::move(waiter));
+    const auto state = waiter.state;
+    PendingDownload& entry = m_pending[key];
+    entry.waiters.push_back(std::move(waiter));
     net::Request request;
     request.url = url;
     request.cache = net::CacheMode::Bypass;  // stored here, not in the HTTP cache
@@ -231,12 +283,31 @@ void ImageCache::requestOnThread(const QUrl& url, Waiter waiter, bool useDisk)
     callbacks.onFinished = [this, key, url](Result<net::Response> result) {
         onDownloaded(key, url, std::move(result));
     };
-    m_transport.send(std::move(request), this, std::move(callbacks));
+    entry.handle = m_transport.send(std::move(request), this, std::move(callbacks));
+    if (state) {
+        state->setOnCancel(
+            [mailbox = m_mailbox, this, key] { mailbox->post([this, key] { onWaiterCancelled(key); }); });
+    }
 }
 
 void ImageCache::onDownloaded(const QByteArray& key, const QUrl& url, Result<net::Response> result)
 {
-    std::vector<Waiter> waiters = m_pending.take(key);
+    const auto pendingIt = m_pending.find(key);
+    if (pendingIt == m_pending.end()) {
+        return;  // all waiters cancelled while in flight
+    }
+    std::vector<Waiter> waiters = std::move(pendingIt->waiters);
+    m_pending.erase(pendingIt);
+    std::erase_if(waiters, [](const Waiter& waiter) {
+        if (waiter.state && waiter.state->cancelled.load(std::memory_order_acquire)) {
+            deliver(waiter, fail(ErrorCode::Cancelled, "cancelled"));
+            return true;
+        }
+        return false;
+    });
+    if (waiters.empty()) {
+        return;
+    }
     QByteArray data;
     Source source = Source::Network;
     if (result && result->successful() && !result->body.isEmpty() && result->body.size() <= kMaxImageBytes) {
@@ -262,7 +333,13 @@ void ImageCache::decode(const QUrl& url, const QByteArray& data, std::vector<Wai
     const QByteArray diskKey = nameFor(url.toEncoded());
     std::vector<QSize> sizes;
     sizes.reserve(waiters.size());
+    std::vector<std::shared_ptr<net::RequestHandle::State>> states;
+    states.reserve(waiters.size());
     for (const Waiter& waiter : waiters) {
+        if (waiter.state) {
+            waiter.state->clearOnCancel();
+            states.push_back(waiter.state);
+        }
         if (std::ranges::find(sizes, waiter.size) == sizes.end()) {
             sizes.push_back(waiter.size);
         }
@@ -273,20 +350,42 @@ void ImageCache::decode(const QUrl& url, const QByteArray& data, std::vector<Wai
         m_decodingByKey.insert(diskKey, decodeId);
     }
     m_decodeJobs.removeIf([](const QFuture<void>& job) { return job.isFinished(); });
-    m_decodeJobs.append(
-        QtConcurrent::run([this, mailbox = m_mailbox, decodeId, url, data, source, sizes = std::move(sizes)] {
-            // One decode per distinct size among the waiters; waiters stay on the cache thread so CallbackChannel is
-            // never destroyed on a pool thread after shutdown.
+    m_decodeJobs.append(QtConcurrent::run(
+        [this, mailbox = m_mailbox, decodeId, url, data, source, sizes = std::move(sizes), states = std::move(states)] {
+            // Skip CPU JPEG/PNG decoding if every waiter scrolled off-screen before the thread pool ran this job.
+            const bool allCancelled = !states.empty() && std::ranges::all_of(states, [](const auto& s) {
+                return s->cancelled.load(std::memory_order_acquire);
+            });
             QHash<QByteArray, QImage> decoded;
-            for (const QSize size : sizes) {
-                const QByteArray key = memoryKey(url, size);
-                decoded.insert(key, decodeImage(data, size));
+            if (!allCancelled) {
+                // One decode per distinct size among the waiters; waiters stay on the cache thread so CallbackChannel
+                // is never destroyed on a pool thread after shutdown.
+                for (const QSize size : sizes) {
+                    const QByteArray key = memoryKey(url, size);
+                    decoded.insert(key, decodeImage(data, size));
+                }
             }
-            mailbox->post([this, decodeId, url, data, source, decoded = std::move(decoded)] {
+            mailbox->post([this, decodeId, url, data, source, allCancelled, decoded = std::move(decoded)] {
                 m_decodeJobs.removeIf([](const QFuture<void>& job) { return job.isFinished(); });
                 const DecodeJob job = m_decoding.take(decodeId);
                 if (m_decodingByKey.value(job.diskKey) == decodeId) {
                     m_decodingByKey.remove(job.diskKey);
+                }
+                if (allCancelled) {
+                    // Any new waiter that coalesced onto this decode after all initial waiters cancelled still gets
+                    // served cleanly.
+                    std::vector<Waiter> alive;
+                    for (const Waiter& waiter : job.waiters) {
+                        if (waiter.state && waiter.state->cancelled.load(std::memory_order_acquire)) {
+                            deliver(waiter, fail(ErrorCode::Cancelled, "cancelled"));
+                        } else {
+                            alive.push_back(waiter);
+                        }
+                    }
+                    if (!alive.empty()) {
+                        decode(url, data, std::move(alive), source);
+                    }
+                    return;
                 }
                 const bool usable = std::ranges::any_of(decoded, [](const QImage& image) { return !image.isNull(); });
                 if (!usable && source == Source::Disk) {

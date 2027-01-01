@@ -65,7 +65,9 @@ CastService::CastService(settings::SettingsStore& settings, cache::AudioCache& c
     connect(&m_dlnaClient, &DlnaClient::deviceVolumeChanged, this, &CastService::volumeChanged);
 
     const auto handleDisconnect = [this](const QString& reason, const QString& name) {
-        if (!connected()) {
+        if (!connected() && !connecting()) {
+            m_mediaServer.stop();
+        } else if (!connected()) {
             m_mediaServer.clearMedia();
         }
         const bool voluntary = m_userDisconnect;
@@ -103,6 +105,14 @@ CastService::CastService(settings::SettingsStore& settings, cache::AudioCache& c
             }
         }
     });
+
+    // Keep sockets closed in the background after the one-shot 5 s startup discovery burst completes.
+    m_discovery.setScanning(false);
+    m_dlnaDiscovery.setScanning(false);
+    m_burstTimer.setSingleShot(true);
+    m_burstTimer.setTimerType(Qt::CoarseTimer);
+    m_burstTimer.setInterval(5'000);
+    connect(&m_burstTimer, &QTimer::timeout, this, &CastService::syncDiscoveryScanning);
 
     applyEnabledSetting();
 }
@@ -231,13 +241,46 @@ QString CastService::statusText() const
     return QCoreApplication::translate("Cast", "%n device(s) found", nullptr, count);
 }
 
+void CastService::beginDiscovery()
+{
+    ++m_discoveryWatchers;
+    m_burstTimer.stop();
+    syncDiscoveryScanning();
+}
+
+void CastService::endDiscovery()
+{
+    m_discoveryWatchers = std::max(0, m_discoveryWatchers - 1);
+    syncDiscoveryScanning();
+}
+
+void CastService::startDiscoveryBurst()
+{
+    if (!m_enabled) {
+        return;
+    }
+    m_burstTimer.start();
+    syncDiscoveryScanning();
+}
+
+void CastService::syncDiscoveryScanning()
+{
+    const bool scan = m_enabled && (m_discoveryWatchers > 0 || m_burstTimer.isActive());
+    m_discovery.setScanning(scan);
+    m_dlnaDiscovery.setScanning(scan);
+}
+
 void CastService::refresh()
 {
     if (!m_enabled) {
         return;
     }
-    m_discovery.refresh();
-    m_dlnaDiscovery.refresh();
+    if (m_discoveryWatchers > 0) {
+        m_discovery.refresh();
+        m_dlnaDiscovery.refresh();
+    } else {
+        startDiscoveryBurst();
+    }
 }
 
 void CastService::connectDevice(const QString& id)
@@ -301,7 +344,7 @@ void CastService::connectManual(const QString& hostOrIp)
 void CastService::disconnectDevice()
 {
     m_userDisconnect = true;
-    m_mediaServer.clearMedia();
+    m_mediaServer.stop();
     m_client.disconnectFromDevice(true);
     m_dlnaClient.disconnectFromDevice(true);
     Q_EMIT notice(QStringLiteral("info"), QCoreApplication::translate("Cast", "Stopped casting"));
@@ -329,8 +372,10 @@ void CastService::applyEnabledSetting()
 {
     const bool next = m_settings.boolValue(settings::keys::CastEnabled);
     const bool dlnaNext = next && m_settings.boolValue(settings::keys::CastDlnaEnabled);
+    const bool wasEnabled = m_enabled;
     const bool enabledChangedFlag = (m_enabled != next);
     m_enabled = next;
+    const bool dlnaWasEnabled = m_dlnaDiscovery.enabled();
     m_discovery.setEnabled(m_enabled);
     m_dlnaDiscovery.setEnabled(dlnaNext);
     if (!dlnaNext && (m_dlnaClient.connected() || m_dlnaClient.connecting())) {
@@ -338,11 +383,18 @@ void CastService::applyEnabledSetting()
         m_dlnaClient.disconnectFromDevice(true);
     }
     if (!m_enabled) {
+        m_burstTimer.stop();
+        syncDiscoveryScanning();
         if (m_client.connected() || m_client.connecting()) {
             m_userDisconnect = true;
             m_client.disconnectFromDevice(true);
         }
         m_mediaServer.stop();
+    } else if (!wasEnabled || (dlnaNext && !dlnaWasEnabled)) {
+        // Run a one-shot 5-second burst at startup or when enabling Cast/DLNA so devices are ready on first click.
+        startDiscoveryBurst();
+    } else {
+        syncDiscoveryScanning();
     }
     if (enabledChangedFlag) {
         Q_EMIT enabledChanged();

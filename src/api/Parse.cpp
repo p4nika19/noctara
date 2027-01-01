@@ -7,6 +7,7 @@
 #include <cmath>
 #include <format>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <simdjson.h>
 #include <string_view>
@@ -18,23 +19,39 @@ namespace {
 using simdjson::dom::element;
 using simdjson::dom::element_type;
 
+// Payloads larger than this (e.g. multi-megabyte account snapshots) use a short-lived parser so
+// QThreadPool worker threads do not pin tens of megabytes of simdjson tape memory permanently.
+constexpr qsizetype kOwnedParserThreshold = qsizetype{512} * 1024;
+
+struct ParsedDoc {
+    std::unique_ptr<simdjson::dom::parser> owned;
+    element root;
+};
+
 simdjson::dom::parser& parser()
 {
     thread_local simdjson::dom::parser instance;
     return instance;
 }
 
-// The element is valid only until the thread's next parse.
-Result<element> document(const QByteArray& json)
+// The element is valid until `ParsedDoc` is destroyed (or, for small payloads, the thread's next parse).
+Result<ParsedDoc> document(const QByteArray& json)
 {
-    // simdjson's thread_local parser reuses its own padded buffer across calls, so passing realloc_if_needed=true
+    // simdjson's parser reuses its own padded buffer across calls, so passing realloc_if_needed=true
     // avoids out-of-bounds reads on QByteArrayLiteral/fromRawData or front-offset QByteArrays without per-call allocs.
-    element root;
-    if (const auto error = parser().parse(json.constData(), static_cast<std::size_t>(json.size())).get(root);
+    ParsedDoc doc;
+    simdjson::dom::parser* active = nullptr;
+    if (json.size() > kOwnedParserThreshold) {
+        doc.owned = std::make_unique<simdjson::dom::parser>();
+        active = doc.owned.get();
+    } else {
+        active = &parser();
+    }
+    if (const auto error = active->parse(json.constData(), static_cast<std::size_t>(json.size())).get(doc.root);
         error != simdjson::SUCCESS) {
         return fail(ErrorCode::InvalidResponse, std::format("JSON: {}", simdjson::error_message(error)));
     }
-    return root;
+    return doc;
 }
 
 std::optional<element> field(element object, std::string_view key)
@@ -459,14 +476,14 @@ std::optional<Entry> entryFrom(element object)
 
 template <class T> Result<T> single(const QByteArray& json, Result<T> (*from)(element))
 {
-    Result<element> root = document(json);
-    if (!root) {
-        return std::unexpected(root.error());
+    Result<ParsedDoc> doc = document(json);
+    if (!doc) {
+        return std::unexpected(doc.error());
     }
-    if (root->type() != element_type::OBJECT) {
+    if (doc->root.type() != element_type::OBJECT) {
         return fail(ErrorCode::InvalidResponse, "expected an object");
     }
-    return from(*root);
+    return from(doc->root);
 }
 
 }  // namespace
@@ -490,16 +507,17 @@ Result<Track> trackDetail(const QByteArray& json)
 
 Result<Page<Comment>> comments(const QByteArray& json)
 {
-    Result<element> root = document(json);
-    if (!root) {
-        return std::unexpected(root.error());
+    Result<ParsedDoc> doc = document(json);
+    if (!doc) {
+        return std::unexpected(doc.error());
     }
     simdjson::dom::array list;
-    if (root->type() != element_type::OBJECT || (*root)["collection"].get_array().get(list) != simdjson::SUCCESS) {
+    if (doc->root.type() != element_type::OBJECT ||
+        doc->root["collection"].get_array().get(list) != simdjson::SUCCESS) {
         return fail(ErrorCode::InvalidResponse, "expected a collection of comments");
     }
     Page<Comment> page;
-    page.next = link(*root, "next_href");
+    page.next = link(doc->root, "next_href");
     page.items.reserve(list.size());
     for (const element entry : list) {
         Result<Id> id = requiredId(entry);
@@ -531,12 +549,12 @@ Result<User> user(const QByteArray& json)
 
 Result<std::vector<WebProfile>> webProfiles(const QByteArray& json)
 {
-    Result<element> root = document(json);
-    if (!root) {
-        return std::unexpected(root.error());
+    Result<ParsedDoc> doc = document(json);
+    if (!doc) {
+        return std::unexpected(doc.error());
     }
     simdjson::dom::array list;
-    if (root->get_array().get(list) != simdjson::SUCCESS) {
+    if (doc->root.get_array().get(list) != simdjson::SUCCESS) {
         return fail(ErrorCode::InvalidResponse, "expected an array of web profiles");
     }
     std::vector<WebProfile> result;
@@ -568,11 +586,11 @@ Result<Playlist> playlist(const QByteArray& json)
 
 Result<Item> item(const QByteArray& json)
 {
-    Result<element> root = document(json);
-    if (!root) {
-        return std::unexpected(root.error());
+    Result<ParsedDoc> doc = document(json);
+    if (!doc) {
+        return std::unexpected(doc.error());
     }
-    if (auto parsed = itemFrom(*root)) {
+    if (auto parsed = itemFrom(doc->root)) {
         return std::move(*parsed);
     }
     return fail(ErrorCode::InvalidResponse, "not a track, playlist or user");
@@ -591,12 +609,12 @@ Result<Page<Entry>> itemAsPage(const QByteArray& json)
 
 Result<std::vector<Track>> tracks(const QByteArray& json)
 {
-    Result<element> root = document(json);
-    if (!root) {
-        return std::unexpected(root.error());
+    Result<ParsedDoc> doc = document(json);
+    if (!doc) {
+        return std::unexpected(doc.error());
     }
     simdjson::dom::array list;
-    if (root->get_array().get(list) != simdjson::SUCCESS) {
+    if (doc->root.get_array().get(list) != simdjson::SUCCESS) {
         return fail(ErrorCode::InvalidResponse, "expected an array of tracks");
     }
     std::vector<Track> result;
@@ -611,12 +629,12 @@ Result<std::vector<Track>> tracks(const QByteArray& json)
 
 Result<Page<Entry>> playlistTracks(const QByteArray& json)
 {
-    Result<element> root = document(json);
-    if (!root) {
-        return std::unexpected(root.error());
+    Result<ParsedDoc> doc = document(json);
+    if (!doc) {
+        return std::unexpected(doc.error());
     }
     simdjson::dom::array list;
-    if ((*root)["tracks"].get_array().get(list) != simdjson::SUCCESS) {
+    if (doc->root["tracks"].get_array().get(list) != simdjson::SUCCESS) {
         return fail(ErrorCode::InvalidResponse, "expected a playlist with tracks");
     }
     Page<Entry> page;
@@ -657,47 +675,47 @@ Result<Page<Entry>> collectionFrom(element root)
 Result<Page<Entry>> collection(const QByteArray& json)
 {
     NOCTARA_TRACE_SCOPE("api: parse page");
-    Result<element> root = document(json);
-    if (!root) {
-        return std::unexpected(root.error());
+    Result<ParsedDoc> doc = document(json);
+    if (!doc) {
+        return std::unexpected(doc.error());
     }
-    return collectionFrom(*root);
+    return collectionFrom(doc->root);
 }
 
 Result<SnapshotFields> snapshot(const QByteArray& json)
 {
     NOCTARA_TRACE_SCOPE("api: parse snapshot");
-    Result<element> root = document(json);
-    if (!root) {
-        return std::unexpected(root.error());
+    Result<ParsedDoc> doc = document(json);
+    if (!doc) {
+        return std::unexpected(doc.error());
     }
-    if (root->type() != element_type::OBJECT) {
+    if (doc->root.type() != element_type::OBJECT) {
         return fail(ErrorCode::Corrupt, "a snapshot is an object");
     }
-    Result<Page<Entry>> page = collectionFrom(*root);
+    Result<Page<Entry>> page = collectionFrom(doc->root);
     if (!page) {
         return std::unexpected(page.error());
     }
-    SnapshotFields fields{.page = std::move(*page), .tag = text(*root, "noctara_tag"), .complete = true};
-    if (field(*root, "noctara_complete")) {
-        fields.complete = flag(*root, "noctara_complete");
+    SnapshotFields fields{.page = std::move(*page), .tag = text(doc->root, "noctara_tag"), .complete = true};
+    if (field(doc->root, "noctara_complete")) {
+        fields.complete = flag(doc->root, "noctara_complete");
     }
     return fields;
 }
 
 Result<Waveform> waveform(const QByteArray& json)
 {
-    Result<element> root = document(json);
-    if (!root) {
-        return std::unexpected(root.error());
+    Result<ParsedDoc> doc = document(json);
+    if (!doc) {
+        return std::unexpected(doc.error());
     }
     simdjson::dom::array list;
-    if (root->type() != element_type::OBJECT || (*root)["samples"].get_array().get(list) != simdjson::SUCCESS) {
+    if (doc->root.type() != element_type::OBJECT || doc->root["samples"].get_array().get(list) != simdjson::SUCCESS) {
         return fail(ErrorCode::InvalidResponse, "waveform without samples");
     }
     Waveform result;
     result.samples.reserve(list.size());
-    std::int64_t peak = std::max<std::int64_t>(0, number(*root, "height", 0));
+    std::int64_t peak = std::max<std::int64_t>(0, number(doc->root, "height", 0));
     for (const element sample : list) {
         const std::int64_t value = std::max<std::int64_t>(0, integer(sample).value_or(0));
         peak = std::max(peak, value);
@@ -714,11 +732,11 @@ Result<Waveform> waveform(const QByteArray& json)
 
 Result<QUrl> streamUrl(const QByteArray& json)
 {
-    Result<element> root = document(json);
-    if (!root) {
-        return std::unexpected(root.error());
+    Result<ParsedDoc> doc = document(json);
+    if (!doc) {
+        return std::unexpected(doc.error());
     }
-    QUrl url(root->type() == element_type::OBJECT ? link(*root, "url") : QString());
+    QUrl url(doc->root.type() == element_type::OBJECT ? link(doc->root, "url") : QString());
     if (!url.isValid() || url.scheme() != u"https") {
         return fail(ErrorCode::InvalidResponse, "stream resolution without an https URL");
     }
@@ -727,14 +745,14 @@ Result<QUrl> streamUrl(const QByteArray& json)
 
 Result<ProtectedStream> protectedStream(const QByteArray& json)
 {
-    Result<element> root = document(json);
-    if (!root) {
-        return std::unexpected(root.error());
+    Result<ParsedDoc> doc = document(json);
+    if (!doc) {
+        return std::unexpected(doc.error());
     }
-    if (root->type() != element_type::OBJECT) {
+    if (doc->root.type() != element_type::OBJECT) {
         return fail(ErrorCode::InvalidResponse, "protected stream resolution is not an object");
     }
-    ProtectedStream stream{.url = QUrl(link(*root, "url")), .licenseToken = text(*root, "licenseAuthToken")};
+    ProtectedStream stream{.url = QUrl(link(doc->root, "url")), .licenseToken = text(doc->root, "licenseAuthToken")};
     if (!stream.url.isValid() || stream.url.scheme() != u"https" || stream.licenseToken.isEmpty()) {
         return fail(ErrorCode::InvalidResponse, "protected stream without an https URL or a license token");
     }

@@ -83,7 +83,26 @@ LocalSourceStore::LocalSourceStore(QString root, QObject* parent)
     : QObject(parent)
     , m_root(std::move(root))
 {
+    m_io.setMaxThreadCount(1);
+    m_io.setExpiryTimeout(15'000);
+    m_saveTimer.setSingleShot(true);
+    m_saveTimer.setTimerType(Qt::CoarseTimer);
+    m_saveTimer.setInterval(400);
+    connect(&m_saveTimer, &QTimer::timeout, this, &LocalSourceStore::flushAsyncSave);
     load();
+}
+
+LocalSourceStore::~LocalSourceStore()
+{
+    m_saveTimer.stop();
+    if (m_dirty) {
+        if (const auto saved = save(); !saved) {
+            qCWarning(lcApi).noquote() << "local sources not saved on shutdown:"
+                                       << QString::fromStdString(saved.error().describe());
+        }
+    } else {
+        m_io.waitForDone();
+    }
 }
 
 QString LocalSourceStore::filesDir() const
@@ -143,8 +162,11 @@ QString LocalSourceStore::coverPath(Id trackId) const
 
 QString LocalSourceStore::coverUrl(Id trackId) const
 {
+    if (!m_hasCover.value(trackId, false)) {
+        return {};
+    }
     const QString path = coverPath(trackId);
-    if (path.isEmpty() || !QFileInfo::exists(path)) {
+    if (path.isEmpty()) {
         return {};
     }
     return QUrl::fromLocalFile(path).toString();
@@ -316,13 +338,19 @@ Result<void> LocalSourceStore::upsert(LocalSource source)
         }
     }
     const Id id = source.trackId;
+    const bool previousHasCover = m_hasCover.value(id, false);
+    const bool hasCover =
+        !source.coverFile.isEmpty() && !m_root.isEmpty() && QFileInfo::exists(coversDir() + u'/' + source.coverFile);
     m_sources.insert(id, std::move(source));
+    m_hasCover.insert(id, hasCover);
     if (auto saved = save(); !saved) {
         m_nextLocalId = previousNextId;
         if (previous) {
             m_sources.insert(id, std::move(*previous));
+            m_hasCover.insert(id, previousHasCover);
         } else {
             m_sources.remove(id);
+            m_hasCover.remove(id);
         }
         return saved;
     }
@@ -348,18 +376,22 @@ Result<void> LocalSourceStore::updateMetadata(Id trackId, const QString& title, 
         return fail(ErrorCode::InvalidArgument, "invalid local cover name");
     }
     LocalSource previous = *it;
+    const bool previousHasCover = m_hasCover.value(trackId, false);
     QString oldCover;
     if (newCoverFile && *newCoverFile != it->coverFile) {
         if (!m_root.isEmpty() && isSafeFileName(it->coverFile)) {
             oldCover = coversDir() + u'/' + it->coverFile;
         }
         it->coverFile = *newCoverFile;
+        m_hasCover.insert(trackId, !it->coverFile.isEmpty() && !m_root.isEmpty() &&
+                                       QFileInfo::exists(coversDir() + u'/' + it->coverFile));
     }
     it->title = title.trimmed();
     it->artist = artist.trimmed();
     it->album = album.trimmed();
     if (auto saved = save(); !saved) {
         *it = std::move(previous);
+        m_hasCover.insert(trackId, previousHasCover);
         return saved;
     }
     if (!oldCover.isEmpty()) {
@@ -379,9 +411,11 @@ Result<void> LocalSourceStore::remove(Id trackId)
     const QString audio = audioPath(trackId);
     const QString cover = coverPath(trackId);
     LocalSource previousSource = *it;
+    const bool previousHasCover = m_hasCover.value(trackId, false);
     auto previousLikes = m_likedLocals;
     auto previousPlaylists = m_playlistLocals;
     m_sources.erase(it);
+    m_hasCover.remove(trackId);
 
     bool likesTouched = false;
     for (QList<LikedLocal>& likedList : m_likedLocals) {
@@ -397,6 +431,7 @@ Result<void> LocalSourceStore::remove(Id trackId)
     }
     if (auto saved = save(); !saved) {
         m_sources.insert(trackId, std::move(previousSource));
+        m_hasCover.insert(trackId, previousHasCover);
         m_likedLocals = std::move(previousLikes);
         m_playlistLocals = std::move(previousPlaylists);
         return saved;
@@ -445,9 +480,7 @@ bool LocalSourceStore::toggleLocalLike(Id accountId, Id localTrackId)
         list.prepend(LikedLocal{.trackId = localTrackId, .likedAt = QDateTime::currentDateTimeUtc()});
         liked = true;
     }
-    if (auto saved = save(); !saved) {
-        qCWarning(lcApi).noquote() << "local likes not saved:" << QString::fromStdString(saved.error().describe());
-    }
+    scheduleSave();
     Q_EMIT likesChanged();
     return liked;
 }
@@ -487,10 +520,7 @@ bool LocalSourceStore::addLocalToPlaylist(Id playlistId, Id localTrackId)
         return false;
     }
     list.append(localTrackId);
-    if (auto saved = save(); !saved) {
-        qCWarning(lcApi).noquote() << "local playlist overlay not saved:"
-                                   << QString::fromStdString(saved.error().describe());
-    }
+    scheduleSave();
     Q_EMIT playlistChanged(playlistId);
     return true;
 }
@@ -504,10 +534,7 @@ bool LocalSourceStore::removeLocalFromPlaylist(Id playlistId, Id localTrackId)
     if (it->isEmpty()) {
         m_playlistLocals.erase(it);
     }
-    if (auto saved = save(); !saved) {
-        qCWarning(lcApi).noquote() << "local playlist overlay not saved:"
-                                   << QString::fromStdString(saved.error().describe());
-    }
+    scheduleSave();
     Q_EMIT playlistChanged(playlistId);
     return true;
 }
@@ -566,15 +593,13 @@ void LocalSourceStore::setYtDlpCookies(const QString& browser, const QString& fi
     }
     m_ytDlpCookiesBrowser = browser;
     m_ytDlpCookiesFile = file;
-    if (const auto saved = save(); !saved) {
-        qCWarning(lcApi).noquote() << "yt-dlp cookie preference not saved:"
-                                   << QString::fromStdString(saved.error().describe());
-    }
+    scheduleSave();
 }
 
 void LocalSourceStore::load()
 {
     m_sources.clear();
+    m_hasCover.clear();
     m_likedLocals.clear();
     m_playlistLocals.clear();
     m_nextLocalId = -1;
@@ -618,10 +643,15 @@ void LocalSourceStore::load()
                 (!isSafeFileName(s->coverFile) || !QFileInfo::exists(coversDir() + u'/' + s->coverFile))) {
                 s->coverFile.clear();
             }
+            const bool hasCover = !s->coverFile.isEmpty();
             if (s->trackId < 0 && s->trackId <= m_nextLocalId) {
                 m_nextLocalId = s->trackId - 1;
             }
-            m_sources.insert(s->trackId, std::move(*s));
+            const Id id = s->trackId;
+            m_sources.insert(id, std::move(*s));
+            if (hasCover) {
+                m_hasCover.insert(id, true);
+            }
         }
     }
     const QJsonObject likedObj = root.value(QStringLiteral("likedLocals")).toObject();
@@ -670,14 +700,8 @@ void LocalSourceStore::load()
     }
 }
 
-Result<void> LocalSourceStore::save() const
+QByteArray LocalSourceStore::serializeIndex() const
 {
-    if (m_root.isEmpty()) {
-        return {};
-    }
-    if (auto created = ensureDirectory(m_root); !created) {
-        return created;
-    }
     QJsonArray sourcesArr;
     for (const LocalSource& s : allSources()) {
         sourcesArr.append(sourceToJson(s));
@@ -716,7 +740,56 @@ Result<void> LocalSourceStore::save() const
         {QStringLiteral("ytDlpCookiesBrowser"), m_ytDlpCookiesBrowser},
         {QStringLiteral("ytDlpCookiesFile"), m_ytDlpCookiesFile},
     };
-    return writeFileAtomic(indexPath(), QJsonDocument(root).toJson(QJsonDocument::Compact));
+    return QJsonDocument(root).toJson(QJsonDocument::Compact);
+}
+
+void LocalSourceStore::scheduleSave()
+{
+    if (m_root.isEmpty()) {
+        return;
+    }
+    m_dirty = true;
+    m_saveTimer.start();
+}
+
+void LocalSourceStore::flushAsyncSave()
+{
+    if (!m_dirty || m_root.isEmpty()) {
+        return;
+    }
+    m_dirty = false;
+    const QString root = m_root;
+    const QString path = indexPath();
+    QByteArray payload = serializeIndex();
+    m_io.start([root, path, payload = std::move(payload)] {
+        if (auto created = ensureDirectory(root); !created) {
+            qCWarning(lcApi).noquote() << "local sources directory not created:"
+                                       << QString::fromStdString(created.error().describe());
+            return;
+        }
+        if (auto written = writeFileAtomic(path, payload); !written) {
+            qCWarning(lcApi).noquote() << "local sources not saved:"
+                                       << QString::fromStdString(written.error().describe());
+        }
+    });
+}
+
+Result<void> LocalSourceStore::save()
+{
+    m_saveTimer.stop();
+    m_io.waitForDone();
+    if (m_root.isEmpty()) {
+        m_dirty = false;
+        return {};
+    }
+    if (auto created = ensureDirectory(m_root); !created) {
+        return created;
+    }
+    Result<void> written = writeFileAtomic(indexPath(), serializeIndex());
+    if (written) {
+        m_dirty = false;
+    }
+    return written;
 }
 
 }  // namespace noctara::api

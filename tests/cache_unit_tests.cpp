@@ -578,6 +578,7 @@ TEST_SUITE("cache.tags")
         REQUIRE(QFile::copy(fixture("sine.mp3"), file));
         const QByteArray original = *readWholeFile(file);
         FullDisk full;
+        full.failWrites = true;
         TagData tags;
         tags.title = QStringLiteral("x");
         CHECK(test::errorOf(writeTags(file, tags, {}, full)) == ErrorCode::NoSpace);

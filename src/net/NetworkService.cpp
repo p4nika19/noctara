@@ -58,8 +58,19 @@ NetworkService::NetworkService(settings::SettingsStore& settings, QHash<QString,
     m_anchor->moveToThread(&m_thread);
     handoff::runAndWait(m_anchor, [&] {
         m_core = new NetworkCore(std::move(environment), desktopProxy);  // NOLINT(cppcoreguidelines-owning-memory)
+        m_core->transport.setRecordSink([this](RequestRecord record) {
+            {
+                const std::scoped_lock lock(m_recentMutex);
+                m_recent.push_front(std::move(record));
+                if (m_recent.size() > kRecentRequests) {
+                    m_recent.pop_back();
+                }
+            }
+            if (m_diagnosticsActive.load(std::memory_order_acquire)) {
+                QMetaObject::invokeMethod(this, &NetworkService::requestRecorded, Qt::QueuedConnection);
+            }
+        });
     });
-    connect(&m_core->transport, &CurlTransport::requestFinished, this, &NetworkService::onRecord);
 
     m_applyTimer.setSingleShot(true);
     m_applyTimer.setInterval(0);
@@ -102,6 +113,22 @@ void NetworkService::setSystemMetered(bool metered)
     }
 }
 
+void NetworkService::onNetworkPathChanged()
+{
+    handoff::post(m_core, [core = m_core] { core->transport.drainConnections(); });
+}
+
+void NetworkService::setDiagnosticsActive(bool active)
+{
+    m_diagnosticsActive.store(active, std::memory_order_release);
+}
+
+std::deque<RequestRecord> NetworkService::recentRequests() const
+{
+    const std::scoped_lock lock(m_recentMutex);
+    return m_recent;
+}
+
 bool NetworkService::meteredActive() const noexcept
 {
     switch (m_config.transport.metered) {
@@ -131,16 +158,6 @@ void NetworkService::apply()
     if (changed) {
         Q_EMIT configChanged();
     }
-}
-
-void NetworkService::onRecord(const RequestRecord& record)
-{
-    handoff::barrier();
-    m_recent.push_front(record);
-    if (m_recent.size() > kRecentRequests) {
-        m_recent.pop_back();
-    }
-    Q_EMIT requestRecorded();
 }
 
 void NetworkService::testDns(QObject* context, std::function<void(std::vector<DnsTestResult>)> callback)
