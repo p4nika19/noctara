@@ -11,6 +11,9 @@ Flickable {
     clip: false
     boundsBehavior: Flickable.StopAtBounds
     flickableDirection: Flickable.VerticalFlick
+    SmoothScroll.enabled: true
+    SmoothScroll.scale: Theme.scale
+    SmoothScroll.animated: Theme.motion.fast > 0
     ScrollBar.vertical: ScrollBar {}
 
     readonly property GlassNames glassNames: GlassNames {}

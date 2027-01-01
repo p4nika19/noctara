@@ -16,6 +16,9 @@ Flickable {
     contentHeight: column.implicitHeight
     boundsBehavior: Flickable.StopAtBounds
     flickableDirection: Flickable.VerticalFlick
+    SmoothScroll.enabled: true
+    SmoothScroll.scale: Theme.scale
+    SmoothScroll.animated: Theme.motion.fast > 0
     // Clipped vertically by SettingsView's wider `paneClip` so card shadows and button glows fade naturally into
     // the left/right margins instead of slicing vertically at x = 0.
     clip: false

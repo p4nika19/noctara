@@ -29,6 +29,7 @@
 #include "ui/LocalTracksController.hpp"
 #include "ui/SettingsController.hpp"
 #include "ui/SettingsModel.hpp"
+#include "ui/SmoothScroll.hpp"
 #include "ui/WaveformItem.hpp"
 
 #include <QAbstractItemModelTester>
@@ -675,6 +676,7 @@ void installStubs(stub::Factory player)
         qmlRegisterType<ui::WaveformItem>("Noctara", 1, 0, "WaveformItem");
         qmlRegisterType<ui::DiscoveryWaveItem>("Noctara", 1, 0, "DiscoveryWaveItem");
         qmlRegisterType<ui::FocusDismiss>("Noctara", 1, 0, "FocusDismiss");
+        qmlRegisterUncreatableType<ui::SmoothScroll>("Noctara", 1, 0, "SmoothScroll", QStringLiteral("test"));
         qmlRegisterUncreatableType<media::QueueModel>("Noctara", 1, 0, "QueueModel", QStringLiteral("test"));
         return true;
     }();
@@ -4130,5 +4132,224 @@ TEST_SUITE("ui.settings-panes")
             REQUIRE(swLoader != nullptr);
             CHECK_FALSE(swLoader->property("active").toBool());
         });
+    }
+
+    TEST_CASE("SmoothScroll glides mouse wheels smoothly, respects touchpads, nested axes and external jumps")
+    {
+        const WindowHarness harness(R"(Window {
+            width: 500; height: 400; visible: true
+            property Flickable vert: vert
+            property Flickable horiz: horiz
+            Flickable {
+                id: vert
+                anchors.fill: parent
+                contentWidth: width
+                contentHeight: 3000
+                boundsBehavior: Flickable.StopAtBounds
+                SmoothScroll.enabled: true
+                SmoothScroll.scale: 1.0
+                SmoothScroll.animated: true
+                ScrollBar.vertical: ScrollBar { objectName: "vertBar" }
+                Flickable {
+                    id: horiz
+                    x: 20; y: 140; width: 300; height: 120
+                    contentWidth: 1600
+                    contentHeight: height
+                    boundsBehavior: Flickable.StopAtBounds
+                    SmoothScroll.enabled: true
+                    SmoothScroll.orientation: Qt.Horizontal
+                    SmoothScroll.scale: 1.0
+                    SmoothScroll.animated: true
+                }
+            }
+        })");
+        auto* vert = harness.window->property("vert").value<QQuickItem*>();
+        auto* horiz = harness.window->property("horiz").value<QQuickItem*>();
+        auto* vertBar = vert->findChild<QQuickItem*>(QStringLiteral("vertBar"));
+        REQUIRE(vert != nullptr);
+        REQUIRE(horiz != nullptr);
+        REQUIRE(vertBar != nullptr);
+
+        const auto sendWheel = [&](QPointF scenePos, QPoint pixelDelta, QPoint angleDelta,
+                                   Qt::KeyboardModifiers mods = Qt::NoModifier,
+                                   Qt::ScrollPhase phase = Qt::NoScrollPhase) {
+            QWheelEvent wheel(scenePos, harness.window->mapToGlobal(scenePos), pixelDelta, angleDelta, Qt::NoButton,
+                              mods, phase, false);
+            QCoreApplication::sendEvent(harness.window.get(), &wheel);
+            return wheel.isAccepted();
+        };
+
+        // 1. Plain vertical mouse wheel over the nested horizontal row bubbles cleanly to the vertical Flickable
+        //    and glides smoothly rather than jumping in one frame.
+        CHECK(sendWheel(horiz->mapToScene(QPointF(100, 60)), QPoint(), QPoint(0, -120)));
+        CHECK(horiz->property("contentX").toDouble() == doctest::Approx(0.0));
+        CHECK(vertBar->property("smoothScrollActive").toBool());
+        REQUIRE(test::waitUntil([&] { return vert->property("contentY").toDouble() > 5.0; }, 300));
+        const double midY = vert->property("contentY").toDouble();
+        CHECK(midY < 108.0);  // still gliding, not teleported in one frame
+        REQUIRE(test::waitUntil([&] { return !vertBar->property("smoothScrollActive").toBool(); }, 1500));
+        const double settledY = vert->property("contentY").toDouble();
+        CHECK(settledY == doctest::Approx(108.0).epsilon(1.5));
+
+        // 2. Shift + vertical wheel over the horizontal Flickable scrolls it horizontally with inertia.
+        CHECK(sendWheel(horiz->mapToScene(QPointF(100, 60)), QPoint(), QPoint(0, -120), Qt::ShiftModifier));
+        REQUIRE(test::waitUntil([&] { return horiz->property("contentX").toDouble() > 95.0; }, 1500));
+        CHECK(vert->property("contentY").toDouble() == doctest::Approx(settledY).epsilon(1.0));
+
+        // 3. Rapid multi-notch wheel spin builds momentum boost (> 3 × base step) and settles cleanly.
+        const double beforeSpin = vert->property("contentY").toDouble();
+        for (int i = 0; i < 4; ++i) {
+            CHECK(sendWheel(QPointF(400, 300), QPoint(), QPoint(0, -120)));
+        }
+        REQUIRE(test::waitUntil([&] { return !vertBar->property("smoothScrollActive").toBool(); }, 2000));
+        CHECK(vert->property("contentY").toDouble() - beforeSpin > 450.0);
+
+        // 4. External jump (e.g. scrollToStart / scrollbar drag) aborts an active glide immediately.
+        CHECK(sendWheel(QPointF(400, 300), QPoint(), QPoint(0, -240)));
+        REQUIRE(test::waitUntil([&] { return vertBar->property("smoothScrollActive").toBool(); }, 200));
+        vert->setProperty("contentY", 0.0);
+        REQUIRE(test::waitUntil([&] { return !vertBar->property("smoothScrollActive").toBool(); }, 300));
+        CHECK(vert->property("contentY").toDouble() == doctest::Approx(0.0));
+
+        // 5. Precision touchpad scroll (non-NoScrollPhase) is NOT hijacked into wheel glide.
+        sendWheel(QPointF(400, 300), QPoint(0, -30), QPoint(0, -30), Qt::NoModifier, Qt::ScrollUpdate);
+        CHECK_FALSE(vertBar->property("smoothScrollActive").toBool());
+    }
+
+    TEST_CASE("SelectableText supports drag selection, Ctrl+C, right-click Copy menu, and clickable links")
+    {
+        const WindowHarness harness(R"(Window {
+            width: 600; height: 400; visible: true
+            property Item titleField: titleField
+            property Item artistField: artistField
+            property string copiedViaMenu: ""
+            property string copiedViaApp: ""
+            property int menuCalls: 0
+            property int artistClicks: 0
+            property var pendingClose: null
+            function showTextMenu(selected, item, point, extra, onClosed) {
+                menuCalls += 1
+                copiedViaMenu = selected
+                pendingClose = onClosed
+            }
+            Column {
+                x: 20; y: 20; width: 400; spacing: 16
+                SelectableText {
+                    id: titleField
+                    width: parent.width
+                    text: "Midnight Aurora Song"
+                    font: Theme.font.headline
+                }
+                SelectableText {
+                    id: artistField
+                    width: parent.width
+                    text: "NightOwlArtist"
+                    font: Theme.font.bodyStrong
+                    clickable: true
+                    onActivated: artistClicks += 1
+                }
+            }
+        })");
+        auto* titleField = harness.window->property("titleField").value<QQuickItem*>();
+        auto* artistField = harness.window->property("artistField").value<QQuickItem*>();
+        REQUIRE(titleField != nullptr);
+        REQUIRE(artistField != nullptr);
+        auto* titleEdit = titleField->findChild<QQuickItem*>(QStringLiteral("selectableTextEdit"));
+        auto* artistEdit = artistField->findChild<QQuickItem*>(QStringLiteral("selectableTextEdit"));
+        REQUIRE(titleEdit != nullptr);
+        REQUIRE(artistEdit != nullptr);
+
+        // 1. Plain left-click on clickable artist opens profile without selecting.
+        const QPoint artistPt = artistField->mapToScene(QPointF(24, artistField->height() / 2)).toPoint();
+        QTest::mouseClick(harness.window.get(), Qt::LeftButton, Qt::NoModifier, artistPt);
+        QCoreApplication::processEvents();
+        CHECK(harness.window->property("artistClicks").toInt() == 1);
+        CHECK(artistField->property("selectedText").toString().isEmpty());
+
+        // 2. Drag-selecting across the clickable artist selects text and does NOT trigger navigation.
+        const QPoint dragStart = artistField->mapToScene(QPointF(2, artistField->height() / 2)).toPoint();
+        const QPoint dragEnd = artistField->mapToScene(QPointF(90, artistField->height() / 2)).toPoint();
+        QTest::mousePress(harness.window.get(), Qt::LeftButton, Qt::NoModifier, dragStart);
+        QTest::mouseMove(harness.window.get(), dragEnd);
+        QTest::mouseRelease(harness.window.get(), Qt::LeftButton, Qt::NoModifier, dragEnd);
+        QCoreApplication::processEvents();
+        CHECK(harness.window->property("artistClicks").toInt() == 1);
+        CHECK_FALSE(artistField->property("selectedText").toString().isEmpty());
+
+        // 3. Right-click with NO selection on title does NOT open the text copy menu.
+        const QPoint titlePt = titleField->mapToScene(QPointF(20, titleField->height() / 2)).toPoint();
+        QTest::mouseClick(harness.window.get(), Qt::RightButton, Qt::NoModifier, titlePt);
+        QCoreApplication::processEvents();
+        CHECK(harness.window->property("menuCalls").toInt() == 0);
+
+        // 4. Select text on title, right-click opens Copy menu with exact selection; Ctrl+C copies to clipboard.
+        titleEdit->forceActiveFocus();
+        REQUIRE(QMetaObject::invokeMethod(titleEdit, "select", Q_ARG(int, 0), Q_ARG(int, 8)));
+        QCoreApplication::processEvents();
+        CHECK(titleField->property("selectedText").toString() == u"Midnight");
+
+        QTest::mouseClick(harness.window.get(), Qt::RightButton, Qt::NoModifier, titlePt);
+        QCoreApplication::processEvents();
+        CHECK(harness.window->property("menuCalls").toInt() == 1);
+        CHECK(harness.window->property("copiedViaMenu").toString() == u"Midnight");
+
+        QGuiApplication::clipboard()->clear();
+        QTest::keyClick(harness.window.get(), Qt::Key_C, Qt::ControlModifier);
+        QCoreApplication::processEvents();
+        CHECK(QGuiApplication::clipboard()->text() == u"Midnight");
+
+        // 5. Escape deselects cleanly.
+        QTest::keyClick(harness.window.get(), Qt::Key_Escape);
+        QCoreApplication::processEvents();
+        CHECK(titleField->property("selectedText").toString().isEmpty());
+    }
+
+    TEST_CASE("PlaylistPage renders selectable title, owner and collapsible description")
+    {
+        registerDetailTypes();
+        class PlaylistClient : public RecordingClient {
+        public:
+            net::RequestHandle send(api::ApiRequest request, QObject* /*context*/, api::Decoder decode) override
+            {
+                urls.push_back(request.url);
+                if (request.url.path() == u"/playlists/77") {
+                    const QByteArray body = QByteArrayLiteral(
+                        R"({"id":77,"kind":"playlist","title":"Late Night Synth","description":"First line of playlist notes.\nSecond line.\nThird line.\nFourth line.\nFifth line overflows.","user":{"id":9,"username":"CuratorOne"},"tracks":[]})");
+                    if (auto apply = decode(api::Payload{.body = body, .stale = false})) {
+                        apply();
+                    }
+                }
+                return {};
+            }
+        };
+        PlaylistClient client;
+        models::PlaylistDetail detail(client, 77);
+        QQmlEngine::setObjectOwnership(&detail, QQmlEngine::CppOwnership);
+        REQUIRE(detail.title() == u"Late Night Synth");
+        CHECK(detail.description().startsWith(u"First line of playlist notes."));
+
+        stub::singleton("Shortcuts", QStringLiteral("({sequences: {find_in_list: '/'}, display: s => s})"));
+        const WindowHarness harness(R"(import "../pages"
+        Window {
+            id: root
+            width: 900; height: 700; visible: true
+            property real contentOverhang: 0
+            property QtObject detailObj: null
+            PlaylistPage { id: page; anchors.fill: parent; detail: root.detailObj }
+        })");
+        harness.window->setProperty("detailObj", QVariant::fromValue(&detail));
+        QCoreApplication::processEvents();
+
+        auto* titleItem = harness.window->findChild<QQuickItem*>(QStringLiteral("playlistTitleText"));
+        auto* ownerItem = harness.window->findChild<QQuickItem*>(QStringLiteral("playlistOwnerText"));
+        auto* descItem = harness.window->findChild<QQuickItem*>(QStringLiteral("playlistDescriptionText"));
+        REQUIRE(titleItem != nullptr);
+        REQUIRE(ownerItem != nullptr);
+        REQUIRE(descItem != nullptr);
+        CHECK(titleItem->property("text").toString() == u"Late Night Synth");
+        CHECK(ownerItem->property("text").toString() == u"CuratorOne");
+        CHECK(ownerItem->property("clickable").toBool());
+        CHECK(descItem->isVisible());
+        CHECK(descItem->property("truncated").toBool());
     }
 }

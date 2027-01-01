@@ -75,6 +75,9 @@ Item {
             clip: false
             boundsBehavior: Flickable.StopAtBounds
             flickableDirection: Flickable.VerticalFlick
+            SmoothScroll.enabled: true
+            SmoothScroll.scale: Theme.scale
+            SmoothScroll.animated: Theme.motion.fast > 0
             ScrollBar.vertical: ScrollBar { endInset: root.overhang }
 
     Column {
@@ -773,6 +776,10 @@ Item {
                     clip: false
                     reuseItems: true
                     boundsBehavior: Flickable.StopAtBounds
+                    SmoothScroll.enabled: true
+                    SmoothScroll.orientation: Qt.Horizontal
+                    SmoothScroll.scale: Theme.scale
+                    SmoothScroll.animated: Theme.motion.fast > 0
                     model: cardRow.model
                     delegate: Card {
                         width: cardRow.cardWidth

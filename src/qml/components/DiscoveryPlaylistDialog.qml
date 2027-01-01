@@ -164,23 +164,14 @@ Dialog {
         clip: true
         interactive: true
         boundsBehavior: Flickable.StopAtBounds
+        SmoothScroll.enabled: true
+        SmoothScroll.scale: Theme.scale
+        SmoothScroll.animated: Theme.motion.fast > 0
         ScrollBar.vertical: ScrollBar {
             policy: trackList.contentHeight > trackList.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
         }
         spacing: Theme.space.xs
         model: dialog.tracks
-
-        WheelHandler {
-            target: null
-            onWheel: (event) => {
-                var maxScroll = Math.max(0, trackList.contentHeight - trackList.height)
-                if (maxScroll > 0) {
-                    var delta = (event.angleDelta.y / 120) * 84 * Theme.scale
-                    trackList.contentY = Math.max(trackList.originY,
-                                                  Math.min(trackList.originY + maxScroll, trackList.contentY - delta))
-                }
-            }
-        }
 
         delegate: Rectangle {
             id: trackRow

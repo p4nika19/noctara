@@ -102,6 +102,10 @@ Item {
                 topMargin: Theme.space.sm + Theme.space.xs
                 bottomMargin: Theme.space.xl
                 clip: false
+                boundsBehavior: Flickable.StopAtBounds
+                SmoothScroll.enabled: true
+                SmoothScroll.scale: Theme.scale
+                SmoothScroll.animated: Theme.motion.fast > 0
                 model: SettingsUi.categories
                 spacing: Theme.space.xxs
                 keyNavigationEnabled: true
@@ -326,6 +330,9 @@ Item {
                 reuseItems: true
                 cacheBuffer: 400
                 boundsBehavior: Flickable.StopAtBounds
+                SmoothScroll.enabled: true
+                SmoothScroll.scale: Theme.scale
+                SmoothScroll.animated: Theme.motion.fast > 0
                 topMargin: Theme.space.sm
                 rightMargin: Theme.space.md
                 bottomMargin: Theme.space.xl

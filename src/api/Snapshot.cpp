@@ -120,6 +120,7 @@ QJsonObject playlistJson(const Playlist& playlist)
                        {QStringLiteral("is_album"), playlist.album},
                        {QStringLiteral("duration"), static_cast<double>(playlist.durationMs)},
                        {QStringLiteral("track_count"), static_cast<double>(playlist.trackCount)}};
+    put(object, "description", playlist.description);
     put(object, "genre", playlist.genre);
     put(object, "set_type", playlist.setType);
     put(object, "permalink_url", playlist.permalinkUrl);

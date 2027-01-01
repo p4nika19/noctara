@@ -300,6 +300,9 @@ T.Popup {
             contentHeight: deviceListCol.implicitHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+            SmoothScroll.enabled: true
+            SmoothScroll.scale: Theme.scale
+            SmoothScroll.animated: Theme.motion.fast > 0
 
             Column {
                 id: deviceListCol

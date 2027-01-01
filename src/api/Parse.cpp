@@ -372,6 +372,7 @@ Result<Playlist> playlistFrom(element object)
     }
     playlist.id = *id;
     playlist.title = text(object, "title");
+    playlist.description = text(object, "description");
     if (const auto user = field(object, "user")) {
         playlist.user = userRef(*user);
     }

@@ -343,19 +343,18 @@ Item {
                                 }
                             }
 
-                            Text {
+                            SelectableText {
+                                objectName: "userNameText"
                                 width: parent.width
                                 text: root.detail ? root.detail.username : ""
                                 font: hero.width < 720 * Theme.scale ? Theme.font.headline : Theme.font.display
                                 color: hero.onHeroPrimary
-                                wrapMode: Text.Wrap
-                                maximumLineCount: 2
-                                elide: Text.ElideRight
-                                textFormat: Text.PlainText
-                                Accessible.role: Accessible.Heading
+                                maxLines: 2
+                                accessibleRole: Accessible.Heading
                             }
 
-                            Text {
+                            SelectableText {
+                                objectName: "userHandleText"
                                 width: parent.width
                                 visible: text.length > 0
                                 text: !root.detail ? "" : [
@@ -365,8 +364,7 @@ Item {
                                 ].filter(s => s.length > 0).join(" · ")
                                 font: Theme.font.body
                                 color: hero.onHeroSecondary
-                                elide: Text.ElideRight
-                                textFormat: Text.PlainText
+                                maxLines: 1
                             }
 
                             Text {
@@ -589,17 +587,15 @@ Item {
                             color: Theme.colors.textTertiary
                         }
 
-                        Text {
+                        SelectableText {
                             id: bioText
+                            objectName: "userBioText"
                             width: parent.width
                             visible: aboutPanel.hasBio
                             text: root.detail ? root.detail.description.trim() : ""
                             font: Theme.font.body
                             color: Theme.colors.textSecondary
-                            wrapMode: Text.Wrap
-                            maximumLineCount: root.bioExpanded ? 1000 : 2
-                            elide: Text.ElideRight
-                            textFormat: Text.PlainText
+                            maxLines: root.bioExpanded ? 0 : 2
                         }
 
                         Text {
@@ -718,6 +714,10 @@ Item {
                                 spacing: Theme.space.md
                                 clip: false
                                 boundsBehavior: Flickable.StopAtBounds
+                                SmoothScroll.enabled: true
+                                SmoothScroll.orientation: Qt.Horizontal
+                                SmoothScroll.scale: Theme.scale
+                                SmoothScroll.animated: Theme.motion.fast > 0
                                 model: root.detail ? root.detail.spotlight : null
                                 delegate: Card {
                                     id: spotCard
@@ -902,6 +902,10 @@ Item {
             interactive: overflows
             boundsBehavior: Flickable.StopAtBounds
             flickableDirection: Flickable.HorizontalFlick
+            SmoothScroll.enabled: overflows
+            SmoothScroll.orientation: Qt.Horizontal
+            SmoothScroll.scale: Theme.scale
+            SmoothScroll.animated: Theme.motion.fast > 0
 
             Item {
                 id: trackItem

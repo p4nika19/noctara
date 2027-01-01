@@ -85,6 +85,9 @@ Item {
             reuseItems: true
             cacheBuffer: Theme.space.rowHeight * 10
             boundsBehavior: Flickable.StopAtBounds
+            SmoothScroll.enabled: true
+            SmoothScroll.scale: Theme.scale
+            SmoothScroll.animated: Theme.motion.fast > 0
             // Bound by mode, not by visibility: dropping the model of a hidden page cancels delegates mid-creation.
             model: root.mode === "list" ? root.model : null
             header: root.mode === "list" && root.header !== null ? headerSpacer : null
@@ -224,6 +227,9 @@ Item {
             clip: false
             reuseItems: true
             boundsBehavior: Flickable.StopAtBounds
+            SmoothScroll.enabled: true
+            SmoothScroll.scale: Theme.scale
+            SmoothScroll.animated: Theme.motion.fast > 0
             model: root.mode === "grid" ? root.model : null
             header: root.mode === "grid" && root.header !== null ? headerSpacer : null
             property bool atStart: true

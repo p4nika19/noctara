@@ -121,6 +121,9 @@ ListView {
     clip: true
     reuseItems: true
     boundsBehavior: Flickable.StopAtBounds
+    SmoothScroll.enabled: true
+    SmoothScroll.scale: Theme.scale
+    SmoothScroll.animated: Theme.motion.fast > 0
     // Dragging with the mouse moves rows; the wheel and the scroll bar scroll.
     interactive: dragFrom < 0
     // The dragged row's MouseArea stays alive however far the list scrolls under it (released, it would drop the

@@ -417,6 +417,23 @@ Window {
               enabled: Player.permalink.length > 0, run: () => copyLink(linkAt(Player.permalink, at)) }
         ], item, point)
     }
+    property var textMenuClosedCallback: null
+    function showTextMenu(selectedText, item, point, extraActions, onClosed) {
+        if (!selectedText || selectedText.length === 0)
+            return
+        if (textMenuClosedCallback) {
+            const prev = textMenuClosedCallback
+            textMenuClosedCallback = null
+            prev()
+        }
+        let actions = [
+            { text: qsTr("Copy"), icon: "copy", run: () => App.copyText(selectedText) }
+        ]
+        if (extraActions && extraActions.length > 0)
+            actions = actions.concat([{ separator: true }], extraActions)
+        textMenuClosedCallback = onClosed || null
+        contextMenu.show(actions, item, point)
+    }
 
     // --- Keyboard --------------------------------------------------------------------------------
 
@@ -777,7 +794,16 @@ Window {
         }
     }
 
-    ContextMenu { id: contextMenu }
+    ContextMenu {
+        id: contextMenu
+        onClosed: {
+            if (window.textMenuClosedCallback) {
+                const cb = window.textMenuClosedCallback
+                window.textMenuClosedCallback = null
+                cb()
+            }
+        }
+    }
     ContextMenu { id: playlistMenu }
     Dialog {
         id: newPlaylist

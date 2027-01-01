@@ -140,6 +140,7 @@ struct User {
 struct Playlist {
     Id id = 0;
     QString title;
+    QString description;
     UserRef user;
     QString genre;
     QString setType;  // "album", "ep", "single", "compilation" or empty for a plain playlist

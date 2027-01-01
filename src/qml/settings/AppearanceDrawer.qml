@@ -108,6 +108,9 @@ FocusScope {
                 anchors.rightMargin: Theme.space.sm
                 clip: false
                 boundsBehavior: Flickable.StopAtBounds
+                SmoothScroll.enabled: true
+                SmoothScroll.scale: Theme.scale
+                SmoothScroll.animated: Theme.motion.fast > 0
                 rightMargin: Theme.space.md
                 bottomMargin: Theme.space.xl
                 model: root.open || panel.opacity > 0 ? SettingsUi.subset(root.keys) : null

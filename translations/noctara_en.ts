@@ -4,7 +4,7 @@
 <context>
     <name>AboutPane</name>
     <message>
-        <location filename="../src/qml/settings/AboutPane.qml" line="+48"/>
+        <location filename="../src/qml/settings/AboutPane.qml" line="+55"/>
         <source>Version %1</source>
         <extracomment>%1 = version number</extracomment>
         <translation type="unfinished"></translation>
@@ -88,7 +88,7 @@
 <context>
     <name>AccountsPane</name>
     <message>
-        <location filename="../src/qml/settings/AccountsPane.qml" line="+61"/>
+        <location filename="../src/qml/settings/AccountsPane.qml" line="+68"/>
         <source>Signed in</source>
         <translation type="unfinished"></translation>
     </message>
@@ -347,7 +347,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="+57"/>
         <source>Reset</source>
         <translation type="unfinished"></translation>
     </message>
@@ -512,7 +512,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+95"/>
+        <location line="+98"/>
         <source>Connected</source>
         <translation type="unfinished"></translation>
     </message>
@@ -680,7 +680,7 @@
 <context>
     <name>CheatSheet</name>
     <message>
-        <location filename="../src/qml/components/CheatSheet.qml" line="+39"/>
+        <location filename="../src/qml/components/CheatSheet.qml" line="+40"/>
         <location line="+15"/>
         <source>Keyboard shortcuts</source>
         <translation type="unfinished"></translation>
@@ -699,7 +699,7 @@
 <context>
     <name>CollectionView</name>
     <message>
-        <location filename="../src/qml/components/CollectionView.qml" line="+333"/>
+        <location filename="../src/qml/components/CollectionView.qml" line="+398"/>
         <source>Try again</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2102,7 +2102,7 @@
 <context>
     <name>HomePage</name>
     <message>
-        <location filename="../src/qml/pages/HomePage.qml" line="+112"/>
+        <location filename="../src/qml/pages/HomePage.qml" line="+135"/>
         <source>Good night</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2282,7 +2282,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+102"/>
+        <location line="+103"/>
         <source>%1 · from %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2359,7 +2359,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+339"/>
+        <location line="+341"/>
         <source>Play</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2369,7 +2369,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-482"/>
+        <location line="-484"/>
         <source>Now playing</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2872,7 +2872,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+451"/>
+        <location line="+50"/>
+        <source>Copy</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+428"/>
         <source>Download protected player directly?</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2945,7 +2950,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-778"/>
+        <location line="-805"/>
         <location line="+158"/>
         <location line="+42"/>
         <location line="+19"/>
@@ -3087,7 +3092,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+170"/>
+        <location line="+188"/>
         <source>Got it</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3097,7 +3102,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+118"/>
+        <location line="+127"/>
         <source>New playlist</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3558,8 +3563,13 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <source>This playlist has no tracks.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location line="+62"/>
+        <source>Go to owner</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message numerus="yes">
-        <location line="+68"/>
+        <location line="+8"/>
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n track</numerusform>
@@ -3599,6 +3609,16 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
     <message>
         <location line="+7"/>
         <source>Search in this playlist</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Show less</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Show more</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -3646,7 +3666,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
 <context>
     <name>ProfilePage</name>
     <message>
-        <location filename="../src/qml/pages/ProfilePage.qml" line="+47"/>
+        <location filename="../src/qml/pages/ProfilePage.qml" line="+49"/>
         <source>Loading your profile…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3797,7 +3817,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
 <context>
     <name>QueueList</name>
     <message>
-        <location filename="../src/qml/components/QueueList.qml" line="+172"/>
+        <location filename="../src/qml/components/QueueList.qml" line="+175"/>
         <source>Loading</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3896,7 +3916,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
 <context>
     <name>Settings</name>
     <message>
-        <location filename="../src/app/main.cpp" line="+269"/>
+        <location filename="../src/app/main.cpp" line="+270"/>
         <source>The installed libcurl was built without HTTP/3.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6432,7 +6452,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
 <context>
     <name>SettingsView</name>
     <message>
-        <location filename="../src/qml/settings/SettingsView.qml" line="+51"/>
+        <location filename="../src/qml/settings/SettingsView.qml" line="+53"/>
         <source>Clear the search</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6442,12 +6462,12 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+59"/>
         <source>Settings categories</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+92"/>
+        <location line="+96"/>
         <location line="+8"/>
         <source>Show advanced settings</source>
         <translation type="unfinished"></translation>
@@ -6473,7 +6493,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+67"/>
+        <location line="+79"/>
         <source>No settings match “%1”.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6793,7 +6813,12 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+21"/>
+        <source>Go to artist</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>from %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6900,7 +6925,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+51"/>
+        <location line="+49"/>
         <source>Show less</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6935,7 +6960,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+97"/>
+        <location line="+109"/>
         <source>at %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7033,7 +7058,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+221"/>
+        <location line="+222"/>
         <source>Verified</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7043,7 +7068,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+99"/>
+        <location line="+97"/>
         <source>Try again</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7084,41 +7109,41 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
     </message>
     <message>
         <location line="+48"/>
-        <location line="+229"/>
+        <location line="+252"/>
         <source>Followers</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-222"/>
-        <location line="+221"/>
+        <location line="-245"/>
+        <location line="+244"/>
         <source>Following</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-214"/>
-        <location line="+209"/>
+        <location line="-237"/>
+        <location line="+232"/>
         <source>Tracks</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-202"/>
-        <location line="+204"/>
+        <location line="-225"/>
+        <location line="+227"/>
         <source>Playlists</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-197"/>
-        <location line="+199"/>
+        <location line="-220"/>
+        <location line="+222"/>
         <source>Likes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-159"/>
+        <location line="-182"/>
         <source>About</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+18"/>
         <source>Show less</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7133,7 +7158,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+78"/>
         <source>All</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7148,18 +7173,18 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-189"/>
-        <location line="+191"/>
+        <location line="-212"/>
+        <location line="+214"/>
         <source>Reposts</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-362"/>
+        <location line="-385"/>
         <source>Joined %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+395"/>
+        <location line="+418"/>
         <source>%1: %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7183,7 +7208,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
 <context>
     <name>noctara::ui::AccountController</name>
     <message>
-        <location filename="../src/ui/AccountController.cpp" line="+321"/>
+        <location filename="../src/ui/AccountController.cpp" line="+318"/>
         <source>Paste your SoundCloud OAuth token to sign in.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7193,7 +7218,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-175"/>
+        <location line="-173"/>
         <source>Could not inspect the installed browser profiles.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7232,7 +7257,7 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+5"/>
         <source>This browser&apos;s cookie database is locked while it is running. Close the browser completely (including background processes in the tray) and try again, or sign in with a SoundCloud window.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7272,12 +7297,12 @@ Alternatively, you can paste your OAuth token manually without granting Full Dis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-257"/>
+        <location line="-255"/>
         <source>The selected browser profile is no longer available. Scan again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+105"/>
+        <location line="+103"/>
         <source>That does not look like an OAuth token. Copy only the oauth_token value, without spaces.</source>
         <translation type="unfinished"></translation>
     </message>

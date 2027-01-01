@@ -82,6 +82,9 @@ T.Popup {
         contentHeight: list.implicitHeight
         interactive: contentHeight > height
         boundsBehavior: Flickable.StopAtBounds
+        SmoothScroll.enabled: true
+        SmoothScroll.scale: Theme.scale
+        SmoothScroll.animated: Theme.motion.fast > 0
         focus: true
         Accessible.role: Accessible.PopupMenu
         Keys.onUpPressed: root.step(-1)

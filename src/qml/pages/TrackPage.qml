@@ -101,34 +101,28 @@ Item {
                                 tooltip: qsTr("Only a 30-second preview is available to your account.")
                             }
                         }
-                        Text {
+                        SelectableText {
+                            objectName: "trackTitleText"
                             width: parent.width
                             text: root.detail ? root.detail.title : ""
                             font: Theme.font.headline
                             color: Theme.colors.textPrimary
-                            wrapMode: Text.Wrap
-                            maximumLineCount: 3
-                            elide: Text.ElideRight
-                            textFormat: Text.PlainText
-                            Accessible.role: Accessible.Heading
+                            maxLines: 3
+                            accessibleRole: Accessible.Heading
                         }
-                        Text {
+                        SelectableText {
+                            objectName: "trackArtistText"
                             width: parent.width
                             text: root.detail ? root.detail.artist : ""
                             font: Theme.font.bodyStrong
-                            color: artistArea.containsMouse ? Theme.colors.accent : Theme.colors.textSecondary
-                            elide: Text.ElideRight
-                            textFormat: Text.PlainText
-                            MouseArea {
-                                id: artistArea
-                                x: 0
-                                y: 0
-                                width: Math.min(parent.width, parent.contentWidth)
-                                height: parent.height
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: if (root.detail && root.detail.artistId > 0) Window.window.openUser(root.detail.artistId)
-                            }
+                            color: Theme.colors.textSecondary
+                            clickable: root.detail !== null && root.detail.artistId > 0
+                            maxLines: 1
+                            extraContextActions: root.detail && root.detail.artistId > 0
+                                ? [{ text: qsTr("Go to artist"), icon: "user",
+                                     run: () => Window.window.openUser(root.detail.artistId) }]
+                                : []
+                            onActivated: if (root.detail && root.detail.artistId > 0) Window.window.openUser(root.detail.artistId)
                         }
                         Text {
                             width: parent.width
@@ -266,18 +260,16 @@ Item {
                     }
                 }
 
-                Text {
+                SelectableText {
                     id: description
+                    objectName: "trackDescriptionText"
                     property bool expanded: false
                     width: parent.width
                     visible: root.detail !== null && root.detail.description.length > 0
                     text: root.detail ? root.detail.description : ""
                     font: Theme.font.body
                     color: Theme.colors.textSecondary
-                    wrapMode: Text.Wrap
-                    maximumLineCount: expanded ? 1000 : 4
-                    elide: Text.ElideRight
-                    textFormat: Text.PlainText
+                    maxLines: expanded ? 0 : 4
                 }
                 Text {
                     visible: description.visible && (description.truncated || description.expanded)
@@ -338,6 +330,9 @@ Item {
         visible: root.tab === "comments"
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+        SmoothScroll.enabled: true
+        SmoothScroll.scale: Theme.scale
+        SmoothScroll.animated: Theme.motion.fast > 0
         // Bound by tab, not by visibility, like CollectionView.
         model: root.tab === "comments" && root.detail ? root.detail.commentList : null
         header: root.tab === "comments" ? commentsHeaderSpacer : null

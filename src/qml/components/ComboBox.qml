@@ -117,6 +117,9 @@ T.ComboBox {
             model: control.delegateModel
             currentIndex: control.highlightedIndex
             boundsBehavior: Flickable.StopAtBounds
+            SmoothScroll.enabled: true
+            SmoothScroll.scale: Theme.scale
+            SmoothScroll.animated: Theme.motion.fast > 0
         }
         background: GlassPanel { level: 2; liquid: true; radius: Theme.radius.md }
         enter: Transition {

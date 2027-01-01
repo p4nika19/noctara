@@ -67,6 +67,7 @@
 #include "ui/PowerStatus.hpp"
 #include "ui/SettingsController.hpp"
 #include "ui/SettingsModel.hpp"
+#include "ui/SmoothScroll.hpp"
 #include "ui/StorageController.hpp"
 #include "ui/ThemesController.hpp"
 #include "ui/TrackNotifier.hpp"
@@ -787,6 +788,8 @@ int main(int argc, char** argv)
     qmlRegisterType<ui::WaveformItem>("Noctara", 1, 0, "WaveformItem");
     qmlRegisterType<ui::DiscoveryWaveItem>("Noctara", 1, 0, "DiscoveryWaveItem");
     qmlRegisterType<ui::FocusDismiss>("Noctara", 1, 0, "FocusDismiss");
+    qmlRegisterUncreatableType<ui::SmoothScroll>("Noctara", 1, 0, "SmoothScroll",
+                                                 QStringLiteral("SmoothScroll is an attached property"));
     qmlRegisterType<models::CollectionFilter>("Noctara", 1, 0, "CollectionFilter");
     qmlRegisterUncreatableType<models::CollectionModel>("Noctara", 1, 0, "CollectionModel",
                                                         QStringLiteral("Provided by Catalog"));

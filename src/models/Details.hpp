@@ -21,6 +21,7 @@ class PlaylistDetail : public QObject {
     Q_PROPERTY(int errorCode READ errorCode NOTIFY changed)
     Q_PROPERTY(qint64 playlistId READ playlistId CONSTANT)
     Q_PROPERTY(QString title READ title NOTIFY changed)
+    Q_PROPERTY(QString description READ description NOTIFY changed)
     Q_PROPERTY(QString owner READ owner NOTIFY changed)
     Q_PROPERTY(qint64 ownerId READ ownerId NOTIFY changed)
     Q_PROPERTY(QString artwork READ artwork NOTIFY changed)
@@ -45,6 +46,7 @@ public:
     [[nodiscard]] int errorCode() const noexcept { return m_error; }
     [[nodiscard]] qint64 playlistId() const noexcept { return m_id; }
     [[nodiscard]] QString title() const { return m_playlist.title; }
+    [[nodiscard]] QString description() const { return m_playlist.description; }
     [[nodiscard]] QString owner() const { return m_playlist.user.username; }
     [[nodiscard]] qint64 ownerId() const { return m_playlist.user.id; }
     [[nodiscard]] QString artwork() const;
