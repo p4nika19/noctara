@@ -3,7 +3,20 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BINARY="${1:-$REPO_ROOT/build/noctara.exe}"
-VERSION="${2:-$(sed -n 's/^set_version("\([^"]*\)".*/\1/p' "$REPO_ROOT/xmake.lua" | head -n1)}"
+BASE_VERSION="$(sed -n 's/^set_version("\([^"]*\)".*/\1/p' "$REPO_ROOT/xmake.lua" | head -n1)"
+BASE_VERSION="${BASE_VERSION:-0.1.0}"
+COMMIT_COUNT="$(git -C "$REPO_ROOT" rev-list --count HEAD 2>/dev/null || echo 0)"
+COMMIT_SHA="$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo dev)"
+if [[ "$COMMIT_COUNT" -le 1 && -n "${GITHUB_RUN_NUMBER:-}" ]]; then
+    COMMIT_COUNT="$GITHUB_RUN_NUMBER"
+fi
+BUILD_NUM=$(( COMMIT_COUNT % 65535 ))
+if [[ -n "${2:-}" ]]; then
+    VERSION="$2"
+else
+    VERSION="${BASE_VERSION}-r${COMMIT_COUNT}-${COMMIT_SHA}"
+fi
+FILE_VERSION="${BASE_VERSION}.${BUILD_NUM}"
 OUT_DIR="${3:-$REPO_ROOT/build/dist}"
 MINGW_PREFIX="${4:-${MINGW_PREFIX:-/clang64}}"
 
@@ -120,7 +133,12 @@ if [[ -n "$ISCC" ]]; then
     WIN_STAGE="$(cygpath -w "$STAGE")"
     WIN_OUT="$(cygpath -w "$OUT_DIR")"
     WIN_ISS="$(cygpath -w "$REPO_ROOT/scripts/noctara.iss")"
-    MSYS2_ARG_CONV_EXCL="/D" "$ISCC" "/DAppVersion=$VERSION" "/DStageDir=$WIN_STAGE" "/DOutDir=$WIN_OUT" "$WIN_ISS"
+    MSYS2_ARG_CONV_EXCL="/D" "$ISCC" \
+        "/DAppVersion=$VERSION" \
+        "/DAppFileVersion=$FILE_VERSION" \
+        "/DStageDir=$WIN_STAGE" \
+        "/DOutDir=$WIN_OUT" \
+        "$WIN_ISS"
     echo "Installer: $SETUP_PATH"
 else
     echo "note: Inno Setup (ISCC.exe) not found; skipped installer generation" >&2
