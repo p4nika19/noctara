@@ -70,7 +70,7 @@ Type: filesandordirs; Name: "{app}\sqldrivers"
 Type: filesandordirs; Name: "{app}\position"
 
 [Files]
-Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion replacesameversion restartreplace recursesubdirs createallsubdirs
+Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion restartreplace recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\Noctara"; Filename: "{app}\noctara.exe"
